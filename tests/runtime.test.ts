@@ -17,8 +17,8 @@ const git = (root: string, ...args: string[]) => exec('git', args, { cwd: root }
 async function fixture() {
   const root = await mkdtemp(path.join(tmpdir(), 'kimono-runtime-'));
   temporary.push(root);
-  await mkdir(path.join(root, 'prompts'), { recursive: true });
-  await writeFile(path.join(root, 'prompts/index.md'), '# AI-KIDO\ninitial searchable');
+  await mkdir(path.join(root, '.aikido'), { recursive: true });
+  await writeFile(path.join(root, '.aikido/index.md'), '# AI-KIDO\ninitial searchable');
   await git(root, 'init', '-b', 'main');
   await git(root, 'config', 'user.name', 'Kimono Test');
   await git(root, 'config', 'user.email', 'kimono@example.invalid');
@@ -44,7 +44,7 @@ describe('scoped repository runtime', () => {
     temporary.push(path.dirname(target));
     await installAikido(target, 'main', root);
     expect((await git(target, 'rev-list', '--count', 'HEAD')).stdout.trim()).toBe('2');
-    expect(await readFile(path.join(target, 'prompts/index.md'), 'utf8')).toContain('AI-KIDO');
+    expect(await readFile(path.join(target, '.aikido/index.md'), 'utf8')).toContain('AI-KIDO');
   });
 
   it('recognizes official remote variants and blocks every mutating operation there', async () => {
@@ -55,7 +55,7 @@ describe('scoped repository runtime', () => {
     await git(root, 'remote', 'add', 'origin', 'https://github.com/lcalmejane/aikido.git');
     const repository = new RepositoryAccess(root, true);
     for (const operation of ['add', 'commit', 'push', 'pull', 'fetch', 'remote-add', 'reset', 'merge']) {
-      await expect(repository.git({ operation, message: 'forbidden', paths: ['prompts/index.md'], confirm: true })).rejects.toThrow('read-only');
+      await expect(repository.git({ operation, message: 'forbidden', paths: ['.aikido/index.md'], confirm: true })).rejects.toThrow('read-only');
     }
     expect((await repository.git({ operation: 'status' })).exitCode).toBe(0);
   });
@@ -64,7 +64,7 @@ describe('scoped repository runtime', () => {
     const { root } = await fixture();
     const repository = new RepositoryAccess(root, true);
     await writeFile(path.join(root, '.git/hooks/pre-commit'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
-    await repository.git({ operation: 'add', paths: ['prompts/index.md'] });
+    await repository.git({ operation: 'add', paths: ['.aikido/index.md'] });
     await repository.git({ operation: 'commit', message: 'Create AI-KIDO project' });
     expect((await git(root, 'log', '-1', '--format=%s')).stdout.trim()).toBe('Create AI-KIDO project');
     await expect(repository.git({ operation: 'push' })).rejects.toThrow('confirm=true');
@@ -81,7 +81,7 @@ describe('scoped repository runtime', () => {
     const remote = path.join(parent, 'project.git');
     await git(parent, 'init', '--bare', '-b', 'main', remote);
     const repository = new RepositoryAccess(root, true);
-    await repository.git({ operation: 'add', paths: ['prompts/index.md'] });
+    await repository.git({ operation: 'add', paths: ['.aikido/index.md'] });
     await repository.git({ operation: 'commit', message: 'project' });
     await repository.git({ operation: 'remote-add', name: 'origin', url: remote });
     await repository.git({ operation: 'push', ref: 'main', confirm: true });
@@ -91,13 +91,13 @@ describe('scoped repository runtime', () => {
     await git(parent, 'clone', remote, contributor);
     await git(contributor, 'config', 'user.name', 'Contributor');
     await git(contributor, 'config', 'user.email', 'contributor@example.invalid');
-    await writeFile(path.join(contributor, 'prompts/remote.md'), '# Incoming');
+    await writeFile(path.join(contributor, '.aikido/remote.md'), '# Incoming');
     await git(contributor, 'add', '.');
     await git(contributor, 'commit', '-m', 'incoming');
     await git(contributor, 'push');
     await repository.git({ operation: 'fetch' });
     await repository.git({ operation: 'pull' });
-    expect(await readFile(path.join(root, 'prompts/remote.md'), 'utf8')).toBe('# Incoming');
+    expect(await readFile(path.join(root, '.aikido/remote.md'), 'utf8')).toBe('# Incoming');
   });
 
   it('protects official URLs reached through Git URL rewrites or pushurl overrides', async () => {
@@ -134,15 +134,15 @@ describe('real fast-grep index', () => {
     const { root, knowledge } = await fixture();
     await mkdir(path.join(root, '.github/skills/test'), { recursive: true });
     await writeFile(path.join(root, '.github/skills/test/SKILL.md'), '# Hidden unique needle');
-    await mkdir(path.join(root, 'prompts/spec'), { recursive: true });
-    await writeFile(path.join(root, 'prompts/spec/private.md'), 'private hidden secret needle');
+    await mkdir(path.join(root, '.aikido/spec'), { recursive: true });
+    await writeFile(path.join(root, '.aikido/spec/private.md'), 'private hidden secret needle');
     let results = await knowledge.search('needle');
     expect(results.map((item) => item.path)).toEqual(['.github/skills/test/SKILL.md']);
     expect(results[0].line).toBe(1);
-    await writeFile(path.join(root, 'prompts/new.md'), 'NEW needle UPDATED');
+    await writeFile(path.join(root, '.aikido/new.md'), 'NEW needle UPDATED');
     results = await knowledge.search('UPDATED');
-    expect(results[0].path).toBe('prompts/new.md');
-    await writeFile(path.join(root, 'prompts/new.md'), 'changed entirely');
+    expect(results[0].path).toBe('.aikido/new.md');
+    await writeFile(path.join(root, '.aikido/new.md'), 'changed entirely');
     expect(await knowledge.search('UPDATED')).toEqual([]);
     await rm(path.join(root, '.github/skills/test/SKILL.md'));
     expect(await knowledge.search('needle')).toEqual([]);
@@ -161,9 +161,9 @@ describe('real fast-grep index', () => {
     const runtime = runtimeFor(knowledge);
     const begun = JSON.parse(await runtime.call('aikido_snapshot', { operation: 'begin' }));
     await expect(runtime.call('aikido_file', {
-      operation: 'write', path: 'prompts/index.md', snapshotId: begun.snapshotId, content: '# changed',
+      operation: 'write', path: '.aikido/index.md', snapshotId: begun.snapshotId, content: '# changed',
     })).rejects.toThrow('Only aikido_file ranges, metadata, outline and read');
-    expect(await readFile(path.join(root, 'prompts/index.md'), 'utf8')).toContain('initial searchable');
+    expect(await readFile(path.join(root, '.aikido/index.md'), 'utf8')).toContain('initial searchable');
     await runtime.call('aikido_snapshot', { operation: 'end', snapshotId: begun.snapshotId });
     delete process.env.AIKIDO_WRITABLE;
   });

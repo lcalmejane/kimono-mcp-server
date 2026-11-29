@@ -52,7 +52,7 @@ export async function installAikido(targetPath: string, ref = 'main', repository
       await runProcess('git', [...context.args, '-c', 'core.hooksPath=/dev/null', 'clone', '--branch', ref, '--', repository, checkout],
         temporary, [0], 600_000, undefined, context.env);
     });
-    const entryPoints = await Promise.all(['prompts/index.md', 'index.md'].map(async (file) => {
+    const entryPoints = await Promise.all(['.aikido/index.md', 'index.md'].map(async (file) => {
       try { return (await lstat(path.join(checkout, file))).isFile(); }
       catch (error) {
         if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return false;

@@ -48,7 +48,7 @@ it('separates public liveness from authenticated readiness/status and rechecks m
 it('standard RAG mode is ready on any readable ROOT without an AI-KIDO entry point', async () => {
   const parent = await mkdtemp(path.join(tmpdir(), 'kimono-rag-ready-'));
   await writeFile(path.join(parent, 'main.ts'), 'export const value = 1;\n');
-  await writeFile(path.join(parent, 'prompts'), 'Not an AI-KIDO directory');
+  await writeFile(path.join(parent, '.aikido'), 'Not an AI-KIDO directory');
   const knowledge = new AikidoKnowledgeBase(parent, false, corpusConfig({ mode: 'rag' }));
   await knowledge.initialize();
   const instance = await startHttpServer(knowledge, { host: '127.0.0.1', port: 0, authToken: 'rag-secret' });

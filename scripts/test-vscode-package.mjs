@@ -72,8 +72,8 @@ try {
   // Load the packaged entry point: a module missing from the archive must fail here.
   const { register } = createRequire(import.meta.url)(path.join(stage, 'extension.cjs'));
   const knowledge = path.join(scratch, 'knowledge');
-  await mkdir(path.join(knowledge, 'prompts'), { recursive: true });
-  await writeFile(path.join(knowledge, 'prompts/index.md'), '# Knowledge\n\nKimono integration distribution evidence.\n');
+  await mkdir(path.join(knowledge, '.aikido'), { recursive: true });
+  await writeFile(path.join(knowledge, '.aikido/index.md'), '# Knowledge\n\nKimono integration distribution evidence.\n');
   let provider;
   // Distribution checks validate the portable CPU engine, not host GPU startup benchmarks.
   const settings = { corpusMode: 'aikido', embeddingPolicy: 'e5', semanticDevice: 'cpu' };
@@ -136,11 +136,11 @@ try {
     snapshotId: snapshotData.snapshotId, query: 'distribution', mode: 'literal',
   } });
   assert.ok(!search.isError, JSON.stringify(search));
-  assert.match(JSON.stringify(search), /prompts\/index.md/);
+  assert.match(JSON.stringify(search), /\.aikido\/index.md/);
   const ended = await client.callTool({ name: 'aikido_snapshot', arguments: { operation: 'end', snapshotId: snapshotData.snapshotId } });
   assert.ok(!ended.isError, JSON.stringify(ended));
   await client.close();
-  await rm(path.join(knowledge, 'prompts/index.md'));
+  await rm(path.join(knowledge, '.aikido/index.md'));
   await mkdir(path.join(knowledge, 'src'));
   await writeFile(path.join(knowledge, 'src/main.rs'), '// Local RAG source retrieval\nfn authenticate() {}\n');
   delete settings.corpusMode;

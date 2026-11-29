@@ -13,6 +13,7 @@ import { ProjectVocabulary } from './query-plan.js';
 import { AIKIDO_EXTENSIONS, loadCorpusConfig, type CorpusConfig } from './corpus-config.js';
 import { documentSignatureValid, extractDocument, isExtractedDocument } from './documents.js';
 import { debug, debugEnabled } from './diagnostics.js';
+import { AIKIDO_DIR, LEGACY_AIKIDO_DIR, LEGACY_MIGRATION_MESSAGE } from './aikido-dir.js';
 
 export type KnowledgeKind = 'command' | 'agent' | 'skill' | 'workflow' | 'knowledge';
 
@@ -169,7 +170,7 @@ export class AikidoKnowledgeBase {
     if (!rootInfo.isDirectory()) throw new Error(`AIKIDO_ROOT is not a directory: ${this.root}`);
 
     const realRoot = await realpath(this.root);
-    const indexCandidates = ['prompts/index.md', 'index.md'];
+    const indexCandidates = [`${AIKIDO_DIR}/index.md`, 'index.md', `${LEGACY_AIKIDO_DIR}/index.md`];
     const indexes = await Promise.all(indexCandidates.map(async (candidate) => {
       try {
         const info = await stat(path.join(realRoot, candidate));
@@ -178,8 +179,9 @@ export class AikidoKnowledgeBase {
         return false;
       }
     }));
-    if (!indexes.some(Boolean) && this.config.mode === 'aikido' && !this.immutable) {
-      throw new Error(`No AI-KIDO entry point found in ${this.root} (expected prompts/index.md or index.md)`);
+    if (this.config.mode === 'aikido' && !indexes[0] && indexes[2]) throw new Error(LEGACY_MIGRATION_MESSAGE);
+    if (!indexes.slice(0, 2).some(Boolean) && this.config.mode === 'aikido' && !this.immutable) {
+      throw new Error(`No AI-KIDO entry point found in ${this.root} (expected .aikido/index.md or index.md)`);
     }
 
     this.memoryRoot = this.snapshotMemoryRoot ?? (this.config.mode === 'aikido' && !indexes[0]);
@@ -494,7 +496,7 @@ export class AikidoKnowledgeBase {
     if (EXCLUDED_DIRECTORIES.has(child.name)) return true;
     if (this.config.mode === 'rag' && RAG_EXCLUDED_DIRECTORIES.has(child.name)) return true;
     if (dotnetProject && DOTNET_OUTPUT_DIRECTORIES.has(child.name.toLowerCase())) return true;
-    return this.config.mode === 'aikido' && process.env.AIKIDO_INCLUDE_SPEC !== 'true' && (relativePath === 'prompts/spec' || relativePath === 'spec');
+    return this.config.mode === 'aikido' && process.env.AIKIDO_INCLUDE_SPEC !== 'true' && (relativePath === '.aikido/spec' || relativePath === 'spec');
   }
 
   /**

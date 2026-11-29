@@ -9,6 +9,7 @@ import { runProcess } from './process.js';
 import { withRemoteGitProfile, type GitReadProfile } from './git-profile.js';
 import { validateBranch, validateGitUrl } from './project-policy.js';
 import { sourceSnapshot } from './index-basis.js';
+import { AIKIDO_DIR, LEGACY_AIKIDO_DIR, LEGACY_MIGRATION_MESSAGE } from './aikido-dir.js';
 
 const MAX_ARCHIVE_BYTES = 128 * 1024 * 1024;
 const MAX_CORPUS_BYTES = 64 * 1024 * 1024;
@@ -252,7 +253,8 @@ async function extractKnowledgeArchive(archive: string, root: string): Promise<M
     files.set(normalized, text);
     if (files.size > MAX_FILES) throw new Error(`Remote knowledge exceeds the ${MAX_FILES} file limit`);
   }
-  if (!files.has('prompts/index.md') && !files.has('index.md')) throw new Error('Remote repository has no AI-KIDO entry point');
+  if (!files.has(`${AIKIDO_DIR}/index.md`) && files.has(`${LEGACY_AIKIDO_DIR}/index.md`)) throw new Error(LEGACY_MIGRATION_MESSAGE);
+  if (!files.has(`${AIKIDO_DIR}/index.md`) && !files.has('index.md')) throw new Error('Remote repository has no AI-KIDO entry point');
   return files;
 }
 

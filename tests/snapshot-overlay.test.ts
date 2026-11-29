@@ -13,7 +13,7 @@ afterEach(async () => {
 });
 
 const header = '> **Version**: 1.0 | **Date**: 2026-10-31 | **Statut**: Active\n';
-const dir = 'prompts/gen/concepts';
+const dir = '.aikido/gen/concepts';
 
 async function fixture() {
   const base = await mkdtemp(path.resolve('.snapshot-overlay-test-'));
@@ -22,7 +22,7 @@ async function fixture() {
   const workspace = path.join(base, 'user-workspace');
   await mkdir(path.join(root, dir), { recursive: true });
   await mkdir(workspace, { recursive: true });
-  await writeFile(path.join(root, 'prompts/index.md'), '# Index\n');
+  await writeFile(path.join(root, '.aikido/index.md'), '# Index\n');
   await writeFile(path.join(root, `${dir}/kept.md`), `${header}# Kept shared\n`);
   await writeFile(path.join(root, `${dir}/edited.md`), `${header}# Edited shared original\n`);
   await writeFile(path.join(root, `${dir}/removed.md`), `${header}# Removed shared\n`);
@@ -91,18 +91,18 @@ describe('snapshot with a per-user overlay', () => {
     const { runtime, collaboration, begin, read, end } = await fixture();
     await collaboration({ operation: 'stage', owner: 'alice', changes: [
       { path: `${dir}/added.md`, content: `${header}# Added by alice\n` },
-      { path: 'prompts/other.md', content: '# Other\n' },
+      { path: '.aikido/other.md', content: '# Other\n' },
     ] });
 
     const scoped = JSON.parse(await runtime.call('aikido_snapshot', { operation: 'begin', owner: 'alice', paths: [dir] }));
     try {
       expect(scoped.provenance.overlay).toEqual({ owner: 'alice', files: 1 });
       expect(await read(scoped.snapshotId, `${dir}/added.md`)).toContain('Added by alice');
-      await expect(read(scoped.snapshotId, 'prompts/other.md')).rejects.toThrow();
+      await expect(read(scoped.snapshotId, '.aikido/other.md')).rejects.toThrow();
     } finally { await end(scoped.snapshotId); }
 
     const synced = await collaboration({ operation: 'sync', owner: 'alice' });
-    expect(synced.published.sort()).toEqual([`${dir}/added.md`, 'prompts/other.md']);
+    expect(synced.published.sort()).toEqual([`${dir}/added.md`, '.aikido/other.md']);
     const after = await begin('alice');
     const shared = await begin();
     try {

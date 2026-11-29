@@ -15,7 +15,7 @@ import { runtimeFor } from '../src/runtime-tools.js';
 
 const cleanup: string[] = [];
 const exec = promisify(execFile);
-const docPath = 'prompts/gen/concepts/design.md';
+const docPath = '.aikido/gen/concepts/design.md';
 const doc = ['---', 'title: Design', 'last_check:', '  status: validated', '  validator: qa', '---',
   '# Design', '', '> Version: 1.0', '', '## Isolation', 'Keep each agent scoped.', 'needle and accents éà.',
   '### Details', 'Never load unrelated files.', '## Deployment', 'Use Docker.', '```md', '## Not a section', '```', ''].join('\n');
@@ -23,9 +23,9 @@ const doc = ['---', 'title: Design', 'last_check:', '  status: validated', '  va
 async function fixture() {
   const root = await mkdtemp(path.join(tmpdir(), 'kimono-retrieval-'));
   cleanup.push(root);
-  await mkdir(path.join(root, 'prompts/gen/concepts'), { recursive: true });
+  await mkdir(path.join(root, '.aikido/gen/concepts'), { recursive: true });
   await mkdir(path.join(root, 'src'), { recursive: true });
-  await writeFile(path.join(root, 'prompts/index.md'), '# Index\n');
+  await writeFile(path.join(root, '.aikido/index.md'), '# Index\n');
   await writeFile(path.join(root, docPath), doc);
   await writeFile(path.join(root, 'src/example.ts'), '// needle from source\n');
   const knowledge = new AikidoKnowledgeBase(root, false, corpusConfig({ mode: 'aikido' }));
@@ -46,15 +46,8 @@ it('matches the local structure V3.1 path hash and returns header/type/line/size
   expect(metadata.content).toBeUndefined();
   expect(JSON.stringify(metadata)).not.toContain('Never load unrelated');
   await expect(knowledge.read(metadata.file_id)).resolves.toMatchObject({ content: doc });
-  // Compare against the actual canonical shell helper, not its illustrative IDs.
-  const helper = path.resolve('../prompts/hard_points/system/structure/scripts/lib/hash-utils.sh');
-  try {
-    await readFile(helper);
-    const result = await exec('bash', ['-c', 'source "$1"; generate_file_id "$2"', 'hash-check', helper, docPath]);
-    expect(result.stdout.trim()).toBe(metadata.file_id);
-  } catch (error) {
-    if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) throw error;
-  }
+  // AI-KIDO 1.6.0 rule (.aikido/hard_points/system/structure/scripts/generate-index-by-id.mjs): sha256(path), 12 hex chars.
+  expect(metadata.file_id).toBe(createHash('sha256').update(docPath).digest('hex').slice(0, 12));
   await writeFile(path.join(root, docPath), doc.replace('validated', 'review-required'));
   expect(JSON.parse(await retrieval.read({ operation: 'metadata' }, metadata.file_id)).header.content).toContain('review-required');
 });
@@ -79,11 +72,11 @@ it('retrieves inclusive source lines, sections, outline and exact full contents 
 
 it('paginates catalogue metadata by filters and real UTF-8 JSON budget without skipping entries', async () => {
   const { retrieval, root } = await fixture();
-  for (let i = 0; i < 12; i++) await writeFile(path.join(root, `prompts/gen/concepts/doc-${i}.md`), `# Document ${i}\n\nbody`);
+  for (let i = 0; i < 12; i++) await writeFile(path.join(root, `.aikido/gen/concepts/doc-${i}.md`), `# Document ${i}\n\nbody`);
   let offset = 0;
   const seen: string[] = [];
   do {
-    const raw = await retrieval.list({ pathPrefix: 'prompts/gen', type: 'concept', extension: 'md', limit: 3, offset, maxBytes: 2048 });
+    const raw = await retrieval.list({ pathPrefix: '.aikido/gen', type: 'concept', extension: 'md', limit: 3, offset, maxBytes: 2048 });
     expect(Buffer.byteLength(raw)).toBeLessThanOrEqual(2048);
     const page = JSON.parse(raw);
     seen.push(...page.entries.map((entry: { path: string }) => entry.path));
@@ -92,36 +85,36 @@ it('paginates catalogue metadata by filters and real UTF-8 JSON budget without s
   expect(new Set(seen).size).toBe(13);
   expect(seen).toHaveLength(13);
   expect(JSON.parse(await retrieval.list({ scope: 'code' })).entries.map((entry: { path: string }) => entry.path)).toEqual(['src/example.ts']);
-  expect(JSON.parse(await retrieval.list({ pathPrefix: 'prompts/gen/concept' })).count).toBe(0);
+  expect(JSON.parse(await retrieval.list({ pathPrefix: '.aikido/gen/concept' })).count).toBe(0);
 });
 
 it('excludes nested gitignored content, dependency/cache files, symlinks and private specs from every retrieval path', async () => {
   const { root, knowledge, retrieval } = await fixture();
-  await writeFile(path.join(root, '.gitignore'), 'prompts/ignored.md\nsrc/*.ts\n!src/example.ts\n');
-  await writeFile(path.join(root, 'prompts/.gitignore'), 'nested-*.md\n!nested-keep.md\n');
-  const omitted = ['prompts/ignored.md', 'prompts/nested-secret.md', '.env.json',
-    'node_modules/dep.md', '.cache/cache.md', 'prompts/spec/private.md'];
-  for (const file of [...omitted, 'prompts/nested-keep.md']) {
+  await writeFile(path.join(root, '.gitignore'), '.aikido/ignored.md\nsrc/*.ts\n!src/example.ts\n');
+  await writeFile(path.join(root, '.aikido/.gitignore'), 'nested-*.md\n!nested-keep.md\n');
+  const omitted = ['.aikido/ignored.md', '.aikido/nested-secret.md', '.env.json',
+    'node_modules/dep.md', '.cache/cache.md', '.aikido/spec/private.md'];
+  for (const file of [...omitted, '.aikido/nested-keep.md']) {
     await mkdir(path.dirname(path.join(root, file)), { recursive: true });
     await writeFile(path.join(root, file), '# needle\n');
   }
-  await symlink(path.join(root, docPath), path.join(root, 'prompts/link.md'));
+  await symlink(path.join(root, docPath), path.join(root, '.aikido/link.md'));
   await knowledge.refresh();
   const paths = knowledge.list().map(entry => entry.path);
-  for (const file of [...omitted, 'prompts/link.md']) {
+  for (const file of [...omitted, '.aikido/link.md']) {
     expect(paths).not.toContain(file);
     await expect(retrieval.read({}, file)).rejects.toThrow('not found');
   }
-  expect(paths).toContain('prompts/nested-keep.md');
+  expect(paths).toContain('.aikido/nested-keep.md');
   expect(paths).toContain('src/example.ts');
   await expect(retrieval.list({ pathPrefix: '../private' })).rejects.toThrow('ROOT-relative');
 });
 
 it('supports a Memory Bank directory as ROOT without treating its hard points as source code or exposing specs', async () => {
   const { root } = await fixture();
-  await mkdir(path.join(root, 'prompts/spec'), { recursive: true });
-  await writeFile(path.join(root, 'prompts/spec/private.md'), '# private');
-  const knowledge = new AikidoKnowledgeBase(path.join(root, 'prompts'), false, corpusConfig({ mode: 'aikido' }));
+  await mkdir(path.join(root, '.aikido/spec'), { recursive: true });
+  await writeFile(path.join(root, '.aikido/spec/private.md'), '# private');
+  const knowledge = new AikidoKnowledgeBase(path.join(root, '.aikido'), false, corpusConfig({ mode: 'aikido' }));
   const retrieval = new Retrieval(knowledge);
   const memory = JSON.parse(await retrieval.list({ scope: 'memory' }));
   expect(memory.total).toBe(2);
@@ -200,7 +193,7 @@ it('marks incomplete headers explicitly and ignores fenced fake headings', async
 
 it('paginates MCP resource/prompt catalogues rather than flooding the harness on discovery', async () => {
   const { root, knowledge } = await fixture();
-  for (let i = 0; i < 53; i++) await writeFile(path.join(root, `prompts/doc-${i}.md`), `# Entry ${i}\n`);
+  for (let i = 0; i < 53; i++) await writeFile(path.join(root, `.aikido/doc-${i}.md`), `# Entry ${i}\n`);
   await knowledge.refresh();
   const server = createAikidoMcpServer(knowledge);
   const client = new Client({ name: 'catalogue-pages-test', version: '1' });
@@ -231,7 +224,7 @@ it('uses real fast-grep with pre-limit filters and compact source-grounded excer
   const { root, knowledge } = await fixture();
   for (let i = 0; i < 15; i++) await writeFile(path.join(root, `src/match-${i}.ts`), '// needle\n');
   const { snapshotId } = JSON.parse(await runtimeFor(knowledge).call('aikido_snapshot', { operation: 'begin' }));
-  const input = { snapshotId, query: 'needle', pathPrefix: 'prompts/gen', contextLines: 1, limit: 1, maxBytes: 4096 };
+  const input = { snapshotId, query: 'needle', pathPrefix: '.aikido/gen', contextLines: 1, limit: 1, maxBytes: 4096 };
   const raw = await runtimeFor(knowledge).call('aikido_search', input);
   expect(Buffer.byteLength(raw)).toBeLessThanOrEqual(4096);
   const result = JSON.parse(raw);
@@ -318,10 +311,10 @@ it('reports semantic chunks as inclusive [start,end] locations without passage t
     { id: docPath, path: docPath, kind: 'knowledge', title: 'Design', line: 11, excerpt: '## Isolation\nKeep each agent scoped.\nneedle', score: 0.91 },
     { id: docPath, path: docPath, kind: 'knowledge', title: 'Design', line: 12, excerpt: 'Keep each agent scoped.', score: 0.5 },
   ], { engine: 'embsearch-core', model: 'm', status: 'ok', chunks: 9, queryPlan: { terms: ['needle'], expansions: [
-    { term: 'aiguille', relation: 'alias', concept: 'Needle', path: 'prompts/glossary.md', line: 4 }], warnings: [], semanticQuery: 'x', policy: 'long' },
+    { term: 'aiguille', relation: 'alias', concept: 'Needle', path: '.aikido/glossary.md', line: 4 }], warnings: [], semanticQuery: 'x', policy: 'long' },
   branches: [{ mode: 'semantic', status: 'ok', ms: 12.345, engine: 'embsearch-core', count: 2 }] }));
   expect(located).toEqual({ engine: 'embsearch-core', model: 'm', status: 'ok', chunks: 9, count: 1, files: 1, truncated: false,
-    query: { terms: ['needle'], expansions: [{ term: 'aiguille', concept: 'Needle', relation: 'alias', source: 'prompts/glossary.md:4' }] },
+    query: { terms: ['needle'], expansions: [{ term: 'aiguille', concept: 'Needle', relation: 'alias', source: '.aikido/glossary.md:4' }] },
     results: [{ path: docPath, lines: 20, score: 0.91, hits: [[11, 13]] }] });
   expect(knowledge).toBeDefined();
 });

@@ -10,7 +10,7 @@ import * as processes from '../src/process.js';
 
 const directories: string[] = [];
 const header = '> **Version**: 1.0 | **Date**: 2026-10-31 | **Statut**: Active\n';
-const dir = 'prompts/gen/concepts';
+const dir = '.aikido/gen/concepts';
 
 beforeEach(() => {
   const realRun = processes.runProcess;
@@ -36,7 +36,7 @@ async function connect() {
   const workspaceB = path.join(base, 'bob-workspace');
   await mkdir(path.join(root, dir), { recursive: true });
   await Promise.all([mkdir(workspaceA), mkdir(workspaceB)]);
-  await writeFile(path.join(root, 'prompts/index.md'), '# Index\n');
+  await writeFile(path.join(root, '.aikido/index.md'), '# Index\n');
   await writeFile(path.join(root, `${dir}/shared.md`), `${header}# Shared v1\n`);
   vi.stubEnv('KIMONO_CACHE_DIR', path.join(base, 'cache'));
   const knowledge = new AikidoKnowledgeBase(root, false, corpusConfig({ mode: 'aikido' }));

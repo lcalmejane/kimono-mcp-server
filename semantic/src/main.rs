@@ -1621,7 +1621,7 @@ mod tests {
     #[test]
     fn chunks_are_bounded_and_keep_source_lines() {
         let result = chunks(vec![Document {
-            path: "prompts/doc.md".into(),
+            path: ".aikido/doc.md".into(),
             kind: "knowledge".into(),
             content: format!("{}\nsecond line\n", "é".repeat(1000)),
         }]);

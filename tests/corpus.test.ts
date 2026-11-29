@@ -263,7 +263,7 @@ it('uses scoped immutable snapshots without an entry point and preserves exact c
 
 it('preserves AI-KIDO memory/code scope when a scoped snapshot omits the entry point', async () => {
   const { root, write } = await fixture();
-  await write('prompts/index.md', '# AI-KIDO');
+  await write('.aikido/index.md', '# AI-KIDO');
   await write('src/app.ts', 'export const project = true;');
   const knowledge = new AikidoKnowledgeBase(root, false, corpusConfig({ mode: 'aikido' }));
   const manager = snapshotsFor(knowledge);

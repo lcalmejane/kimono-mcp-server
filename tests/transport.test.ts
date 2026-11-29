@@ -8,8 +8,8 @@ import { expect, it } from 'vitest';
 it('serves snapshot-pinned knowledge over stdio and rejects legacy mutations', async () => {
   const parent = await mkdtemp(path.join(tmpdir(), 'kimono-stdio-'));
   const root = path.join(parent, 'project');
-  await mkdir(path.join(root, 'prompts'), { recursive: true });
-  await writeFile(path.join(root, 'prompts/index.md'), '# AI-KIDO\nStandard entry');
+  await mkdir(path.join(root, '.aikido'), { recursive: true });
+  await writeFile(path.join(root, '.aikido/index.md'), '# AI-KIDO\nStandard entry');
   const client = new Client({ name: 'stdio-integration', version: '1.0.0' });
   const transport = new StdioClientTransport({
     command: process.execPath, args: ['--import', 'tsx', 'src/index.ts'],
@@ -29,9 +29,9 @@ it('serves snapshot-pinned knowledge over stdio and rejects legacy mutations', a
     const begun = await client.callTool({ name: 'aikido_snapshot', arguments: { operation: 'begin' } });
     expect(begun.isError).not.toBe(true);
     const snapshotId = JSON.parse((begun.content as Array<{ text: string }>)[0].text).snapshotId;
-    await writeFile(path.join(root, 'prompts/index.md'), '# New knowledge');
+    await writeFile(path.join(root, '.aikido/index.md'), '# New knowledge');
     const pinned = await client.callTool({
-      name: 'aikido_file', arguments: { operation: 'read', path: 'prompts/index.md', snapshotId },
+      name: 'aikido_file', arguments: { operation: 'read', path: '.aikido/index.md', snapshotId },
     });
     expect(pinned.isError).not.toBe(true);
     expect(JSON.stringify(pinned)).toContain('Standard entry');
@@ -40,10 +40,10 @@ it('serves snapshot-pinned knowledge over stdio and rejects legacy mutations', a
       expect(denied.isError).toBe(true);
     }
     const deniedWrite = await client.callTool({
-      name: 'aikido_file', arguments: { operation: 'write', path: 'prompts/index.md', content: 'forbidden', snapshotId },
+      name: 'aikido_file', arguments: { operation: 'write', path: '.aikido/index.md', content: 'forbidden', snapshotId },
     });
     expect(deniedWrite.isError).toBe(true);
-    expect(await readFile(path.join(root, 'prompts/index.md'), 'utf8')).toBe('# New knowledge');
+    expect(await readFile(path.join(root, '.aikido/index.md'), 'utf8')).toBe('# New knowledge');
     await client.callTool({ name: 'aikido_snapshot', arguments: { operation: 'end', snapshotId } });
   } finally {
     await client.close();

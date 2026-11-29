@@ -121,17 +121,17 @@ it('reports unchanged structures and sees other users changes on the next snapsh
 it('merges the staged overlay of the caller into its own view only', async () => {
   const { knowledge, begin, structure, write, runtime, parent } = await fixture({ mode: 'aikido' });
   const header = '> **Version**: 1.0 | **Date**: 2026-10-31 | **Statut**: Active\n';
-  await write('prompts/index.md', '# Index\n');
-  await write('prompts/gen/concepts/kept.md', `${header}# Kept\n`);
-  await write('prompts/gen/concepts/removed.md', `${header}# Removed\n`);
+  await write('.aikido/index.md', '# Index\n');
+  await write('.aikido/gen/concepts/kept.md', `${header}# Kept\n`);
+  await write('.aikido/gen/concepts/removed.md', `${header}# Removed\n`);
   await knowledge.initialize();
   const workspace = path.join(parent, 'user-workspace');
   await mkdir(workspace);
   await runtime.call('aikido_collaboration', { operation: 'stage', clientRoot: workspace, owner: 'alice', changes: [
-    { path: 'prompts/gen/concepts/added.md', content: `${header}# Added\n` },
-    { path: 'prompts/gen/concepts/removed.md', content: null },
+    { path: '.aikido/gen/concepts/added.md', content: `${header}# Added\n` },
+    { path: '.aikido/gen/concepts/removed.md', content: null },
   ] });
-  const names = (data: Record<string, any>) => Object.keys(data['prompts/']?.['gen/concepts/'] ?? {}).sort();
+  const names = (data: Record<string, any>) => Object.keys(data['.aikido/']?.['gen/concepts/'] ?? {}).sort();
   const plain = await structure(await begin());
   const alice = await structure(await begin({ owner: 'alice' }));
   const bob = await structure(await begin({ owner: 'bob' }));
@@ -143,8 +143,8 @@ it('merges the staged overlay of the caller into its own view only', async () =>
 });
 
 it('resolves types with defaults, path conventions and custom rules including a head match', async () => {
-  expect(defaultType('prompts/hard_points/x.md')).toBe('hard_point');
-  expect(defaultType('prompts/gen/concepts/x.md')).toBe('concept');
+  expect(defaultType('.aikido/hard_points/x.md')).toBe('hard_point');
+  expect(defaultType('.aikido/gen/concepts/x.md')).toBe('concept');
   expect(defaultType('README.fr.md')).toBe('readme');
   expect(defaultType('.github/workflows/ci.yml')).toBe('ci');
   expect(defaultType('src/a.test.ts')).toBe('test');

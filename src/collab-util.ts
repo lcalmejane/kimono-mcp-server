@@ -17,7 +17,7 @@ export function validatePath(file: unknown): string {
   if (typeof file !== 'string' || !file || Buffer.byteLength(file) > 1024 || file.startsWith('/')
     || /^[a-z]:/i.test(file) || file.includes('\\') || /[\u0000-\u001f\u007f]/.test(file)
     || file.split('/').some(part => !part || part === '.' || part === '..' || EXCLUDED_DIRECTORIES.has(part.toLowerCase()))
-    || (process.env.AIKIDO_INCLUDE_SPEC !== 'true' && (file === 'spec' || file.startsWith('spec/') || file === 'prompts/spec' || file.startsWith('prompts/spec/')))
+    || (process.env.AIKIDO_INCLUDE_SPEC !== 'true' && (file === 'spec' || file.startsWith('spec/') || file === '.aikido/spec' || file.startsWith('.aikido/spec/')))
     || path.posix.normalize(file) !== file || !isKnowledgeFile(file) || isSensitiveKnowledgePath(file)) {
     throw new Error(`Unsafe or ineligible relative knowledge path: ${String(file)}`);
   }

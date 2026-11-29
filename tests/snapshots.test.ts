@@ -19,8 +19,8 @@ async function fixture() {
   const cache = path.join(path.dirname(root), `kimono-cache-${path.basename(root)}`);
   caches.push(cache);
   process.env.KIMONO_CACHE_DIR = cache;
-  await mkdir(path.join(root, 'prompts'), { recursive: true });
-  await writeFile(path.join(root, 'prompts/index.md'), '# Project\nCaptured version');
+  await mkdir(path.join(root, '.aikido'), { recursive: true });
+  await writeFile(path.join(root, '.aikido/index.md'), '# Project\nCaptured version');
   const knowledge = new AikidoKnowledgeBase(root, false, corpusConfig({ mode: 'aikido' }));
   await knowledge.initialize();
   return { root, knowledge };
@@ -50,7 +50,7 @@ describe('explicit research snapshots', () => {
       expect(JSON.parse(responses[0]).results).toHaveLength(1);
       expect(responses[1]).toContain('Captured version');
       await runtime.call('aikido_search', { ...input, limit: 1 });
-      await runtime.call('aikido_search', { ...input, pathPrefix: 'prompts/index.md' });
+      await runtime.call('aikido_search', { ...input, pathPrefix: '.aikido/index.md' });
       expect(calls).toHaveBeenCalledTimes(3);
       const cache = await snapshotsFor(knowledge).withSnapshot(snapshotId, async snapshot => searchCacheFor(snapshot.knowledge));
       await runtime.call('aikido_snapshot', { operation: 'end', snapshotId });
@@ -77,9 +77,9 @@ describe('explicit research snapshots', () => {
     expect(read).toHaveBeenCalledTimes(1);
     await runtime.call('aikido_snapshot', { operation: 'end', snapshotId });
 
-    await writeFile(path.join(root, 'prompts/index.md'), '# Project\nUnindexed version');
+    await writeFile(path.join(root, '.aikido/index.md'), '# Project\nUnindexed version');
     ({ snapshotId } = JSON.parse(await runtime.call('aikido_snapshot', { operation: 'begin' })));
-    await writeFile(path.join(root, 'prompts/index.md'), '# Project\nLater version');
+    await writeFile(path.join(root, '.aikido/index.md'), '# Project\nLater version');
     expect((await search(snapshotId, 'Unindexed')).results).toHaveLength(1);
     expect((await search(snapshotId, 'Later')).results).toHaveLength(0);
     await runtime.call('aikido_snapshot', { operation: 'end', snapshotId });
@@ -99,11 +99,11 @@ describe('explicit research snapshots', () => {
     const corpus = path.join(knowledge.searchIndex.directory, 'snapshots', begun.snapshotId, 'corpus');
     const snapshotCache = new AikidoKnowledgeBase(corpus, false, corpusConfig({ mode: 'aikido' })).searchIndex.directory;
     expect(snapshotCache).not.toContain(path.join('snapshots', begun.snapshotId, 'corpus'));
-    expect(await readFile(path.join(corpus, 'prompts/index.md'), 'utf8')).toContain('Captured version');
+    expect(await readFile(path.join(corpus, '.aikido/index.md'), 'utf8')).toContain('Captured version');
 
-    await writeFile(path.join(root, 'prompts/index.md'), '# Project\nUpdated version');
+    await writeFile(path.join(root, '.aikido/index.md'), '# Project\nUpdated version');
     const captured = JSON.parse(await runtime.call('aikido_file', {
-      operation: 'read', path: 'prompts/index.md', full: true, snapshotId: begun.snapshotId,
+      operation: 'read', path: '.aikido/index.md', full: true, snapshotId: begun.snapshotId,
     }));
     expect(captured.snapshotId).toBe(begun.snapshotId);
     // KM5: version and provenance come with begin, not with each read.
@@ -115,18 +115,18 @@ describe('explicit research snapshots', () => {
     expect(JSON.parse(await runtime.call('aikido_snapshot', { operation: 'end', snapshotId: begun.snapshotId })))
       .toMatchObject({ operation: 'end', ended: true });
     await expect(runtime.call('aikido_file', {
-      operation: 'read', path: 'prompts/index.md', snapshotId: begun.snapshotId,
+      operation: 'read', path: '.aikido/index.md', snapshotId: begun.snapshotId,
     })).rejects.toThrow('unknown or stale');
-    await expect(readFile(path.join(corpus, 'prompts/index.md'))).rejects.toMatchObject({ code: 'ENOENT' });
+    await expect(readFile(path.join(corpus, '.aikido/index.md'))).rejects.toMatchObject({ code: 'ENOENT' });
   });
 
   it('rejects malformed and expired snapshot identifiers explicitly', async () => {
     const { knowledge } = await fixture();
     const runtime = runtimeFor(knowledge);
-    await expect(runtime.call('aikido_file', { operation: 'read', path: 'prompts/index.md' }))
+    await expect(runtime.call('aikido_file', { operation: 'read', path: '.aikido/index.md' }))
       .rejects.toThrow('snapshotId');
     await expect(runtime.call('aikido_file', {
-      operation: 'read', path: 'prompts/index.md', snapshotId: 'not-a-snapshot',
+      operation: 'read', path: '.aikido/index.md', snapshotId: 'not-a-snapshot',
     })).rejects.toThrow('snapshotId must be a UUID');
     const { snapshotId } = JSON.parse(await runtime.call('aikido_snapshot', { operation: 'begin' }));
     const cache = await snapshotsFor(knowledge).withSnapshot(snapshotId, async snapshot => searchCacheFor(snapshot.knowledge));
@@ -137,7 +137,7 @@ describe('explicit research snapshots', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(Date.now() + 15 * 60 * 1000 + 1);
     await expect(runtime.call('aikido_file', {
-      operation: 'read', path: 'prompts/index.md', snapshotId,
+      operation: 'read', path: '.aikido/index.md', snapshotId,
     })).rejects.toThrow('expired');
     await cache.search('expire', compute);
     await cache.search('expire', compute);
@@ -157,7 +157,7 @@ describe('explicit research snapshots', () => {
     const a = JSON.parse(await first.call('aikido_snapshot', { operation: 'begin' }));
     const b = JSON.parse(await second.call('aikido_snapshot', { operation: 'begin' }));
     expect(JSON.parse(await first.call('aikido_file', {
-      operation: 'read', path: 'prompts/index.md', snapshotId: a.snapshotId,
+      operation: 'read', path: '.aikido/index.md', snapshotId: a.snapshotId,
     })).content).toContain('Captured version');
     await first.call('aikido_snapshot', { operation: 'end', snapshotId: a.snapshotId });
     expect(JSON.parse(await second.call('aikido_file', {

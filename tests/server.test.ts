@@ -17,9 +17,9 @@ const temporaryDirectories: string[] = [];
 async function makeKnowledgeBase(): Promise<AikidoKnowledgeBase> {
   const root = await mkdtemp(path.join(tmpdir(), 'kimono-mcp-test-'));
   temporaryDirectories.push(root);
-  await mkdir(path.join(root, 'prompts', 'hard_points', 'commands'), { recursive: true });
-  await writeFile(path.join(root, 'prompts', 'index.md'), '# AI-KIDO');
-  await writeFile(path.join(root, 'prompts', 'hard_points', 'commands', 'check-truth.md'), '# Check truth\nCheck truth tables.');
+  await mkdir(path.join(root, '.aikido', 'hard_points', 'commands'), { recursive: true });
+  await writeFile(path.join(root, '.aikido', 'index.md'), '# AI-KIDO');
+  await writeFile(path.join(root, '.aikido', 'hard_points', 'commands', 'check-truth.md'), '# Check truth\nCheck truth tables.');
   const knowledge = new AikidoKnowledgeBase(root, false, corpusConfig({ mode: 'aikido' }));
   await knowledge.initialize();
   return knowledge;
@@ -64,11 +64,11 @@ describe('AI-KIDO MCP surface', () => {
       const snapshotId = JSON.parse((begun.content as Array<{ text: string }>)[0].text).snapshotId;
 
       const listed = await client.callTool({ name: 'aikido', arguments: { operation: 'list', kind: 'command', snapshotId } });
-      expect(JSON.stringify(listed)).toContain('prompts/hard_points/commands/check-truth.md');
-      const activation = await client.callTool({ name: 'aikido', arguments: { operation: 'activate', id: 'prompts/hard_points/commands/check-truth.md', context: 'validate now', snapshotId } });
+      expect(JSON.stringify(listed)).toContain('.aikido/hard_points/commands/check-truth.md');
+      const activation = await client.callTool({ name: 'aikido', arguments: { operation: 'activate', id: '.aikido/hard_points/commands/check-truth.md', context: 'validate now', snapshotId } });
       expect(JSON.stringify(activation)).toContain('validate now');
       expect(JSON.stringify(activation)).toContain('does not execute model workflows');
-      const execution = await client.callTool({ name: 'aikido', arguments: { operation: 'execute', id: 'prompts/hard_points/commands/check-truth.md', context: 'execute with client tools', snapshotId } });
+      const execution = await client.callTool({ name: 'aikido', arguments: { operation: 'execute', id: '.aikido/hard_points/commands/check-truth.md', context: 'execute with client tools', snapshotId } });
       expect(JSON.stringify(execution)).toContain('execute with client tools');
       const search = await client.callTool({ name: 'aikido_search', arguments: { query: 'truth', kind: 'command', snapshotId } });
       expect(search.isError, JSON.stringify(search)).not.toBe(true);
@@ -147,7 +147,7 @@ describe('AI-KIDO MCP surface', () => {
       expect(guidance.modes.personalReplica).toContain('remote endpoint');
 
       const initial = value(await call({ operation: 'status' }));
-      const file = 'prompts/index.md';
+      const file = '.aikido/index.md';
       const captured = value(await client.callTool({ name: 'aikido_snapshot', arguments: { operation: 'begin' } }));
       const firstContent = '# First remote edit';
       const firstHash = createHash('sha256').update(firstContent).digest('hex');
@@ -225,11 +225,11 @@ describe('AI-KIDO MCP surface', () => {
       expect(stale.isError).toBe(true);
 
       const deletionManifest = { ...initial.localManifest };
-      delete deletionManifest['prompts/hard_points/commands/check-truth.md'];
+      delete deletionManifest['.aikido/hard_points/commands/check-truth.md'];
       const deletion = value(await call({
         operation: 'compare', baseVersion: initial.sharedVersion, localManifest: deletionManifest,
       }));
-      expect(deletion.localChanges).toMatchObject([{ path: 'prompts/hard_points/commands/check-truth.md', kind: 'deletion' }]);
+      expect(deletion.localChanges).toMatchObject([{ path: '.aikido/hard_points/commands/check-truth.md', kind: 'deletion' }]);
       expect(deletion.deletions).toEqual([]);
 
       const pinnedBase = value(await call({ operation: 'status', sharedVersion: initial.sharedVersion }));
@@ -264,11 +264,11 @@ describe('AI-KIDO MCP surface', () => {
 
 describe('Git status parsing', () => {
   it('preserves NUL-delimited names, states, and rename source paths', () => {
-    expect(parseGitStatus(' M prompts/a name.md\0?? new.md\0R  renamed.md\0old name.md\0D  gone.md\0'))
+    expect(parseGitStatus(' M .aikido/a name.md\0?? new.md\0R  renamed.md\0old name.md\0D  gone.md\0'))
       .toEqual([
+        { path: '.aikido/a name.md', status: ' M' },
         { path: 'gone.md', status: 'D ' },
         { path: 'new.md', status: '??' },
-        { path: 'prompts/a name.md', status: ' M' },
         { path: 'renamed.md', status: 'R ', oldPath: 'old name.md' },
       ]);
   });

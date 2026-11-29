@@ -21,9 +21,9 @@ afterEach(async () => {
 async function fixture() {
   const root = await mkdtemp(path.join(tmpdir(), 'kimono-index-control-'));
   directories.push(root);
-  await mkdir(path.join(root, 'prompts'), { recursive: true });
-  await writeFile(path.join(root, 'prompts/index.md'), '# AI-KIDO knowledge');
-  await writeFile(path.join(root, 'prompts/secrets.md'), 'Never store passwords in source code.');
+  await mkdir(path.join(root, '.aikido'), { recursive: true });
+  await writeFile(path.join(root, '.aikido/index.md'), '# AI-KIDO knowledge');
+  await writeFile(path.join(root, '.aikido/secrets.md'), 'Never store passwords in source code.');
   const knowledge = new AikidoKnowledgeBase(root, false, corpusConfig({ mode: 'aikido' }));
   directories.push(knowledge.searchIndex.directory);
   await knowledge.initialize();

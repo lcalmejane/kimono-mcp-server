@@ -77,7 +77,7 @@ export function markdownWarnings(file: string, content: string, exists: (candida
     seen.add(resolved);
     if (!exists(resolved)) warnings.push(`broken relative link: ${raw}`);
   }
-  if (file.startsWith('prompts/') && !/\*\*Version\*\*/.test(content.split('\n', 20).join('\n'))) {
+  if (file.startsWith('.aikido/') && !/\*\*Version\*\*/.test(content.split('\n', 20).join('\n'))) {
     warnings.push('missing AI-KIDO header (> **Version**: ...)');
   }
   return warnings;

@@ -24,9 +24,9 @@ it('distinguishes natural language, identifiers, qualified symbols, and source p
 it('normalizes natural-language queries and expands repository glossary aliases with provenance', async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'kimono-vocabulary-'));
   roots.push(root);
-  await mkdir(path.join(root, 'prompts'), { recursive: true });
-  await writeFile(path.join(root, 'prompts/index.md'), '# Project');
-  await writeFile(path.join(root, 'prompts/glossaire-projet.md'), [
+  await mkdir(path.join(root, '.aikido'), { recursive: true });
+  await writeFile(path.join(root, '.aikido/index.md'), '# Project');
+  await writeFile(path.join(root, '.aikido/glossaire-projet.md'), [
     '| Terme | Synonymes | Définition |',
     '|---|---|---|',
     '| **Base commune** | shared knowledge, dépôt partagé | Référentiel documentaire utilisé par tous les membres. |',
@@ -36,9 +36,9 @@ it('normalizes natural-language queries and expands repository glossary aliases 
 
   const plan = await knowledge.vocabulary.plan('Où trouver le dépôt partagé ?');
   expect(normalize('DÉPÔT partagé')).toBe('depot partage');
-  expect(plan.vocabulary).toMatchObject({ sources: ['prompts/glossaire-projet.md'], concepts: 1, truncated: false });
+  expect(plan.vocabulary).toMatchObject({ sources: ['.aikido/glossaire-projet.md'], concepts: 1, truncated: false });
   expect(plan.intent).toBe('natural-language');
-  expect(plan.concepts[0]).toMatchObject({ term: 'Base commune', path: 'prompts/glossaire-projet.md', line: 3 });
+  expect(plan.concepts[0]).toMatchObject({ term: 'Base commune', path: '.aikido/glossaire-projet.md', line: 3 });
   expect(plan.expansions.map(item => item.term)).toContain('shared knowledge');
   expect(plan.semanticQuery).toContain('shared knowledge');
   expect(lexicalPattern(plan)).toContain('[^\\p{L}\\p{N}]+');
@@ -48,10 +48,10 @@ it('normalizes natural-language queries and expands repository glossary aliases 
 it('loads vocabulary only once for simultaneous searches and ignores glossary-generation commands', async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'kimono-vocabulary-concurrent-'));
   roots.push(root);
-  await mkdir(path.join(root, 'prompts/hard_points/commands'), { recursive: true });
-  await writeFile(path.join(root, 'prompts/index.md'), '# Project');
-  await writeFile(path.join(root, 'prompts/hard_points/commands/init-glossaire.md'), '| Term | Synonyms |\n|---|---|\n| bogus | fabricated |');
-  await writeFile(path.join(root, 'prompts/glossary.md'), [
+  await mkdir(path.join(root, '.aikido/hard_points/commands'), { recursive: true });
+  await writeFile(path.join(root, '.aikido/index.md'), '# Project');
+  await writeFile(path.join(root, '.aikido/hard_points/commands/init-glossaire.md'), '| Term | Synonyms |\n|---|---|\n| bogus | fabricated |');
+  await writeFile(path.join(root, '.aikido/glossary.md'), [
     '| Term | Aliases | Definition |', '|---|---|---|',
     '| Rules | règles, regles | Project constraints |',
   ].join('\n'));
@@ -61,13 +61,13 @@ it('loads vocabulary only once for simultaneous searches and ignores glossary-ge
   const plans = await Promise.all(['regles', 'règles', 'rules'].map(query => knowledge.vocabulary.plan(query)));
   expect(read).toHaveBeenCalledTimes(1);
   for (const plan of plans) {
-    expect(plan.vocabulary).toMatchObject({ sources: ['prompts/glossary.md'], concepts: 1, policy: 'project-only' });
+    expect(plan.vocabulary).toMatchObject({ sources: ['.aikido/glossary.md'], concepts: 1, policy: 'project-only' });
     expect(plan.expansions.some(item => item.term === 'rules' || item.term === 'regles')).toBe(true);
   }
   const unenriched = await knowledge.vocabulary.plan('regles', false);
   expect(unenriched.expansions).toEqual([]);
   expect(unenriched.vocabulary.enabled).toBe(false);
-  await writeFile(path.join(root, 'prompts/glossary.md'), '| Term | Aliases |\n|---|---|\n| Rules | directives |');
+  await writeFile(path.join(root, '.aikido/glossary.md'), '| Term | Aliases |\n|---|---|\n| Rules | directives |');
   await knowledge.vocabulary.refresh();
   expect((await knowledge.vocabulary.plan('directives')).expansions.map(item => item.term)).toContain('rules');
 });

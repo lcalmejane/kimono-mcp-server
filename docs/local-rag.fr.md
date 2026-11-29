@@ -10,7 +10,7 @@ d'un client MCP.
 | Mode | À choisir pour | Corpus |
 | --- | --- | --- |
 | `rag` (défaut) | Rechercher dans le code et la documentation d'un projet courant | Code, documentation, texte Office/PDF et métadonnées des fichiers ; aucune structure AI-KIDO requise |
-| `aikido` | Exploiter une base de connaissances AI-KIDO existante | Nécessite `prompts/index.md` ou `index.md` dans le ROOT configuré |
+| `aikido` | Exploiter une base de connaissances AI-KIDO existante | Nécessite `.aikido/index.md` ou `index.md` dans le ROOT configuré |
 
 RAG effectue une recherche locale en lecture seule. Kimono découvre les fichiers
 éligibles, crée des index lexicaux et sémantiques et expose des outils MCP de

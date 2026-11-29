@@ -385,7 +385,7 @@ async function handleHttpRequest(
     try {
       const root = await stat(knowledge.root);
       if (!root.isDirectory()) throw new Error('ROOT is not a directory');
-      const candidates = knowledge.config.mode === 'aikido' ? await Promise.all(['prompts/index.md', 'index.md'].map(async (file) => {
+      const candidates = knowledge.config.mode === 'aikido' ? await Promise.all(['.aikido/index.md', 'index.md'].map(async (file) => {
         try {
           const target = `${knowledge.root}/${file}`;
           if (!(await stat(target)).isFile()) return false;

@@ -85,10 +85,10 @@ async function aikidoFixture() {
   directories.push(base);
   const root = path.join(base, 'root');
   const workspace = path.join(base, 'workspace');
-  await mkdir(path.join(root, 'prompts/gen/concepts'), { recursive: true });
+  await mkdir(path.join(root, '.aikido/gen/concepts'), { recursive: true });
   await mkdir(workspace, { recursive: true });
-  await writeFile(path.join(root, 'prompts/index.md'), '# Index\n');
-  await writeFile(path.join(root, 'prompts/gen/concepts/index.md'), `${header}# Concepts\n`);
+  await writeFile(path.join(root, '.aikido/index.md'), '# Index\n');
+  await writeFile(path.join(root, '.aikido/gen/concepts/index.md'), `${header}# Concepts\n`);
   vi.stubEnv('KIMONO_CACHE_DIR', path.join(base, 'cache'));
   vi.stubEnv('FGR_BIN', 'fgr-test');
   const base_ = new AikidoKnowledgeBase(root, false, corpusConfig({ mode: 'aikido' }));
@@ -174,7 +174,7 @@ it('owner overlay: a newly staged edit gives a fresh owner snapshot; other users
   const before = await manager.begin(undefined, 'alice');
   await manager.end(String(before.snapshotId));
   await runtime.call('aikido_collaboration', { clientRoot: workspace, operation: 'stage', owner: 'alice',
-    changes: [{ path: 'prompts/gen/concepts/new.md', content: `${header}# New\n` }] });
+    changes: [{ path: '.aikido/gen/concepts/new.md', content: `${header}# New\n` }] });
   const after = await manager.begin(undefined, 'alice');
   expect(after).toMatchObject({ reused: false });
   expect(after.provenance).toMatchObject({ overlay: { owner: 'alice', files: 1 } });

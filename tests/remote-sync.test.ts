@@ -27,11 +27,11 @@ describe('explicit remote knowledge sync', () => {
     const root = path.join(base, 'knowledge');
     const remote = path.join(base, 'remote');
     const cache = path.join(base, 'cache');
-    await mkdir(path.join(root, 'prompts'), { recursive: true });
-    await mkdir(path.join(remote, 'prompts'), { recursive: true });
-    await writeFile(path.join(root, 'prompts/index.md'), '# Local unpublished\nKeep this seed');
-    await writeFile(path.join(remote, 'prompts/index.md'), '# Remote source\nRead-only update');
-    await writeFile(path.join(remote, 'prompts/remote.md'), 'Remote-only document');
+    await mkdir(path.join(root, '.aikido'), { recursive: true });
+    await mkdir(path.join(remote, '.aikido'), { recursive: true });
+    await writeFile(path.join(root, '.aikido/index.md'), '# Local unpublished\nKeep this seed');
+    await writeFile(path.join(remote, '.aikido/index.md'), '# Remote source\nRead-only update');
+    await writeFile(path.join(remote, '.aikido/remote.md'), 'Remote-only document');
     await exec('git', ['init', '--initial-branch=main'], { cwd: remote });
     await exec('git', ['config', 'user.name', 'Test'], { cwd: remote });
     await exec('git', ['config', 'user.email', 'test@example.invalid'], { cwd: remote });
@@ -101,14 +101,14 @@ describe('explicit remote knowledge sync', () => {
       commit,
       corpusFingerprint: expect.stringMatching(/^[a-f0-9]{64}$/),
     });
-    expect(await readFile(path.join(root, 'prompts/index.md'), 'utf8')).toContain('Remote source');
-    expect(await readFile(path.join(root, 'prompts/remote.md'), 'utf8')).toContain('Remote-only');
-    expect(await readFile(path.join(root, 'local-seed/prompts/index.md'), 'utf8')).toContain('Keep this seed');
+    expect(await readFile(path.join(root, '.aikido/index.md'), 'utf8')).toContain('Remote source');
+    expect(await readFile(path.join(root, '.aikido/remote.md'), 'utf8')).toContain('Remote-only');
+    expect(await readFile(path.join(root, 'local-seed/.aikido/index.md'), 'utf8')).toContain('Keep this seed');
     const syncedInfos = JSON.parse(await runtime.call('aikido_git', { operation: 'infos' }));
     expect(syncedInfos.indexedSource).toBeNull();
     expect(syncedInfos.lastSyncedSource.commit).toBe(commit);
     expect(syncedInfos.localChanges.changes).toContainEqual(expect.objectContaining({
-      path: 'local-seed/prompts/index.md', kind: 'addition',
+      path: 'local-seed/.aikido/index.md', kind: 'addition',
     }));
     const collaborationBase = JSON.parse(await runtime.call('aikido_collaboration', { operation: 'status' }));
     const sharedEdit = 'Local edit after sync';
@@ -118,32 +118,32 @@ describe('explicit remote knowledge sync', () => {
       baseVersion: collaborationBase.sharedVersion,
       localManifest: {
         ...collaborationBase.localManifest,
-        'prompts/remote.md': createHash('sha256').update(sharedEdit).digest('hex'),
+        '.aikido/remote.md': createHash('sha256').update(sharedEdit).digest('hex'),
       },
-      changes: [{ path: 'prompts/remote.md', content: sharedEdit }],
+      changes: [{ path: '.aikido/remote.md', content: sharedEdit }],
     }));
     expect(collaborationPublish.published).toBe(true);
     const changedInfos = JSON.parse(await runtime.call('aikido_git', { operation: 'infos' }));
     expect(changedInfos.indexedSource).toBeNull();
     expect(changedInfos.lastSyncedSource.commit).toBe(commit);
     expect(changedInfos.localChanges.changes).toContainEqual(expect.objectContaining({
-      path: 'prompts/remote.md', kind: 'modification',
+      path: '.aikido/remote.md', kind: 'modification',
     }));
     await expect(runtime.call('aikido_git', { operation: 'sync', mode: 'literal' }, {
       gitProfile: { host: 'git.example.invalid', transport: 'https', username: 'copilot', secret: token },
-    })).rejects.toThrow('conflicts with unpublished local knowledge: prompts/remote.md');
-    expect(await readFile(path.join(root, 'prompts/remote.md'), 'utf8')).toBe('Local edit after sync');
-    await rm(path.join(root, 'prompts/remote.md'));
+    })).rejects.toThrow('conflicts with unpublished local knowledge: .aikido/remote.md');
+    expect(await readFile(path.join(root, '.aikido/remote.md'), 'utf8')).toBe('Local edit after sync');
+    await rm(path.join(root, '.aikido/remote.md'));
     await expect(runtime.call('aikido_git', { operation: 'sync', mode: 'literal' }, {
       gitProfile: { host: 'git.example.invalid', transport: 'https', username: 'copilot', secret: token },
-    })).rejects.toThrow('conflicts with unpublished local knowledge: prompts/remote.md');
-    await expect(readFile(path.join(root, 'prompts/remote.md'))).rejects.toMatchObject({ code: 'ENOENT' });
-    await writeFile(path.join(root, 'prompts/remote.md'), 'Remote-only document');
+    })).rejects.toThrow('conflicts with unpublished local knowledge: .aikido/remote.md');
+    await expect(readFile(path.join(root, '.aikido/remote.md'))).rejects.toMatchObject({ code: 'ENOENT' });
+    await writeFile(path.join(root, '.aikido/remote.md'), 'Remote-only document');
     expect(await readFile(observedAskpass, 'utf8').catch(error => error.code)).toBe('ENOENT');
     expect(await readdir(path.join(knowledge.searchIndex.directory, 'remote-staging'))).toEqual([]);
     const cacheContents = await readFile(path.join(knowledge.searchIndex.directory, 'project-remote.json'), 'utf8');
     expect(cacheContents).not.toContain(token);
-    expect(await readFile(path.join(root, 'prompts/index.md'), 'utf8')).not.toContain(token);
+    expect(await readFile(path.join(root, '.aikido/index.md'), 'utf8')).not.toContain(token);
     const profileFile = path.join(base, 'profile.json');
     await writeFile(profileFile, JSON.stringify({
       host: 'git.example.invalid', transport: 'https', username: 'standalone', secret: token,
@@ -163,8 +163,8 @@ describe('explicit remote knowledge sync', () => {
     const base = await mkdtemp(path.resolve('.remote-sync-policy-test-'));
     directories.push(base);
     const root = path.join(base, 'knowledge');
-    await mkdir(path.join(root, 'prompts'), { recursive: true });
-    await writeFile(path.join(root, 'prompts/index.md'), '# Local knowledge');
+    await mkdir(path.join(root, '.aikido'), { recursive: true });
+    await writeFile(path.join(root, '.aikido/index.md'), '# Local knowledge');
     const cache = path.join(base, 'cache');
     vi.stubEnv('KIMONO_CACHE_DIR', cache);
     const policy = path.join(base, 'policy.json');
@@ -174,7 +174,7 @@ describe('explicit remote knowledge sync', () => {
     await knowledge.initialize();
     await expect(runtimeFor(knowledge).call('aikido_git', { operation: 'sync' }))
       .rejects.toThrow('Retarget an explicit');
-    expect(await readFile(path.join(root, 'prompts/index.md'), 'utf8')).toContain('Local knowledge');
+    expect(await readFile(path.join(root, '.aikido/index.md'), 'utf8')).toContain('Local knowledge');
   });
 
   it('syncs using a secure standalone SSH profile with strict host checking and no receive-pack', async () => {

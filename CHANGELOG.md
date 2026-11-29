@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- AI-KIDO 1.6.0: the Memory Bank folder is `.aikido/` (constant `AIKIDO_DIR`); entry point `.aikido/index.md` or `index.md`. A project, local or remote, that still has only `prompts/index.md` is refused with a migration message instead of being indexed.
+
 ## 0.9.15 - 2026-11-24
 
 - Tests: the packaged VSIX test asks `aikido_models status` with `detail: true`, as the panels do since 0.9.14 (0.9.14 was tagged but never released).

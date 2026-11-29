@@ -97,7 +97,7 @@ The default mode is `rag`; the open workspace folder is the default project:
 
 Use **Kimono: Open Management Panel** for corpus settings, index status and a
 search test. The local RAG mode does not require a special project structure.
-The optional AI-KIDO knowledge mode requires `prompts/index.md` or `index.md`.
+The optional AI-KIDO knowledge mode requires `.aikido/index.md` or `index.md`.
 
 Embedding uses one model session by default and bounded vector batches. The
 panel displays the persistent worker lifecycle, warm index cache, active

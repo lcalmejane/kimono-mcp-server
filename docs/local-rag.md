@@ -10,7 +10,7 @@ and how to connect an MCP client.
 | Mode | Choose it when | Corpus |
 | --- | --- | --- |
 | `rag` (default) | You want code and documentation search in a regular project | Source, documentation, Office/PDF text and file metadata; no AI-KIDO structure required |
-| `aikido` | You already have an AI-KIDO knowledge base and want its discovery and knowledge workflows | Requires `prompts/index.md` or `index.md` at the configured ROOT |
+| `aikido` | You already have an AI-KIDO knowledge base and want its discovery and knowledge workflows | Requires `.aikido/index.md` or `index.md` at the configured ROOT |
 
 RAG is local, read-only retrieval. It discovers eligible files, builds lexical
 and semantic indexes, and exposes MCP tools for search and explicit reads.

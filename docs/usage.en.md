@@ -6,7 +6,7 @@ Kimono provides two corpus modes through MCP:
 
 - **RAG** is the default for source code and documentation in any supported
   project. It indexes eligible files locally and provides read-only retrieval.
-- **AI-KIDO** is for a knowledge base with `prompts/index.md` or `index.md`.
+- **AI-KIDO** is for a knowledge base with `.aikido/index.md` or `index.md`.
   It adds AI-KIDO knowledge discovery, instruction activation and explicit
   knowledge collaboration operations.
 

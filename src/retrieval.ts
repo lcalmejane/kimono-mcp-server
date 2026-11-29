@@ -73,7 +73,7 @@ export function selection(input: Record<string, unknown>, memoryRoot = false,
   const extension = optionalText(input, 'extension');
   if (extension && !/^[a-z0-9]+$/i.test(extension)) throw new Error('extension must omit the leading dot');
   return entry => {
-    const memory = memoryRoot || entry.path.startsWith('prompts/') || entry.path === 'index.md';
+    const memory = memoryRoot || entry.path.startsWith('.aikido/') || entry.path === 'index.md';
     return (!prefix || entry.path === prefix || entry.path.startsWith(`${prefix}/`)) &&
       (!repository || inRepository(entry.path, repository, repositories)) &&
       (scope === 'all' || (scope === 'memory' ? memory : !memory)) &&
@@ -181,7 +181,7 @@ export class Retrieval {
       ...entry, file_id: fileId(entry.path), name: path.posix.basename(entry.path),
       type: structureType(entry.path), extension: path.posix.extname(entry.path).slice(1),
       size_bytes: Buffer.byteLength(content), lines: lines.length, modified,
-      check_status: (!this.knowledge.isMemoryRoot && !entry.path.startsWith('prompts/')) || !/\.(md|mdx|mdc)$/i.test(entry.path) ? 'N/A'
+      check_status: (!this.knowledge.isMemoryRoot && !entry.path.startsWith('.aikido/')) || !/\.(md|mdx|mdc)$/i.test(entry.path) ? 'N/A'
         : check ? 'present' : head.truncated ? 'unknown-truncated-header' : frontmatterEnd ? 'no-lastcheck' : 'no-header',
       header: head,
     };

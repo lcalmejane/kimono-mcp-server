@@ -180,7 +180,7 @@ and the [local RAG guide](docs/local-rag.md) for server setup and corpus
 configuration.
 
 To use AI-KIDO mode instead, set `KIMONO_CORPUS_MODE=aikido` and choose a ROOT
-containing `prompts/index.md` or `index.md`. For an existing AI-KIDO checkout,
+containing `.aikido/index.md` or `index.md`. For an existing AI-KIDO checkout,
 set `AIKIDO_DIR` to its folder name under `AIKIDO_HOST_PARENT`.
 
 ## Build and run the native server from source

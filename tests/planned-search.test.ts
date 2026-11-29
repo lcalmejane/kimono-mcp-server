@@ -112,14 +112,14 @@ it('rewards cross-passage code coherence and conservatively penalizes test-only 
       candidate('src/auth.ts', 'rotate credentials after compromise', 2),
       candidate('src/credentials.ts', 'secrets rotate credentials together'),
       candidate('src/__tests__/auth.test.ts', 'secrets rotate credentials in test scenarios'),
-      candidate('prompts/security.md', 'secrets are stored and credentials are rotated'),
+      candidate('.aikido/security.md', 'secrets are stored and credentials are rotated'),
     ], truncated: false,
   });
   const plan = await knowledge.vocabulary.plan('secrets rotate credentials', false);
   const result = await plannedSearch(knowledge, plan, 'text', undefined, () => true, 10);
   const auth = result.results.find(hit => hit.path === 'src/auth.ts');
   const test = result.results.find(hit => hit.path === 'src/__tests__/auth.test.ts');
-  const prose = result.results.find(hit => hit.path === 'prompts/security.md');
+  const prose = result.results.find(hit => hit.path === '.aikido/security.md');
   expect(auth?.scoreDetails?.coherence).toBeGreaterThan(0);
   expect(test?.scoreDetails?.noise).toBe(-0.25);
   expect(prose?.scoreDetails?.noise).toBe(0);

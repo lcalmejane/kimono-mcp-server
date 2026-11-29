@@ -184,7 +184,7 @@ et le [guide RAG local](docs/local-rag.fr.md) pour configurer le serveur et le
 corpus.
 
 Pour utiliser le mode AI-KIDO, définir `KIMONO_CORPUS_MODE=aikido` et choisir
-un ROOT contenant `prompts/index.md` ou `index.md`. Pour un checkout AI-KIDO
+un ROOT contenant `.aikido/index.md` ou `index.md`. Pour un checkout AI-KIDO
 existant, définir `AIKIDO_DIR` sur le nom du dossier dans
 `AIKIDO_HOST_PARENT`.
 

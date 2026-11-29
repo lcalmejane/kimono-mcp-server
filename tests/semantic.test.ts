@@ -22,13 +22,13 @@ afterEach(async () => {
 async function fixture() {
   const root = await mkdtemp(path.join(tmpdir(), 'kimono-semantic-test-'));
   directories.push(root);
-  await mkdir(path.join(root, 'prompts/spec'), { recursive: true });
-  await mkdir(path.join(root, 'prompts/hard_points/commands'), { recursive: true });
-  await writeFile(path.join(root, 'prompts/index.md'), '# AI-KIDO knowledge');
-  await writeFile(path.join(root, 'prompts/secrets.md'), 'Never store passwords or API keys in source code. Use a vault and rotate credentials regularly.');
-  await writeFile(path.join(root, 'prompts/cooking.md'), 'Pour faire un gateau, melanger la farine, les oeufs et le sucre.');
-  await writeFile(path.join(root, 'prompts/hard_points/commands/protect.md'), 'Prepare release notes and tag versions before packaging.');
-  await writeFile(path.join(root, 'prompts/spec/private.md'), 'Secret vault passwords confidential credentials.');
+  await mkdir(path.join(root, '.aikido/spec'), { recursive: true });
+  await mkdir(path.join(root, '.aikido/hard_points/commands'), { recursive: true });
+  await writeFile(path.join(root, '.aikido/index.md'), '# AI-KIDO knowledge');
+  await writeFile(path.join(root, '.aikido/secrets.md'), 'Never store passwords or API keys in source code. Use a vault and rotate credentials regularly.');
+  await writeFile(path.join(root, '.aikido/cooking.md'), 'Pour faire un gateau, melanger la farine, les oeufs et le sucre.');
+  await writeFile(path.join(root, '.aikido/hard_points/commands/protect.md'), 'Prepare release notes and tag versions before packaging.');
+  await writeFile(path.join(root, '.aikido/spec/private.md'), 'Secret vault passwords confidential credentials.');
   const knowledge = new AikidoKnowledgeBase(root, false, corpusConfig({ mode: 'aikido' }));
   directories.push(knowledge.searchIndex.directory);
   await knowledge.initialize();
@@ -51,7 +51,7 @@ readline.createInterface({ input: process.stdin }).on('line', line => {
   const payload = JSON.parse(fs.readFileSync(request.requestPath, 'utf8'));
   if (payload.operation === 'search') {
     respond({ engine: 'embsearch-core', version: 'test', model: 'test-model', chunks: 1, embedded: 0,
-      count: 1, results: [{ path: 'prompts/index.md', line: 1, score: 0.9, excerpt: '# AI-KIDO knowledge' }],
+      count: 1, results: [{ path: '.aikido/index.md', line: 1, score: 0.9, excerpt: '# AI-KIDO knowledge' }],
       changes: { added: [], modified: [], deleted: [] }, hotIndexes: 1, hotIndexEstimatedBytes: 1024 });
     return;
   }
@@ -127,7 +127,7 @@ it('uses a clean Git and matching corpus configuration as a bounded freshness fa
     expect(unchanged.corpusFingerprint).toBe(baseline.corpusFingerprint);
     expect(read).not.toHaveBeenCalled();
 
-    await writeFile(path.join(knowledge.root, 'prompts/secrets.md'), 'Updated secret handling guidance.');
+    await writeFile(path.join(knowledge.root, '.aikido/secrets.md'), 'Updated secret handling guidance.');
     const changed = await sourceSnapshot(knowledge, undefined, baseline);
     expect(changed.corpusFingerprint).toBeNull();
     expect(changed.basisFingerprint).not.toBe(baseline.basisFingerprint);
@@ -428,8 +428,8 @@ it.each([
   await mkdir(cache, { recursive: true });
   const state = JSON.stringify({
     generation, model: 'a'.repeat(64), index_version: version,
-    documents: { 'prompts/index.md': 'b'.repeat(64) },
-    chunks: { 'prompts/index.md#0': { path: 'prompts/index.md', kind: 'knowledge',
+    documents: { '.aikido/index.md': 'b'.repeat(64) },
+    chunks: { '.aikido/index.md#0': { path: '.aikido/index.md', kind: 'knowledge',
       line: 1, text: '# AI-KIDO knowledge', hash: 'd'.repeat(64) } },
   });
   await writeFile(path.join(cache, 'state.json'), state);
@@ -483,9 +483,9 @@ it('sends only changed documents and explicit scoped deletions for a compatible 
       hash: createHash('sha256').update(document.content).digest('hex'),
     };
   }
-  documents['prompts/removed.md'] = 'b'.repeat(64);
-  chunks['prompts/removed.md#0'] = {
-    path: 'prompts/removed.md', kind: 'knowledge', line: 1, text: 'removed',
+  documents['.aikido/removed.md'] = 'b'.repeat(64);
+  chunks['.aikido/removed.md#0'] = {
+    path: '.aikido/removed.md', kind: 'knowledge', line: 1, text: 'removed',
     hash: createHash('sha256').update('removed').digest('hex'),
   };
   const cache = path.join(knowledge.searchIndex.directory, 'semantic');
@@ -497,8 +497,8 @@ it('sends only changed documents and explicit scoped deletions for a compatible 
     attempt: 'previous', phase: 'ready',
     lastSuccessful: { ...baseline, indexedAt: '2026-10-24T00:00:00.000Z' },
   }));
-  await writeFile(path.join(knowledge.root, 'prompts/secrets.md'), 'Use managed credentials and rotate tokens.');
-  await writeFile(path.join(knowledge.root, 'prompts/new.md'), 'Document a new retrieval source.');
+  await writeFile(path.join(knowledge.root, '.aikido/secrets.md'), 'Use managed credentials and rotate tokens.');
+  await writeFile(path.join(knowledge.root, '.aikido/new.md'), 'Document a new retrieval source.');
   await knowledge.refresh();
   process.env.KIMONO_MODEL_DIR = 'unused-test-model';
   const realRunProcess = processes.runProcess;
@@ -519,12 +519,12 @@ it('sends only changed documents and explicit scoped deletions for a compatible 
   });
   try {
     await knowledge.semanticIndex.run('update');
-    expect(updateRequest).toMatchObject({ incremental: true, deletedPaths: ['prompts/removed.md'] });
+    expect(updateRequest).toMatchObject({ incremental: true, deletedPaths: ['.aikido/removed.md'] });
     const submitted = (updateRequest?.documents as Array<{ path: string }>).map(document => document.path).sort();
-    expect(submitted).toEqual(['prompts/new.md', 'prompts/secrets.md']);
+    expect(submitted).toEqual(['.aikido/new.md', '.aikido/secrets.md']);
     const changedContentReads = read.mock.calls.map(([id]) =>
       knowledge.list().find(entry => entry.id === id || entry.path === id)?.path).filter(Boolean);
-    expect(new Set(changedContentReads)).toEqual(new Set(['prompts/new.md', 'prompts/secrets.md']));
+    expect(new Set(changedContentReads)).toEqual(new Set(['.aikido/new.md', '.aikido/secrets.md']));
   } finally {
     run.mockRestore();
     read.mockRestore();
@@ -606,7 +606,7 @@ it('keeps code embeddings in a separate opt-in index and fuses profile search ra
     const code = String(request.cache).endsWith('semantic-code');
     const hit = code
       ? { path: 'src/retrieval.ts', line: 1, score: 0.9, excerpt: 'export function retrieveSymbol() {}' }
-      : { path: 'prompts/index.md', line: 1, score: 0.8, excerpt: '# AI-KIDO knowledge' };
+      : { path: '.aikido/index.md', line: 1, score: 0.8, excerpt: '# AI-KIDO knowledge' };
     return { stdout: JSON.stringify({ engine: 'embsearch-core', version: 'test', model,
       chunks: 1, embedded: 0, count: 1, results: [hit],
       changes: { added: [], modified: [], deleted: [] } }), stderr: '', exitCode: 0 };
@@ -627,7 +627,7 @@ it('keeps code embeddings in a separate opt-in index and fuses profile search ra
     });
     const result = await knowledge.semanticIndex.run('search', { query: 'retrieveSymbol', limit: 5 });
     expect(result.model).toBe('multilingual-model+code-model');
-    expect(result.results.map(hit => hit.path)).toEqual(['prompts/index.md', 'src/retrieval.ts']);
+    expect(result.results.map(hit => hit.path)).toEqual(['.aikido/index.md', 'src/retrieval.ts']);
     expect(result.results.every(hit => hit.score > 0 && hit.score < 1)).toBe(true);
   } finally {
     run.mockRestore();
@@ -655,7 +655,7 @@ describe.skipIf(!process.env.KIMONO_MODEL_DIR)('real multilingual ONNX semantic 
     });
     expect((await knowledge.semanticIndex.run('update')).embedded).toBe(0);
     const result = await knowledge.semanticIndex.run('search', { query: 'Protect passwords and credentials', limit: 1 });
-    expect(result.results[0].path).toBe('prompts/secrets.md');
+    expect(result.results[0].path).toBe('.aikido/secrets.md');
     const generation = JSON.parse(await readFile(stateFile, 'utf8')).generation;
     knowledge.semanticIndex.warmup();
     const started = JSON.parse(await runtimeFor(knowledge).call('aikido_index', {
@@ -711,26 +711,26 @@ describe.skipIf(!process.env.KIMONO_MODEL_DIR)('real multilingual ONNX semantic 
       const filtered = await call('aikido', { operation: 'search', ...args, kind: 'command', limit: 1, detail: 'excerpts' });
       expect(filtered.results).toHaveLength(1);
       expect(filtered.results[0].kind).toBe('command');
-      const pathFiltered = await call('aikido_search', { ...args, pathPrefix: 'prompts/cooking.md', limit: 1, contextLines: 0 });
+      const pathFiltered = await call('aikido_search', { ...args, pathPrefix: '.aikido/cooking.md', limit: 1, contextLines: 0 });
       expect(pathFiltered.results).toHaveLength(1);
-      expect(pathFiltered.results[0].path).toBe('prompts/cooking.md');
+      expect(pathFiltered.results[0].path).toBe('.aikido/cooking.md');
       expect(pathFiltered.embedded).toBe(0);
       expect(pathFiltered.documents[pathFiltered.results[0].file_id]).toMatchObject({ lines: 1, type: 'markdown' });
       expect((await call('aikido_search', { ...args, scope: 'code' })).results).toEqual([]);
       const document = await call('aikido_embed', { text: 'Never store passwords or API keys in source code.', usage: 'document' });
       const similar = await call('aikido_search', { ...args, vector: document.vector, embeddingModel: document.model, limit: 1 });
-      expect(similar.results[0].path).toBe('prompts/secrets.md');
-      await writeFile(path.join(knowledge.root, 'prompts/new.md'), 'Protect access tokens with a secrets manager.');
+      expect(similar.results[0].path).toBe('.aikido/secrets.md');
+      await writeFile(path.join(knowledge.root, '.aikido/new.md'), 'Protect access tokens with a secrets manager.');
       expect((await call('aikido_search', args)).chunks).toBe(4);
       await runtime.call('aikido_snapshot', { operation: 'end', snapshotId });
       snapshotId = JSON.parse(await runtime.call('aikido_snapshot', { operation: 'begin' })).snapshotId;
       expect((await call('aikido_search', args)).chunks).toBe(5);
-      await rm(path.join(knowledge.root, 'prompts/secrets.md'));
+      await rm(path.join(knowledge.root, '.aikido/secrets.md'));
       await runtime.call('aikido_snapshot', { operation: 'end', snapshotId });
       snapshotId = JSON.parse(await runtime.call('aikido_snapshot', { operation: 'begin' })).snapshotId;
       const afterDeletion = await call('aikido_search', args);
       expect(afterDeletion.chunks).toBe(4);
-      expect(afterDeletion.results.some((hit: { path: string }) => hit.path === 'prompts/secrets.md')).toBe(false);
+      expect(afterDeletion.results.some((hit: { path: string }) => hit.path === '.aikido/secrets.md')).toBe(false);
       for (const invalid of [
         { ...args, query }, { ...args, embeddingModel: 'different-model' },
         { ...args, embeddingModel: undefined }, { ...args, vector: [1, 2] },
@@ -822,7 +822,7 @@ describe.skipIf(!process.env.KIMONO_MODEL_DIR)('real multilingual ONNX semantic 
     const result = await knowledge.semanticIndex.run('search', { query, limit: 1 });
     expect(result.engine).toBe('embsearch-core');
     expect(result.results).toHaveLength(1);
-    expect(result.results[0]).toMatchObject({ path: 'prompts/secrets.md', line: 1 });
+    expect(result.results[0]).toMatchObject({ path: '.aikido/secrets.md', line: 1 });
     expect(result.results[0].score).toBeGreaterThan(0.70);
     expect(result.chunks).toBe(4);
     const filtered = await knowledge.semanticIndex.run('search', { query, kind: 'command', limit: 1 });
@@ -846,7 +846,7 @@ describe.skipIf(!process.env.KIMONO_MODEL_DIR)('real multilingual ONNX semantic 
       progress: { completed: 4, total: 4 } });
     expect((await knowledge.semanticIndex.run('stats')).embedded).toBe(0);
     const sourceBeforeEdit = await sourceSnapshot(knowledge);
-    await writeFile(path.join(knowledge.root, 'prompts/secrets.md'), 'Protect access tokens with a secrets manager and never disclose credentials.');
+    await writeFile(path.join(knowledge.root, '.aikido/secrets.md'), 'Protect access tokens with a secrets manager and never disclose credentials.');
     const sourceAfterEdit = await sourceSnapshot(knowledge, undefined, sourceBeforeEdit);
     expect(sourceAfterEdit.basisFingerprint).not.toBe(sourceBeforeEdit.basisFingerprint);
     const refresh = vi.spyOn(knowledge, 'refresh');
@@ -864,20 +864,20 @@ describe.skipIf(!process.env.KIMONO_MODEL_DIR)('real multilingual ONNX semantic 
       const changed = await knowledge.semanticIndex.run('update');
       expect(refresh).toHaveBeenCalled();
       expect(requests.find(request => request.operation === 'update')?.documents).toEqual([
-        expect.objectContaining({ path: 'prompts/secrets.md',
+        expect.objectContaining({ path: '.aikido/secrets.md',
           content: 'Protect access tokens with a secrets manager and never disclose credentials.' }),
       ]);
       expect(changed, JSON.stringify(changed)).toMatchObject({
-        embedded: 1, changes: { modified: ['prompts/secrets.md'] },
+        embedded: 1, changes: { modified: ['.aikido/secrets.md'] },
       });
     } finally {
       run.mockRestore();
       refresh.mockRestore();
     }
-    await writeFile(path.join(knowledge.root, 'prompts/new.md'), 'Rotate compromised passwords immediately.');
+    await writeFile(path.join(knowledge.root, '.aikido/new.md'), 'Rotate compromised passwords immediately.');
     await knowledge.refresh();
     expect((await knowledge.semanticIndex.run('update')).embedded).toBe(1);
-    await rm(path.join(knowledge.root, 'prompts/new.md'));
+    await rm(path.join(knowledge.root, '.aikido/new.md'));
     await knowledge.refresh();
     const removed = await knowledge.semanticIndex.run('update');
     expect(removed.embedded).toBe(0);
@@ -906,12 +906,12 @@ describe.skipIf(!process.env.KIMONO_MODEL_DIR)('real multilingual ONNX semantic 
       for (const mode of ['semantic', 'hybrid']) {
         const batch = JSON.parse(await runtime.call('aikido_search', {
           snapshotId, mode, queries: ['Comment proteger les identifiants secrets ?', 'garder les mots de passe en securite'],
-          limit: 1, pathPrefix: 'prompts/secrets.md',
+          limit: 1, pathPrefix: '.aikido/secrets.md',
         }));
         expect(batch.snapshotId).toBe(snapshotId);
         expect(batch.searches).toHaveLength(2);
         expect(batch.searches.every((search: { results: Array<{ path: string }> }) =>
-          search.results[0]?.path === 'prompts/secrets.md')).toBe(true);
+          search.results[0]?.path === '.aikido/secrets.md')).toBe(true);
       }
       const stats = await client.callTool({ name: 'aikido_index', arguments: { operation: 'status', mode: 'semantic' } });
       expect(stats.isError).not.toBe(true);

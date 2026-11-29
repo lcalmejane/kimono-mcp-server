@@ -15,8 +15,8 @@ afterEach(async () => {
 async function fixture() {
   const root = await mkdtemp(path.join(tmpdir(), 'kimono-lexical-'));
   cleanup.push(root);
-  await mkdir(path.join(root, 'prompts'), { recursive: true });
-  await writeFile(path.join(root, 'prompts/index.md'), '# Index');
+  await mkdir(path.join(root, '.aikido'), { recursive: true });
+  await writeFile(path.join(root, '.aikido/index.md'), '# Index');
   const knowledge = new AikidoKnowledgeBase(root, false, corpusConfig({ mode: 'aikido' }));
   cleanup.push(knowledge.searchIndex.directory);
   return { root, knowledge };
@@ -24,9 +24,9 @@ async function fixture() {
 
 it('retrieves and ranks real fgr matches after 500 noisy lines, including a late exact phrase', async () => {
   const { root, knowledge } = await fixture();
-  await writeFile(path.join(root, 'prompts/a-noise.md'), Array(700).fill('The project uses text.').join('\n'));
-  await writeFile(path.join(root, 'prompts/z-rules.md'), '# Project rules\nFollow the project rules.');
-  await writeFile(path.join(root, 'prompts/b-late.md'), [
+  await writeFile(path.join(root, '.aikido/a-noise.md'), Array(700).fill('The project uses text.').join('\n'));
+  await writeFile(path.join(root, '.aikido/z-rules.md'), '# Project rules\nFollow the project rules.');
+  await writeFile(path.join(root, '.aikido/b-late.md'), [
     ...Array(100).fill('project information'),
     '# Project rules',
   ].join('\n'));
@@ -34,57 +34,57 @@ it('retrieves and ranks real fgr matches after 500 noisy lines, including a late
   const result = await plannedSearch(knowledge, await knowledge.vocabulary.plan('project rules'),
     'text', undefined, () => true, 5);
   expect(result.metadata.status, JSON.stringify(result.metadata)).toBe('ok');
-  expect(result.results[0]).toMatchObject({ path: 'prompts/z-rules.md', line: 1 });
-  expect(result.results.slice(0, 2).map(hit => hit.path)).toContain('prompts/b-late.md');
+  expect(result.results[0]).toMatchObject({ path: '.aikido/z-rules.md', line: 1 });
+  expect(result.results.slice(0, 2).map(hit => hit.path)).toContain('.aikido/b-late.md');
   expect(result.metadata.branches[0].candidatesTruncated).toBe(true);
 });
 
 it('expands only declared project aliases and respects scoped, ignored and superseded files', async () => {
   const { root, knowledge } = await fixture();
-  await writeFile(path.join(root, 'prompts/glossary.md'), '| Term | Synonyms | Definition |\n|---|---|---|\n| Rules | règles, regles | Project constraints |');
-  await writeFile(path.join(root, 'prompts/rules.md'), '# Rules\nProject rules.');
-  await writeFile(path.join(root, 'prompts/french.md'), '# RÈGLES\nLes re\u0300gles du projet.');
-  await writeFile(path.join(root, 'prompts/false.md'), 'Dereglementation, constraints only.');
-  await writeFile(path.join(root, '.gitignore'), 'prompts/ignored.md');
-  await writeFile(path.join(root, 'prompts/ignored.md'), 'règles rules');
+  await writeFile(path.join(root, '.aikido/glossary.md'), '| Term | Synonyms | Definition |\n|---|---|---|\n| Rules | règles, regles | Project constraints |');
+  await writeFile(path.join(root, '.aikido/rules.md'), '# Rules\nProject rules.');
+  await writeFile(path.join(root, '.aikido/french.md'), '# RÈGLES\nLes re\u0300gles du projet.');
+  await writeFile(path.join(root, '.aikido/false.md'), 'Dereglementation, constraints only.');
+  await writeFile(path.join(root, '.gitignore'), '.aikido/ignored.md');
+  await writeFile(path.join(root, '.aikido/ignored.md'), 'règles rules');
   await knowledge.initialize();
   const plan = await knowledge.vocabulary.plan('regles');
   const result = await plannedSearch(knowledge, plan, 'text', undefined, () => true, 10);
   expect(result.metadata.status, JSON.stringify(result.metadata)).toBe('ok');
-  expect(result.results.map(hit => hit.path)).toContain('prompts/rules.md');
-  expect(result.results.map(hit => hit.path)).toContain('prompts/french.md');
-  expect(result.results.map(hit => hit.path)).not.toContain('prompts/false.md');
-  expect(result.results.map(hit => hit.path)).not.toContain('prompts/ignored.md');
-  const scoped = await plannedSearch(knowledge, plan, 'text', undefined, entry => entry.path === 'prompts/rules.md', 10);
-  expect(scoped.results.every(hit => hit.path === 'prompts/rules.md')).toBe(true);
+  expect(result.results.map(hit => hit.path)).toContain('.aikido/rules.md');
+  expect(result.results.map(hit => hit.path)).toContain('.aikido/french.md');
+  expect(result.results.map(hit => hit.path)).not.toContain('.aikido/false.md');
+  expect(result.results.map(hit => hit.path)).not.toContain('.aikido/ignored.md');
+  const scoped = await plannedSearch(knowledge, plan, 'text', undefined, entry => entry.path === '.aikido/rules.md', 10);
+  expect(scoped.results.every(hit => hit.path === '.aikido/rules.md')).toBe(true);
   const literal = await knowledge.searchIndex.search('regles', undefined, 10);
-  expect(literal.map(hit => hit.path)).not.toContain('prompts/rules.md');
-  await writeFile(path.join(root, 'prompts/rules.md'), '# Changed\nNo relevant content.');
+  expect(literal.map(hit => hit.path)).not.toContain('.aikido/rules.md');
+  await writeFile(path.join(root, '.aikido/rules.md'), '# Changed\nNo relevant content.');
   await knowledge.refresh();
   const updated = await knowledge.searchIndex.searchCandidates(lexicalPattern(plan), undefined, 100, true);
-  expect(updated.matches.map(hit => hit.path)).not.toContain('prompts/rules.md');
+  expect(updated.matches.map(hit => hit.path)).not.toContain('.aikido/rules.md');
   expect(updated.truncated).toBe(false);
 });
 
 it('breaks equal textual evidence in favour of the file whose name carries a query term', async () => {
   const { root, knowledge } = await fixture();
-  await writeFile(path.join(root, 'prompts/README.md'),
+  await writeFile(path.join(root, '.aikido/README.md'),
     '# Hub\nIntelligent file merge with the fusion agent.');
-  await writeFile(path.join(root, 'prompts/agent-fusion.md'),
+  await writeFile(path.join(root, '.aikido/agent-fusion.md'),
     '# Agent\nIntelligent file merge with the fusion agent.');
   await knowledge.initialize();
   const result = await plannedSearch(knowledge, await knowledge.vocabulary.plan('intelligent file merge fusion'),
     'text', undefined, () => true, 5);
-  expect(result.results[0].path).toBe('prompts/agent-fusion.md');
+  expect(result.results[0].path).toBe('.aikido/agent-fusion.md');
   expect(result.results[0].scoreDetails?.path).toBeGreaterThan(0);
-  expect(result.results.find(hit => hit.path === 'prompts/README.md')?.scoreDetails?.path).toBe(0);
+  expect(result.results.find(hit => hit.path === '.aikido/README.md')?.scoreDetails?.path).toBe(0);
 });
 
 it.each(['rag', 'aikido'] as const)('anchors basename includes to ROOT in %s mode, including immutable snapshots', async mode => {
   const { root } = await fixture();
-  await mkdir(path.join(root, 'prompts/nested'), { recursive: true });
+  await mkdir(path.join(root, '.aikido/nested'), { recursive: true });
   await writeFile(path.join(root, 'README.md'), '# Root agent');
-  await writeFile(path.join(root, 'prompts/nested/README.md'), '# Nested agent');
+  await writeFile(path.join(root, '.aikido/nested/README.md'), '# Nested agent');
   for (const immutable of [false, true]) {
     const knowledge = new AikidoKnowledgeBase(root, immutable, corpusConfig({ mode }), false);
     cleanup.push(knowledge.searchIndex.directory);
@@ -98,16 +98,16 @@ it.each(['rag', 'aikido'] as const)('anchors basename includes to ROOT in %s mod
 
 it('skips the full rescan for unchanged files yet still sees in-place edits without reindexing', async () => {
   const { root, knowledge } = await fixture();
-  await writeFile(path.join(root, 'prompts/rules.md'), '# Rules\nAlpha content.');
+  await writeFile(path.join(root, '.aikido/rules.md'), '# Rules\nAlpha content.');
   await knowledge.initialize();
   const search = async (query: string) => (await plannedSearch(knowledge, await knowledge.vocabulary.plan(query),
     'text', undefined, () => true, 5)).results.map(hit => hit.path);
-  expect(await search('alpha')).toEqual(['prompts/rules.md']);
+  expect(await search('alpha')).toEqual(['.aikido/rules.md']);
   const update = vi.spyOn(knowledge.searchIndex as unknown as { update: () => Promise<unknown> }, 'update');
-  expect(await search('alpha')).toEqual(['prompts/rules.md']);
+  expect(await search('alpha')).toEqual(['.aikido/rules.md']);
   expect(update).not.toHaveBeenCalled();
-  await writeFile(path.join(root, 'prompts/rules.md'), '# Rules\nBravo content, rewritten in place.');
-  expect(await search('bravo')).toEqual(['prompts/rules.md']);
+  await writeFile(path.join(root, '.aikido/rules.md'), '# Rules\nBravo content, rewritten in place.');
+  expect(await search('bravo')).toEqual(['.aikido/rules.md']);
   expect(await search('alpha')).toEqual([]);
   expect(update).toHaveBeenCalledTimes(1);
 });
@@ -131,7 +131,7 @@ it.skipIf(process.platform === 'win32')('answers an unfiltered search with a sin
   const calls = await countingFgr();
   const { root, knowledge } = await fixture();
   for (let index = 0; index < 40; index++) {
-    await writeFile(path.join(root, `prompts/${'long-document-name-'.repeat(4)}${index}.md`), index % 2 ? 'needle here' : 'nothing');
+    await writeFile(path.join(root, `.aikido/${'long-document-name-'.repeat(4)}${index}.md`), index % 2 ? 'needle here' : 'nothing');
   }
   await knowledge.initialize();
   const before = await calls();
@@ -144,8 +144,8 @@ it.skipIf(process.platform === 'win32')('answers an unfiltered search with a sin
 it.skipIf(process.platform === 'win32')('falls back to scoped batches when the fgr cap was spent on out-of-scope files', async () => {
   const calls = await countingFgr();
   const { root, knowledge } = await fixture();
-  for (let index = 0; index < 10; index++) await writeFile(path.join(root, `prompts/aaa-out-${index}.md`), 'needle');
-  for (let index = 0; index < 12; index++) await writeFile(path.join(root, `prompts/zzz-in-${index}.md`), index < 6 ? 'needle' : 'nothing');
+  for (let index = 0; index < 10; index++) await writeFile(path.join(root, `.aikido/aaa-out-${index}.md`), 'needle');
+  for (let index = 0; index < 12; index++) await writeFile(path.join(root, `.aikido/zzz-in-${index}.md`), index < 6 ? 'needle' : 'nothing');
   await knowledge.initialize();
   const before = await calls();
   const result = await knowledge.searchIndex.searchCandidates('needle', undefined, 5, false, entry => entry.path.includes('zzz-in-'));
@@ -158,7 +158,7 @@ it.skipIf(process.platform === 'win32')('falls back to scoped batches when the f
 it.skipIf(process.platform === 'win32')('returns the same matches whether a narrow scope runs as one or several concurrent batches', async () => {
   const calls = await countingFgr();
   const { root, knowledge } = await fixture();
-  const name = (index: number) => `prompts/${'scoped-batch-document-'.repeat(4)}${String(index).padStart(3, '0')}.md`;
+  const name = (index: number) => `.aikido/${'scoped-batch-document-'.repeat(4)}${String(index).padStart(3, '0')}.md`;
   for (let index = 0; index < 300; index++) await writeFile(path.join(root, name(index)), 'needle');
   await knowledge.initialize();
   const wanted = new Set(Array.from({ length: 300 }, (_, index) => index).filter(index => index % 3 === 0).map(name));

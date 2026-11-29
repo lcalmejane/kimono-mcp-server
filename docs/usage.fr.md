@@ -8,7 +8,7 @@ Kimono propose deux modes de corpus via MCP :
   tout projet pris en charge. Il indexe localement les fichiers éligibles et
   fournit une recherche en lecture seule.
 - **AI-KIDO** s'adresse à une base de connaissances contenant
-  `prompts/index.md` ou `index.md`. Il ajoute la découverte des connaissances,
+  `.aikido/index.md` ou `index.md`. Il ajoute la découverte des connaissances,
   l'activation explicite des consignes et les opérations de collaboration
   AI-KIDO.
 

@@ -78,7 +78,7 @@ Le mode par défaut est `rag` et le dossier ouvert est le projet indexé :
 Utiliser **Kimono: Open Management Panel** pour configurer le corpus, vérifier
 l'état de l'index et lancer un test de recherche. Le mode RAG local n'exige
 aucune structure particulière. Le mode optionnel AI-KIDO nécessite
-`prompts/index.md` ou `index.md`.
+`.aikido/index.md` ou `index.md`.
 
 L'embedding utilise une session du modèle par défaut et des lots de vecteurs
 bornés en mémoire. Le panneau affiche, lorsqu'ils sont disponibles, le cycle
