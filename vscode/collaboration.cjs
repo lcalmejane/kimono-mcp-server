@@ -81,7 +81,7 @@ function validKnowledgePath(value) {
       value.startsWith("/") || /^[a-zA-Z]:/.test(value) || value.includes("\0")) return false;
   const segments = value.split("/");
   if (segments.some(segment => !segment || segment === "." || segment === ".." || blockedSegments.has(segment.toLowerCase()))) return false;
-  if (segments[0] === "prompts" && segments[1] === "spec" && process.env.AIKIDO_INCLUDE_SPEC !== "true") return false;
+  if (segments[0] === ".aikido" && segments[1] === "spec" && process.env.AIKIDO_INCLUDE_SPEC !== "true") return false;
   if (segments[0] === "spec" && process.env.AIKIDO_INCLUDE_SPEC !== "true") return false;
   if (!textExtensions.has(path.extname(value).toLowerCase())) return false;
   const lower = value.toLowerCase();
@@ -119,7 +119,7 @@ function shouldSkipFile(relative, includeSpec) {
   const lowerSegments = segments.map(segment => segment.toLowerCase());
   if (lowerSegments.some(segment => excludedDirectories.has(segment) || blockedSegments.has(segment))) return true;
   if (!includeSpec && (lowerSegments[0] === "spec" ||
-      lowerSegments[0] === "prompts" && lowerSegments[1] === "spec")) return true;
+      lowerSegments[0] === ".aikido" && lowerSegments[1] === "spec")) return true;
   const lower = relative.toLowerCase();
   return /(?:^|\/)\.env(?:$|\.)/.test(lower) ||
     /(?:^|\/)(?:id_rsa|id_ed25519|\.netrc|\.npmrc|\.pypirc)$/.test(lower) ||

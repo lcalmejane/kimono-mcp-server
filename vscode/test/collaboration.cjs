@@ -7,11 +7,11 @@ const {
 } = require("../collaboration.cjs");
 
 test("replica file paths reject traversal, symlinks targets, secrets and private specs", () => {
-  for (const path of ["../README.md", "/etc/passwd", "prompts/../README.md", ".git/config",
-    "prompts/spec/private.md", "credentials/token.txt", ".env", "keys/server.pem", "a\\b.md", "web/index.html"]) {
+  for (const path of ["../README.md", "/etc/passwd", ".aikido/../README.md", ".git/config",
+    ".aikido/spec/private.md", "credentials/token.txt", ".env", "keys/server.pem", "a\\b.md", "web/index.html"]) {
     assert.equal(validKnowledgePath(path), false, path);
   }
-  for (const path of ["README.md", "prompts/index.md", "prompts/gen/README.md"]) {
+  for (const path of ["README.md", ".aikido/index.md", ".aikido/gen/README.md"]) {
     assert.equal(validKnowledgePath(path), true, path);
   }
 });
