@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { lstat, mkdir, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, readFile, readdir, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { AikidoKnowledgeBase, FileMetadata, VisibleFile } from './knowledge.js';
 import { AikidoKnowledgeBase as KnowledgeBase, classify } from './knowledge.js';
@@ -9,7 +9,7 @@ import { currentPrincipal } from './principal.js';
 import { readRemoteSourceMetadata } from './project-policy.js';
 import { synchronizationPaths, within } from './synchronization.js';
 import { clearSearchCache } from './search-cache.js';
-import { authorizeWorkRoot, checkpointWork, workDifferences, writeWork, type WorkChange, type WorkView } from './work-view.js';
+import { authorizeWorkRoot, checkpointWork, uncommittedWork, workDifferences, writeWork, type WorkChange, type WorkView } from './work-view.js';
 
 interface SnapshotManifest {
   snapshotId: string;
@@ -91,13 +91,20 @@ interface SnapshotLease { snapshotId: string; holders: number; lastUsed: number 
  * the current capture; writes go through Kimono (serialized, optimistic per file) and the next read sees them; local
  * edits made without Kimono are picked up at the next begin. Closed when the last holder ends.
  */
-interface WorkSession { id: string; key: string; work: WorkTarget; paths?: string[]; snapshotId: string; holders: number; stale: boolean; queue: Promise<unknown> }
+interface WorkSession { id: string; key: string; label: string; work: WorkTarget; paths?: string[]; snapshotId: string; holders: number; stale: boolean;
+  queue: Promise<unknown>; openedAt: number; lastUsed: number }
+/** Closed session journal entry (lease expiry, explicit close, worktree gone): uncommitted files are listed, never committed. */
+export interface ClosedSession { sessionId: string; label: string; reason: 'idle' | 'closed' | 'ended' | 'worktree-gone'; uncommitted: string[]; closedAt: string }
+/** Inactivity lease of work sessions (PIL-33): renewed by every operation; 30 min by default. */
+export const sessionIdleMs = () => durationEnv('KIMONO_SESSION_IDLE_MS', 30 * 60 * 1000);
 
 export class SnapshotManager {
   private readonly snapshots = new Map<string, KnowledgeSnapshot>();
   /** One shared snapshot per user and path scope (prompt/session scopes). */
   private readonly leases = new Map<string, SnapshotLease>();
   private readonly sessions = new Map<string, WorkSession>();
+  private readonly closed: ClosedSession[] = [];
+  private sessionSweeper: NodeJS.Timeout | undefined;
   private sweeper: NodeJS.Timeout | undefined;
   private readonly snapshotsRoot: string;
   private readonly cacheRoot: string;
@@ -140,13 +147,17 @@ export class SnapshotManager {
     const existing = [...this.sessions.values()].find(item => item.key === key);
     if (existing) {
       existing.holders++;
+      existing.lastUsed = Date.now();
       const current = this.snapshots.get(existing.snapshotId);
       if (fresh || existing.stale || !current || !await this.sourceUnchanged(current, paths, undefined, work)) await this.recapture(existing);
       return { ...this.describeSession(existing), joined: true };
     }
     const created = await this.captureWithRoom(paths, work);
-    const item: WorkSession = { id: randomUUID(), key, work, paths, snapshotId: String(created.snapshotId), holders: 1, stale: false, queue: Promise.resolve() };
+    const now = Date.now();
+    const item: WorkSession = { id: randomUUID(), key, label, work, paths, snapshotId: String(created.snapshotId), holders: 1, stale: false,
+      queue: Promise.resolve(), openedAt: now, lastUsed: now };
     this.sessions.set(item.id, item);
+    this.scheduleSessions();
     return { ...this.describeSession(item), joined: false };
   }
 
@@ -166,6 +177,7 @@ export class SnapshotManager {
   private requireSession(id: string): WorkSession {
     const session = this.sessions.get(id);
     if (!session) throw new Error('write and checkpoint need a work session id (begin with session and workRoot)');
+    session.lastUsed = Date.now();
     return session;
   }
 
@@ -320,6 +332,7 @@ export class SnapshotManager {
   /** Closes every snapshot (server shutdown). */
   async closeAll(): Promise<void> {
     if (this.sweeper) { clearInterval(this.sweeper); this.sweeper = undefined; }
+    if (this.sessionSweeper) { clearInterval(this.sessionSweeper); this.sessionSweeper = undefined; }
     this.sessions.clear();
     for (const key of [...this.leases.keys()]) await this.drop(key);
     for (const snapshot of [...this.snapshots.values()]) {
@@ -483,11 +496,8 @@ export class SnapshotManager {
     if (session) {
       session.holders = Math.max(0, session.holders - 1);
       if (session.holders > 0) return { operation: 'end', snapshotId, ended: true, retained: true, holders: session.holders };
-      await session.queue;
-      this.sessions.delete(snapshotId);
-      const current = this.snapshots.get(session.snapshotId);
-      if (current) { current.closing = true; if (current.uses === 0) await this.dispose(current); }
-      return { operation: 'end', snapshotId, ended: true, closed: true };
+      const entry = await this.closeSession(session, 'ended');
+      return { operation: 'end', snapshotId, ended: true, closed: true, uncommitted: entry.uncommitted };
     }
     const snapshot = this.require(snapshotId);
     const leased = this.leaseOf(snapshotId);
@@ -504,8 +514,62 @@ export class SnapshotManager {
     return { operation: 'end', snapshotId, ended: true };
   }
 
+  /** Closes a work session whatever its holders (task finished, failed or cancelled): explicit close by the host. */
+  async close(sessionId: string | undefined, label?: string, workRoot?: string): Promise<Record<string, unknown>> {
+    const root = workRoot ? await realpath(workRoot).catch(() => workRoot) : undefined;
+    const targets = [...this.sessions.values()].filter(item => sessionId ? item.id === sessionId
+      : item.label === label && (root === undefined || item.work.root === root || item.work.root === workRoot));
+    if (!sessionId && !label) throw new Error('close needs snapshotId, or session (with optional workRoot)');
+    const closed = [];
+    for (const item of targets) closed.push(await this.closeSession(item, 'closed'));
+    return { operation: 'close', ...(sessionId ? { sessionId } : { session: label }), closed: closed.length > 0, known: closed.length > 0,
+      sessions: closed.map(entry => entry.sessionId), uncommitted: [...new Set(closed.flatMap(entry => entry.uncommitted))] };
+  }
+
+  /** Open work sessions (label, worktree, holders, idle time) and the recent closures with their uncommitted files. */
+  status(): Record<string, unknown> {
+    const now = Date.now();
+    return { operation: 'status', idleMs: sessionIdleMs(),
+      sessions: [...this.sessions.values()].map(item => ({ sessionId: item.id, label: item.label, workRoot: item.work.root, holders: item.holders,
+        openedAt: new Date(item.openedAt).toISOString(), idleForMs: now - item.lastUsed, expiresInMs: Math.max(0, sessionIdleMs() - (now - item.lastUsed)) })),
+      closed: this.closed.slice(-20) };
+  }
+
+  /** Lease sweep: closes sessions idle beyond the lease or whose worktree disappeared. */
+  async sweepSessions(): Promise<void> {
+    const now = Date.now();
+    for (const session of [...this.sessions.values()]) {
+      const gone = !await stat(session.work.root).then(() => true, () => false);
+      if (gone) await this.closeSession(session, 'worktree-gone');
+      else if (now - session.lastUsed > sessionIdleMs()) await this.closeSession(session, 'idle');
+    }
+    if (!this.sessions.size && this.sessionSweeper) { clearInterval(this.sessionSweeper); this.sessionSweeper = undefined; }
+  }
+
+  private scheduleSessions(): void {
+    if (this.sessionSweeper) return;
+    const every = Math.max(250, Math.min(60_000, Math.floor(sessionIdleMs() / 4)));
+    this.sessionSweeper = setInterval(() => { void this.sweepSessions().catch(() => undefined); }, every);
+    this.sessionSweeper.unref?.();
+  }
+
+  private async closeSession(session: WorkSession, reason: ClosedSession['reason']): Promise<ClosedSession> {
+    if (!this.sessions.delete(session.id)) return this.closed.find(item => item.sessionId === session.id)!;
+    await session.queue;
+    const current = this.snapshots.get(session.snapshotId);
+    if (current) { current.closing = true; if (current.uses === 0) await this.dispose(current); }
+    // Never committed automatically: the journal keeps what was left for the person or the host to decide.
+    const entry: ClosedSession = { sessionId: session.id, label: session.label, reason,
+      uncommitted: reason === 'worktree-gone' ? [] : await uncommittedWork(session.work.root), closedAt: new Date().toISOString() };
+    this.closed.push(entry);
+    if (this.closed.length > 100) this.closed.splice(0, this.closed.length - 100);
+    if (entry.uncommitted.length) console.error(`Kimono work session ${session.label} closed (${reason}) with ${entry.uncommitted.length} uncommitted file(s)`);
+    return entry;
+  }
+
   async withSnapshot<T>(snapshotId: string, action: (snapshot: KnowledgeSnapshot) => Promise<T>): Promise<T> {
     const session = this.sessions.get(snapshotId);
+    if (session) session.lastUsed = Date.now();
     // A long session outlives one capture: an expired or written-to capture is replaced, the id stays.
     const due = (item: WorkSession) => item.stale || !this.snapshots.has(item.snapshotId)
       || Date.now() >= Date.parse(this.snapshots.get(item.snapshotId)!.expiresAt);

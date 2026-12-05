@@ -120,3 +120,39 @@ it('Kimono session writes are faster than the local Git route for the same concu
   expect(kimono).toBeLessThan(local);
   await manager.closeAll();
 }, 60_000);
+
+it('PIL-33 lease: renewed by use, idle sessions close with their uncommitted files, explicit close, worktree gone, status', async () => {
+  const { manager, worktree } = await project();
+  process.env.KIMONO_SESSION_IDLE_MS = '1000';
+  try {
+    const tree = await worktree('lease');
+    const id = String((await manager.begin(undefined, undefined, false, tree, 'task-lease')).snapshotId);
+    await manager.write(id, [{ path: 'src/left.ts', content: 'export const left = 1;\n' }]);
+    let status = manager.status() as any;
+    expect(status.sessions.map((s: any) => s.sessionId)).toEqual([id]);
+    await new Promise(r => setTimeout(r, 600));
+    await manager.write(id, [{ path: 'src/left.ts', content: 'export const left = 2;\n' }]); // renews the lease
+    await new Promise(r => setTimeout(r, 600));
+    await manager.sweepSessions();
+    expect((manager.status() as any).sessions).toHaveLength(1);
+    await new Promise(r => setTimeout(r, 1100));
+    await manager.sweepSessions();
+    status = manager.status() as any;
+    expect(status.sessions).toHaveLength(0);
+    expect(status.closed.at(-1)).toMatchObject({ sessionId: id, reason: 'idle', uncommitted: ['src/left.ts'] });
+    await expect(manager.write(id, [{ path: 'x.ts', content: '' }])).rejects.toThrow();
+
+    const two = String((await manager.begin(undefined, undefined, false, await worktree('closed'), 'task-closed')).snapshotId);
+    expect(await manager.close(two)).toMatchObject({ closed: true, uncommitted: [] });
+    expect(await manager.close(two)).toMatchObject({ closed: false });
+    const four = await worktree('by-label');
+    await manager.begin(undefined, undefined, false, four, 'task-label');
+    expect(await manager.close(undefined, 'task-label', four)).toMatchObject({ closed: true });
+
+    const goneTree = await worktree('gone');
+    const three = String((await manager.begin(undefined, undefined, false, goneTree, 'task-gone')).snapshotId);
+    await rm(goneTree, { recursive: true, force: true });
+    await manager.sweepSessions();
+    expect((manager.status() as any).closed.at(-1)).toMatchObject({ sessionId: three, reason: 'worktree-gone' });
+  } finally { delete process.env.KIMONO_SESSION_IDLE_MS; }
+});

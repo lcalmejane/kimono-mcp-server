@@ -46,8 +46,8 @@ export const SEARCH_PROPERTIES = {
 };
 
 /** PIL-43 work session additions to aikido_snapshot; budgeted on their own (they postdate the v0.6.0 baseline). */
-export const WORK_SESSION_OPERATIONS = ['write', 'checkpoint'] as const;
-export const WORK_SESSION_HINT = ' session: shared task view; write {path,content|null,base?}; checkpoint=commit.';
+export const WORK_SESSION_OPERATIONS = ['write', 'checkpoint', 'status', 'close'] as const;
+export const WORK_SESSION_HINT = ' session: shared task view; write {path,content|null,base?}; checkpoint=commit; status; close.';
 export const WORK_SESSION_PROPERTIES = {
   session: { type: 'string' },
   changes: { type: 'array', items: { type: 'object' } },
@@ -343,6 +343,8 @@ class RuntimeTools {
         return JSON.stringify(await manager.end(text(input, 'snapshotId', true)!));
       }
       if (operation === 'write') return JSON.stringify(await manager.write(text(input, 'snapshotId', true)!, input.changes as never));
+      if (operation === 'status') return JSON.stringify(manager.status());
+      if (operation === 'close') return JSON.stringify(await manager.close(text(input, 'snapshotId'), text(input, 'session'), text(input, 'workRoot')));
       if (operation === 'checkpoint') return JSON.stringify(await manager.checkpoint(text(input, 'snapshotId', true)!,
         currentPrincipal() ?? 'agent', text(input, 'message', true)!));
       throw new Error('operation must be begin, end, write or checkpoint');

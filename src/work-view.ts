@@ -135,3 +135,10 @@ export async function checkpointWork(root: string, agent: string, message: strin
   await git(root, ['-c', `user.name=${name}`, '-c', 'user.email=agent@kimono.local', 'commit', '--quiet', '--no-verify', '-m', message.slice(0, 2000) || `${name}: step`]);
   return { commit: (await git(root, ['rev-parse', 'HEAD'])).trim() };
 }
+
+/** Files left uncommitted in a worktree (lease close journal); [] outside Git. Never commits. */
+export async function uncommittedWork(root: string): Promise<string[]> {
+  try {
+    return (await git(root, ['status', '--porcelain', '-z'])).split('\0').filter(Boolean).map(line => line.slice(3)).slice(0, 500);
+  } catch { return []; }
+}
