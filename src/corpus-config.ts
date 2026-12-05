@@ -88,7 +88,7 @@ export function corpusConfig(value: unknown = {}): Readonly<CorpusConfig> {
     maxFiles: 100_000, maxCorpusBytes: 1024 * MIB,
     snapshotMaxBytes: mode === 'rag' ? 256 * MIB : 64 * MIB,
     snapshotsTotalBytes: mode === 'rag' ? 512 * MIB : 256 * MIB,
-    maxSnapshots: 8, snapshotTtlMs: 15 * 60 * 1000,
+    maxSnapshots: 32, snapshotTtlMs: 15 * 60 * 1000,
     repositories: [],
   };
   for (const key of Object.keys(input)) if (!Object.hasOwn(defaults, key)) throw new Error(`Unknown Kimono corpus option: ${key}`);
@@ -110,7 +110,7 @@ export function corpusConfig(value: unknown = {}): Readonly<CorpusConfig> {
   const ranges = {
     maxFileBytes: [1, 64 * MIB], maxFiles: [1, 1_000_000], maxCorpusBytes: [1, 8 * 1024 * MIB],
     snapshotMaxBytes: [1, 8 * 1024 * MIB], snapshotsTotalBytes: [1, 16 * 1024 * MIB],
-    maxSnapshots: [1, 32], snapshotTtlMs: [1000, 24 * 60 * 60 * 1000],
+    maxSnapshots: [1, 256], snapshotTtlMs: [1000, 24 * 60 * 60 * 1000],
   };
   for (const key of Object.keys(ranges) as Array<keyof typeof ranges>) {
     const number = input[key];

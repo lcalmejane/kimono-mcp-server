@@ -9,6 +9,7 @@ import { currentPrincipal } from './principal.js';
 import { readRemoteSourceMetadata } from './project-policy.js';
 import { synchronizationPaths, within } from './synchronization.js';
 import { clearSearchCache } from './search-cache.js';
+import { authorizeWorkRoot, workDifferences, type WorkView } from './work-view.js';
 
 interface SnapshotManifest {
   snapshotId: string;
@@ -45,6 +46,8 @@ export interface KnowledgeSnapshot {
     } | null;
     /** Present when the snapshot merges the shared ROOT with a user's staged overlay. */
     overlay?: { owner: string; files: number };
+    /** Present for a work view: the task worktree read over the shared index (read-only, never published). */
+    work?: { root: string; files: number; method: 'git' | 'compare' };
   };
   readonly knowledge: AikidoKnowledgeBase;
   /** Files visible under the Kimono ignore rules (indexed or not), overlay-merged, sorted by path. */
@@ -54,6 +57,9 @@ export interface KnowledgeSnapshot {
   readonly bytes: number;
   readonly documents: number;
   readonly paths?: string[];
+  /** Work view: canonical worktree and fingerprint of its differences with ROOT. */
+  readonly workRoot?: string;
+  readonly workBasis?: string;
   uses: number;
   closing: boolean;
 }
@@ -78,6 +84,7 @@ function durationEnv(name: string, fallback: number): number {
   if (!Number.isSafeInteger(value) || value < 1000 || value > 24 * 60 * 60 * 1000) throw new Error(`${name} must be 1000..86400000 ms`);
   return value;
 }
+type WorkTarget = { root: string; worktree: boolean };
 interface SnapshotLease { snapshotId: string; holders: number; lastUsed: number }
 
 export class SnapshotManager {
@@ -94,10 +101,12 @@ export class SnapshotManager {
     this.snapshotsRoot = path.join(source.searchIndex.directory, 'snapshots');
   }
 
-  async begin(paths?: string[], owner?: string, fresh = false): Promise<Record<string, unknown>> {
+  async begin(paths?: string[], owner?: string, fresh = false, workRoot?: string): Promise<Record<string, unknown>> {
     const scopes = synchronizationPaths(paths);
     const user = owner === undefined ? undefined : validateOwner(owner);
-    const action = this.pending.then(() => this.lease(scopes, user, fresh));
+    if (workRoot !== undefined && user !== undefined) throw new Error('workRoot and owner cannot be combined');
+    const work = workRoot === undefined ? undefined : await authorizeWorkRoot(this.source.root, workRoot);
+    const action = this.pending.then(() => this.lease(scopes, user, fresh, work));
     this.pending = action.then(() => undefined, () => undefined);
     return action;
   }
@@ -108,18 +117,18 @@ export class SnapshotManager {
    * and its delegates stop opening and closing snapshots when nothing changed. A swarm that must stay on one corpus
    * while files change passes its snapshotId to delegates (search skill).
    */
-  private async lease(paths?: string[], owner?: string, fresh = false): Promise<Record<string, unknown>> {
+  private async lease(paths?: string[], owner?: string, fresh = false, work?: WorkTarget): Promise<Record<string, unknown>> {
     const scope = snapshotScope();
-    if (scope === 'call') return this.capture(paths, owner);
+    if (scope === 'call') return this.capture(paths, owner, work);
     this.sweep();
-    const key = JSON.stringify([currentPrincipal() ?? null, owner ?? null, paths ?? null]);
+    const key = JSON.stringify([currentPrincipal() ?? null, owner ?? null, paths ?? null, work?.root ?? null]);
     const lease = this.leases.get(key);
     const current = lease && this.snapshots.get(lease.snapshotId);
     const live = Boolean(lease && current && !current.closing && Date.now() < Date.parse(current.expiresAt));
     const idle = durationEnv('KIMONO_SNAPSHOT_IDLE_MS', 120_000);
     const recent = scope === 'session' || Boolean(lease && Date.now() - lease.lastUsed <= idle);
     // fresh: an explicit new capture (e.g. after an edit), which becomes the user's shared snapshot.
-    if (!fresh && lease && current && live && recent && await this.sourceUnchanged(current, paths, owner)) {
+    if (!fresh && lease && current && live && recent && await this.sourceUnchanged(current, paths, owner, work)) {
       lease.holders++;
       this.touch(lease, current);
       return { ...this.describe(current), reused: true, scope };
@@ -133,11 +142,11 @@ export class SnapshotManager {
     } else if (lease) await this.drop(key);
     await this.makeRoom();
     let created: Record<string, unknown>;
-    try { created = await this.capture(paths, owner); }
+    try { created = await this.capture(paths, owner, work); }
     catch (error) {
       // Count and byte budgets are shared: retry once after closing every released snapshot.
       if (!(error instanceof Error && /limit|exceed/i.test(error.message)) || !await this.evictReleased(Infinity)) throw error;
-      created = await this.capture(paths, owner);
+      created = await this.capture(paths, owner, work);
     }
     this.leases.set(key, { snapshotId: String(created.snapshotId), holders: 1, lastUsed: Date.now() });
     this.schedule();
@@ -145,9 +154,10 @@ export class SnapshotManager {
   }
 
   /** Cheap check (Git fast path; dirty trees reread only changed files) that the source still matches the capture. */
-  private async sourceUnchanged(snapshot: KnowledgeSnapshot, paths?: string[], owner?: string): Promise<boolean> {
+  private async sourceUnchanged(snapshot: KnowledgeSnapshot, paths?: string[], owner?: string, work?: WorkTarget): Promise<boolean> {
     if (!snapshot.sourceBasis) return false;
     try {
+      if (work && (await this.workView(work, paths)).basis !== snapshot.workBasis) return false;
       // An owner snapshot merges that user's overlay: a newly staged edit must also give a fresh snapshot.
       if (owner !== undefined && JSON.stringify(await new UserOverlay(this.cacheRoot_(), owner).entries()) !== snapshot.overlayBasis) return false;
       // The capture state is the baseline: clean Git reads nothing, a dirty tree rereads only changed files.
@@ -237,7 +247,13 @@ export class SnapshotManager {
     }
   }
 
-  private async capture(paths?: string[], owner?: string): Promise<Record<string, unknown>> {
+  /** Differences of a task worktree with ROOT, limited to the begin paths and to files ROOT rules would index. */
+  private async workView(work: WorkTarget, paths?: string[]): Promise<WorkView> {
+    const entries = this.source.list().map(entry => entry.path).filter(file => within(file, paths));
+    return workDifferences(this.source.root, work, entries, file => within(file, paths) && this.source.acceptsFile(file));
+  }
+
+  private async capture(paths?: string[], owner?: string, work?: WorkTarget): Promise<Record<string, unknown>> {
     const limits = this.source.config;
     await this.collectExpired();
     if (this.snapshots.size >= limits.maxSnapshots) throw new Error(`Snapshot limit reached (maximum ${limits.maxSnapshots}); end an unused snapshot`);
@@ -267,7 +283,12 @@ export class SnapshotManager {
       // The user's staged overlay (replica workflow) is merged over the shared ROOT: puts replace or add files,
       // deletes hide them. Stability is still checked against the ROOT alone, so the shared state is what must not move.
       const overlay = owner === undefined ? undefined : new UserOverlay(this.cacheRoot_(), owner);
-      const staged = overlay ? await overlay.entries() : {};
+      const view = work ? await this.workView(work, paths) : undefined;
+      // A work view reuses the overlay merge: worktree differences act as staged puts and deletes.
+      const staged: Record<string, { op: string }> = view
+        ? Object.fromEntries([...view.changes].map(([file, content]) => [file, { op: content === null ? 'delete' : 'put' }]))
+        : overlay ? await overlay.entries() : {};
+      const contentOf = async (file: string) => view ? view.changes.get(file) as string : (await overlay!.content(file)) as string;
       const stagedPaths = Object.keys(staged).filter(file => within(file, paths)).sort();
       const store = async (file: string, content: string) => {
         bytes += Buffer.byteLength(content);
@@ -292,20 +313,20 @@ export class SnapshotManager {
         documentFingerprints[entry.path] = createHash('sha256').update(JSON.stringify([entry.kind, document.content])).digest('hex');
         const change = Object.hasOwn(staged, entry.path) ? staged[entry.path] : undefined;
         if (change?.op === 'delete') continue;
-        const content = change ? (await overlay!.content(entry.path)) as string : document.content;
+        const content = change ? await contentOf(entry.path) : document.content;
         await store(entry.path, content);
         if (!change && document.entry.metadata) metadata.set(entry.path, { ...document.entry.metadata });
         merged.push({ path: entry.path, kind: entry.kind, content });
       }
       for (const file of stagedPaths) {
         if (handled.has(file) || staged[file].op === 'delete') continue;
-        const content = (await overlay!.content(file)) as string;
+        const content = await contentOf(file);
         await store(file, content);
         merged.push({ path: file, kind: classify(file), content });
       }
       for (const file of stagedPaths) {
         if (staged[file].op === 'delete') visible.delete(file);
-        else visible.set(file, { path: file, indexed: true, size: Buffer.byteLength((await overlay!.content(file)) as string) });
+        else visible.set(file, { path: file, indexed: true, size: Buffer.byteLength(await contentOf(file)) });
       }
       const structure = [...visible.values()].sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
       const structureHash = createHash('sha256');
@@ -353,6 +374,7 @@ export class SnapshotManager {
           statusFingerprint: before.statusFingerprint,
           indexedSource,
           ...(overlay && stagedPaths.length ? { overlay: { owner: overlay.owner, files: stagedPaths.length } } : {}),
+          ...(view ? { work: { root: view.root, files: stagedPaths.length, method: view.method } } : {}),
         },
         knowledge,
         structure,
@@ -360,6 +382,7 @@ export class SnapshotManager {
         bytes,
         documents,
         ...(paths ? { paths } : {}),
+        ...(view ? { workRoot: view.root, workBasis: view.basis } : {}),
         uses: 0,
         closing: false,
       };
@@ -432,6 +455,7 @@ export class SnapshotManager {
       capturedAt: snapshot.capturedAt,
       documents: snapshot.documents,
       bytes: snapshot.bytes,
+      ...(snapshot.workRoot ? { workRoot: snapshot.workRoot } : {}),
       paths: snapshot.paths ?? null,
       limits: {
         maxBytes: this.source.config.snapshotMaxBytes,

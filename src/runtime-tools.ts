@@ -63,15 +63,16 @@ export const RUNTIME_TOOLS: Tool[] = [
   },
   {
     name: 'aikido_snapshot',
-    description: 'Begin/end snapshot; begin reuses yours unless fresh; give id to delegates.',
+    description: 'Begin/end snapshot; reused unless fresh; share id. workRoot: worktree.',
     inputSchema: {
       type: 'object', additionalProperties: false, required: ['operation'],
       properties: {
         operation: { type: 'string', enum: ['begin', 'end'] },
         snapshotId: { type: 'string', description: 'end: from begin.' },
         paths: { anyOf: [{ type: 'string', minLength: 1 }, { type: 'array', minItems: 1, maxItems: 256, items: { type: 'string', minLength: 1 } }],
-          description: 'begin: ROOT-relative subtrees, no globs; omit for all.' },
+          description: 'begin: ROOT subtrees, no globs.' },
         owner: { type: 'string', description: 'begin: merge this user overlay.' },
+        workRoot: { type: 'string' },
         fresh: { type: 'boolean' },
       },
     },
@@ -324,10 +325,10 @@ class RuntimeTools {
       if (operation === 'begin') {
         if (input.snapshotId !== undefined) throw new Error('begin does not accept snapshotId');
         if (input.fresh !== undefined && typeof input.fresh !== 'boolean') throw new Error('fresh must be a boolean');
-        return JSON.stringify(await manager.begin(synchronizationPaths(input.paths), text(input, 'owner', false), input.fresh === true));
+        return JSON.stringify(await manager.begin(synchronizationPaths(input.paths), text(input, 'owner', false), input.fresh === true, text(input, 'workRoot', false)));
       }
       if (operation === 'end') {
-        if (input.paths !== undefined) throw new Error('end does not accept paths');
+        if (input.paths !== undefined || input.workRoot !== undefined) throw new Error('end does not accept paths or workRoot');
         return JSON.stringify(await manager.end(text(input, 'snapshotId', true)!));
       }
       throw new Error('operation must be begin or end');
