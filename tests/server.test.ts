@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AikidoKnowledgeBase } from '../src/knowledge.js';
 import { parseGitStatus } from '../src/repository.js';
 import { createAikidoMcpServer } from '../src/server.js';
-import { RUNTIME_TOOLS, SEARCH_PROPERTIES } from '../src/runtime-tools.js';
+import { RUNTIME_TOOLS, SEARCH_PROPERTIES, WORK_SESSION_HINT, WORK_SESSION_OPERATIONS, WORK_SESSION_PROPERTIES } from '../src/runtime-tools.js';
 import * as processes from '../src/process.js';
 
 const temporaryDirectories: string[] = [];
@@ -116,13 +116,22 @@ describe('AI-KIDO MCP surface', () => {
   it('reduces exposed retrieval definitions by at least 20% including the new batch API', () => {
     const bytes = (tools: typeof RUNTIME_TOOLS) => Buffer.byteLength(JSON.stringify(tools));
     const retrieval = RUNTIME_TOOLS.filter(tool => ['aikido_snapshot', 'aikido_search', 'aikido_file'].includes(tool.name));
+    // PIL-43 work session additions (operations, hint, properties) postdate the baseline: own 260-byte cap.
+    const snapshotTool = RUNTIME_TOOLS.find(tool => tool.name === 'aikido_snapshot')!;
+    const stripped = structuredClone(snapshotTool) as any;
+    stripped.description = stripped.description.replace(WORK_SESSION_HINT, '');
+    stripped.inputSchema.properties.operation.enum = stripped.inputSchema.properties.operation.enum.filter((name: string) => !(WORK_SESSION_OPERATIONS as readonly string[]).includes(name));
+    for (const name of Object.keys(WORK_SESSION_PROPERTIES)) delete stripped.inputSchema.properties[name];
+    stripped.annotations.readOnlyHint = true; // write makes the tool non read-only
+    const session = bytes([snapshotTool]) - bytes([stripped]);
+    expect(session).toBeLessThanOrEqual(260);
     // Baseline measured from the pre-batch v0.6.0 catalog, including descriptions/annotations.
-    expect(bytes(retrieval)).toBeLessThanOrEqual(Math.floor((918 + 2717 + 2199 + 4) * 0.8));
+    expect(bytes(retrieval) - session).toBeLessThanOrEqual(Math.floor((918 + 2717 + 2199 + 4) * 0.8));
     // aikido_structure postdates the v0.6.0 baseline: the historical budget covers the other tools, the new one has its own cap.
     // The 0.9.7 `repository` search filter also postdates it and has its own 80-byte cap.
     const repository = JSON.stringify({ repository: SEARCH_PROPERTIES.repository }).length - 2;
     expect(repository).toBeLessThanOrEqual(80);
-    expect(bytes(RUNTIME_TOOLS.filter(tool => tool.name !== 'aikido_structure')) - repository - 1).toBeLessThanOrEqual(Math.floor((12023 + 9) * 0.8));
+    expect(bytes(RUNTIME_TOOLS.filter(tool => tool.name !== 'aikido_structure')) - repository - 1 - session).toBeLessThanOrEqual(Math.floor((12023 + 9) * 0.8));
     expect(bytes(RUNTIME_TOOLS.filter(tool => tool.name === 'aikido_structure'))).toBeLessThanOrEqual(850);
   });
 

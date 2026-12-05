@@ -9,7 +9,7 @@ import { currentPrincipal } from './principal.js';
 import { readRemoteSourceMetadata } from './project-policy.js';
 import { synchronizationPaths, within } from './synchronization.js';
 import { clearSearchCache } from './search-cache.js';
-import { authorizeWorkRoot, workDifferences, type WorkView } from './work-view.js';
+import { authorizeWorkRoot, checkpointWork, workDifferences, writeWork, type WorkChange, type WorkView } from './work-view.js';
 
 interface SnapshotManifest {
   snapshotId: string;
@@ -86,11 +86,18 @@ function durationEnv(name: string, fallback: number): number {
 }
 type WorkTarget = { root: string; worktree: boolean };
 interface SnapshotLease { snapshotId: string; holders: number; lastUsed: number }
+/**
+ * Work session (Pilotage PIL-43): one stable id for a task and all its sub-agents over one worktree. Reads resolve to
+ * the current capture; writes go through Kimono (serialized, optimistic per file) and the next read sees them; local
+ * edits made without Kimono are picked up at the next begin. Closed when the last holder ends.
+ */
+interface WorkSession { id: string; key: string; work: WorkTarget; paths?: string[]; snapshotId: string; holders: number; stale: boolean; queue: Promise<unknown> }
 
 export class SnapshotManager {
   private readonly snapshots = new Map<string, KnowledgeSnapshot>();
   /** One shared snapshot per user and path scope (prompt/session scopes). */
   private readonly leases = new Map<string, SnapshotLease>();
+  private readonly sessions = new Map<string, WorkSession>();
   private sweeper: NodeJS.Timeout | undefined;
   private readonly snapshotsRoot: string;
   private readonly cacheRoot: string;
@@ -101,14 +108,87 @@ export class SnapshotManager {
     this.snapshotsRoot = path.join(source.searchIndex.directory, 'snapshots');
   }
 
-  async begin(paths?: string[], owner?: string, fresh = false, workRoot?: string): Promise<Record<string, unknown>> {
+  async begin(paths?: string[], owner?: string, fresh = false, workRoot?: string, session?: string): Promise<Record<string, unknown>> {
     const scopes = synchronizationPaths(paths);
     const user = owner === undefined ? undefined : validateOwner(owner);
     if (workRoot !== undefined && user !== undefined) throw new Error('workRoot and owner cannot be combined');
+    if (session !== undefined && (workRoot === undefined || !/^[\w.:-]{1,128}$/.test(session))) throw new Error('session needs workRoot and a label of 1-128 [A-Za-z0-9_.:-]');
     const work = workRoot === undefined ? undefined : await authorizeWorkRoot(this.source.root, workRoot);
+    if (session !== undefined) return this.serial(() => this.joinSession(session, work!, scopes, fresh));
     const action = this.pending.then(() => this.lease(scopes, user, fresh, work));
     this.pending = action.then(() => undefined, () => undefined);
     return action;
+  }
+
+  private serial<T>(task: () => Promise<T>): Promise<T> {
+    const action = this.pending.then(task);
+    this.pending = action.then(() => undefined, () => undefined);
+    return action;
+  }
+
+  private async captureWithRoom(paths?: string[], work?: WorkTarget): Promise<Record<string, unknown>> {
+    await this.makeRoom();
+    try { return await this.capture(paths, undefined, work); }
+    catch (error) {
+      if (!(error instanceof Error && /limit|exceed/i.test(error.message)) || !await this.evictReleased(Infinity)) throw error;
+      return this.capture(paths, undefined, work);
+    }
+  }
+
+  private async joinSession(label: string, work: WorkTarget, paths: string[] | undefined, fresh: boolean): Promise<Record<string, unknown>> {
+    const key = JSON.stringify([currentPrincipal() ?? null, label, work.root, paths ?? null]);
+    const existing = [...this.sessions.values()].find(item => item.key === key);
+    if (existing) {
+      existing.holders++;
+      const current = this.snapshots.get(existing.snapshotId);
+      if (fresh || existing.stale || !current || !await this.sourceUnchanged(current, paths, undefined, work)) await this.recapture(existing);
+      return { ...this.describeSession(existing), joined: true };
+    }
+    const created = await this.captureWithRoom(paths, work);
+    const item: WorkSession = { id: randomUUID(), key, work, paths, snapshotId: String(created.snapshotId), holders: 1, stale: false, queue: Promise.resolve() };
+    this.sessions.set(item.id, item);
+    return { ...this.describeSession(item), joined: false };
+  }
+
+  /** Replaces the session capture; reads in flight finish on the previous one, which closes after them. */
+  private async recapture(session: WorkSession): Promise<void> {
+    const previous = this.snapshots.get(session.snapshotId);
+    if (previous) { previous.closing = true; if (previous.uses === 0) await this.dispose(previous); }
+    session.snapshotId = String((await this.captureWithRoom(session.paths, session.work)).snapshotId);
+    session.stale = false;
+  }
+
+  private describeSession(session: WorkSession) {
+    const snapshot = this.snapshots.get(session.snapshotId)!;
+    return { ...this.describe(snapshot), snapshotId: session.id, sessionId: session.id, capture: session.snapshotId, holders: session.holders };
+  }
+
+  private requireSession(id: string): WorkSession {
+    const session = this.sessions.get(id);
+    if (!session) throw new Error('write and checkpoint need a work session id (begin with session and workRoot)');
+    return session;
+  }
+
+  private onSession<T>(session: WorkSession, task: () => Promise<T>): Promise<T> {
+    const action = session.queue.then(task);
+    session.queue = action.then(() => undefined, () => undefined);
+    return action;
+  }
+
+  /** Writes through the session: serialized per worktree, optimistic per file; the next read sees the result. */
+  async write(id: string, changes: WorkChange[]): Promise<Record<string, unknown>> {
+    const session = this.requireSession(id);
+    if (!Array.isArray(changes) || !changes.length || changes.length > 2000) throw new Error('changes must hold 1-2000 entries');
+    const result = await this.onSession(session, () => writeWork(session.work.root, changes));
+    if (result.written.length) session.stale = true;
+    return { operation: 'write', sessionId: id, ...result };
+  }
+
+  /** Commits one complete step of an agent in the session worktree (local commit, never pushed). */
+  async checkpoint(id: string, agent: string, message: string): Promise<Record<string, unknown>> {
+    const session = this.requireSession(id);
+    if (!session.work.worktree) throw new Error('checkpoint needs a Git worktree');
+    return { operation: 'checkpoint', sessionId: id, ...await this.onSession(session, () => checkpointWork(session.work.root, agent, message)) };
   }
 
   /**
@@ -240,6 +320,7 @@ export class SnapshotManager {
   /** Closes every snapshot (server shutdown). */
   async closeAll(): Promise<void> {
     if (this.sweeper) { clearInterval(this.sweeper); this.sweeper = undefined; }
+    this.sessions.clear();
     for (const key of [...this.leases.keys()]) await this.drop(key);
     for (const snapshot of [...this.snapshots.values()]) {
       snapshot.closing = true;
@@ -398,6 +479,16 @@ export class SnapshotManager {
   }
 
   async end(snapshotId: string): Promise<Record<string, unknown>> {
+    const session = this.sessions.get(snapshotId);
+    if (session) {
+      session.holders = Math.max(0, session.holders - 1);
+      if (session.holders > 0) return { operation: 'end', snapshotId, ended: true, retained: true, holders: session.holders };
+      await session.queue;
+      this.sessions.delete(snapshotId);
+      const current = this.snapshots.get(session.snapshotId);
+      if (current) { current.closing = true; if (current.uses === 0) await this.dispose(current); }
+      return { operation: 'end', snapshotId, ended: true, closed: true };
+    }
     const snapshot = this.require(snapshotId);
     const leased = this.leaseOf(snapshotId);
     if (leased) {
@@ -414,7 +505,12 @@ export class SnapshotManager {
   }
 
   async withSnapshot<T>(snapshotId: string, action: (snapshot: KnowledgeSnapshot) => Promise<T>): Promise<T> {
-    const snapshot = this.require(snapshotId);
+    const session = this.sessions.get(snapshotId);
+    // A long session outlives one capture: an expired or written-to capture is replaced, the id stays.
+    const due = (item: WorkSession) => item.stale || !this.snapshots.has(item.snapshotId)
+      || Date.now() >= Date.parse(this.snapshots.get(item.snapshotId)!.expiresAt);
+    if (session && due(session)) await this.serial(async () => { if (due(session)) await this.recapture(session); });
+    const snapshot = this.require(session ? session.snapshotId : snapshotId);
     if (snapshot.closing) throw new Error(`Snapshot ${snapshotId} has ended`);
     if (Date.now() >= Date.parse(snapshot.expiresAt)) {
       snapshot.closing = true;

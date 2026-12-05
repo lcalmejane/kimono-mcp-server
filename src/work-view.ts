@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readFile, realpath, stat } from 'node:fs/promises';
+import { mkdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
 
@@ -88,4 +88,50 @@ export async function workDifferences(root: string, work: { root: string; worktr
   const basis = createHash('sha256');
   for (const [file, content] of changes) basis.update(JSON.stringify([file, content]));
   return { root: work.root, changes, basis: basis.digest('hex'), method };
+}
+
+/** One change written through a work session: UTF-8 content or null to delete; `base` = expected SHA-256 (null: absent). */
+export interface WorkChange { path: string; content: string | null; base?: string | null }
+
+const sha = (text: string) => createHash('sha256').update(text).digest('hex');
+
+/** Refuses paths outside the worktree, Git internals and secrets; returns the normalized relative path. */
+export function workPath(file: unknown): string {
+  if (typeof file !== 'string' || !file || file.includes('\0') || path.isAbsolute(file)) throw new Error('change path must be relative');
+  const normal = path.posix.normalize(file.replaceAll('\\', '/'));
+  const parts = normal.split('/');
+  if (normal.startsWith('../') || normal === '..' || parts.includes('.git') || parts.some(part => /^\.env(\.|$)/.test(part) && part !== '.env.example')) {
+    throw new Error(`change path refused: ${file}`);
+  }
+  return normal;
+}
+
+/**
+ * Applies changes to the worktree, file by file, with optimistic concurrency: a change whose `base` differs from the
+ * current content is not written and comes back as a conflict with the current fingerprint. Callers serialize.
+ */
+export async function writeWork(root: string, changes: WorkChange[]): Promise<{ written: { path: string; sha256: string | null }[]; conflicts: { path: string; current: string | null }[] }> {
+  const written: { path: string; sha256: string | null }[] = [];
+  const conflicts: { path: string; current: string | null }[] = [];
+  for (const change of changes) {
+    const file = workPath(change.path);
+    if (change.content !== null && typeof change.content !== 'string') throw new Error('change content must be a string or null');
+    const target = path.join(root, file);
+    const before = await read(target);
+    const current = before === null ? null : sha(before);
+    if (change.base !== undefined && change.base !== current) { conflicts.push({ path: file, current }); continue; }
+    if (change.content === null) await rm(target, { force: true });
+    else { await mkdir(path.dirname(target), { recursive: true }); await writeFile(target, change.content); }
+    written.push({ path: file, sha256: change.content === null ? null : sha(change.content) });
+  }
+  return { written, conflicts };
+}
+
+/** Commits the worktree state as one complete step of an agent (local only, never pushed). */
+export async function checkpointWork(root: string, agent: string, message: string): Promise<{ commit: string | null }> {
+  await git(root, ['add', '-A']);
+  try { await git(root, ['diff', '--cached', '--quiet']); return { commit: null }; } catch { /* staged changes */ }
+  const name = agent.replace(/[^\w .:-]/g, '').slice(0, 64) || 'agent';
+  await git(root, ['-c', `user.name=${name}`, '-c', 'user.email=agent@kimono.local', 'commit', '--quiet', '--no-verify', '-m', message.slice(0, 2000) || `${name}: step`]);
+  return { commit: (await git(root, ['rev-parse', 'HEAD'])).trim() };
 }

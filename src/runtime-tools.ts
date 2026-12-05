@@ -6,6 +6,7 @@ import { nestedRepositoryStates, RepositoryAccess } from './repository.js';
 import { declaredRepositories } from './repositories.js';
 import { Retrieval, RETRIEVAL_PROPERTIES, READ_PROPERTIES, integer, selection } from './retrieval.js';
 import { synchronizationPaths } from './synchronization.js';
+import { currentPrincipal } from './principal.js';
 import { indexInfos, sourceSnapshot } from './index-basis.js';
 import { snapshotsFor, type KnowledgeSnapshot } from './snapshots.js';
 import {
@@ -44,6 +45,15 @@ export const SEARCH_PROPERTIES = {
   limit: { type: 'integer', minimum: 1, maximum: 100, default: 25, description: 'Hits per query.' },
 };
 
+/** PIL-43 work session additions to aikido_snapshot; budgeted on their own (they postdate the v0.6.0 baseline). */
+export const WORK_SESSION_OPERATIONS = ['write', 'checkpoint'] as const;
+export const WORK_SESSION_HINT = ' session: shared task view; write {path,content|null,base?}; checkpoint=commit.';
+export const WORK_SESSION_PROPERTIES = {
+  session: { type: 'string' },
+  changes: { type: 'array', items: { type: 'object' } },
+  message: { type: 'string' },
+} as const;
+
 export const RUNTIME_TOOLS: Tool[] = [
   {
     name: 'aikido_models',
@@ -63,20 +73,21 @@ export const RUNTIME_TOOLS: Tool[] = [
   },
   {
     name: 'aikido_snapshot',
-    description: 'Begin/end snapshot; reused unless fresh; share id. workRoot: worktree.',
+    description: 'Begin/end snapshot; reused unless fresh; share id. workRoot: worktree.' + WORK_SESSION_HINT,
     inputSchema: {
       type: 'object', additionalProperties: false, required: ['operation'],
       properties: {
-        operation: { type: 'string', enum: ['begin', 'end'] },
+        operation: { type: 'string', enum: ['begin', 'end', ...WORK_SESSION_OPERATIONS] },
         snapshotId: { type: 'string', description: 'end: from begin.' },
         paths: { anyOf: [{ type: 'string', minLength: 1 }, { type: 'array', minItems: 1, maxItems: 256, items: { type: 'string', minLength: 1 } }],
           description: 'begin: ROOT subtrees, no globs.' },
         owner: { type: 'string', description: 'begin: merge this user overlay.' },
         workRoot: { type: 'string' },
+        ...WORK_SESSION_PROPERTIES,
         fresh: { type: 'boolean' },
       },
     },
-    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
   },
   {
     name: 'aikido_embed',
@@ -325,13 +336,16 @@ class RuntimeTools {
       if (operation === 'begin') {
         if (input.snapshotId !== undefined) throw new Error('begin does not accept snapshotId');
         if (input.fresh !== undefined && typeof input.fresh !== 'boolean') throw new Error('fresh must be a boolean');
-        return JSON.stringify(await manager.begin(synchronizationPaths(input.paths), text(input, 'owner', false), input.fresh === true, text(input, 'workRoot', false)));
+        return JSON.stringify(await manager.begin(synchronizationPaths(input.paths), text(input, 'owner', false), input.fresh === true, text(input, 'workRoot', false), text(input, 'session', false)));
       }
       if (operation === 'end') {
         if (input.paths !== undefined || input.workRoot !== undefined) throw new Error('end does not accept paths or workRoot');
         return JSON.stringify(await manager.end(text(input, 'snapshotId', true)!));
       }
-      throw new Error('operation must be begin or end');
+      if (operation === 'write') return JSON.stringify(await manager.write(text(input, 'snapshotId', true)!, input.changes as never));
+      if (operation === 'checkpoint') return JSON.stringify(await manager.checkpoint(text(input, 'snapshotId', true)!,
+        currentPrincipal() ?? 'agent', text(input, 'message', true)!));
+      throw new Error('operation must be begin, end, write or checkpoint');
     }
     if (name === 'aikido_embed') {
       const operation = input.operation ?? 'embed';
