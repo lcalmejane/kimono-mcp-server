@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+## 0.9.19 - 2026-12-09
+
+- Work session lease: every operation renews a session; it closes after 30 minutes idle (`KIMONO_SESSION_IDLE_MS`), on explicit `close`, when its last holder ends it, or when its worktree is gone. Uncommitted files are listed in a closed-session journal, never committed. `status` lists open sessions and recent closures.
+
+## 0.9.18 - 2026-12-05
+
+- Shared work sessions: the sub-agents of one task share a session id over the task worktree (`aikido_snapshot` with `session` and `workRoot`). `write` is serialized per worktree with optional per-file SHA-256 `base` checks (conflicts are returned, nothing overwritten); `checkpoint` commits one finished step locally, never pushed. Test: 4 agents × 10 edits, about 155 ms through the session versus about 4.5 s with one Git worktree per agent and merges (Apple M4 Max).
+
+## 0.9.17 - 2026-12-05
+
+- Work view: `begin` with `workRoot` gives a read-only snapshot of a task worktree that reuses the ROOT index and rereads only the differing files. Allowed: a Git worktree of the same repository or a folder under `KIMONO_WORK_ROOTS`. Default live snapshot limit 32 (configurable up to 256).
+
+## 0.9.16 - 2026-12-01
+
 - AI-KIDO 1.6.0: the Memory Bank folder is `.aikido/` (constant `AIKIDO_DIR`); entry point `.aikido/index.md` or `index.md`. A project, local or remote, that still has only `prompts/index.md` is refused with a migration message instead of being indexed.
 
 ## 0.9.15 - 2026-11-24
