@@ -1,0 +1,149 @@
+{
+  "schema": "code-graph/1",
+  "status": {
+    "references": "generated from tatami-views extractLinks by tests/parity (kind, confidence and line per rules/links.json referenceKinds)",
+    "symbols": "hand-written: expected output of lot K2 (tree-sitter definitions)",
+    "calls": "hand-written: expected output of lot K2 (references of kind call)"
+  },
+  "analysis": {
+    "path": "src/main.rs",
+    "language": "rust",
+    "symbols": [
+      {
+        "name": "inline",
+        "kind": "module",
+        "range": {
+          "start": 4,
+          "end": 6
+        }
+      },
+      {
+        "name": "local",
+        "kind": "function",
+        "range": {
+          "start": 5,
+          "end": 5
+        },
+        "parent": "inline",
+        "signature": "pub fn local() -> u8"
+      },
+      {
+        "name": "DATA",
+        "kind": "constant",
+        "range": {
+          "start": 9,
+          "end": 9
+        }
+      },
+      {
+        "name": "main",
+        "kind": "function",
+        "range": {
+          "start": 11,
+          "end": 14
+        },
+        "signature": "fn main()"
+      }
+    ],
+    "references": [
+      {
+        "to": [
+          "src/util.rs",
+          "src/util/mod.rs"
+        ],
+        "kind": "import",
+        "confidence": "explicit",
+        "line": 1
+      },
+      {
+        "to": [
+          "src/net.rs",
+          "src/net/mod.rs"
+        ],
+        "kind": "import",
+        "confidence": "explicit",
+        "line": 2
+      },
+      {
+        "to": [
+          "src/missing.rs",
+          "src/missing/mod.rs"
+        ],
+        "kind": "import",
+        "confidence": "explicit",
+        "line": 3
+      },
+      {
+        "to": [
+          "src/docs/notes.md",
+          "docs/notes.md"
+        ],
+        "kind": "mention",
+        "confidence": "name",
+        "line": 8,
+        "weak": true
+      },
+      {
+        "to": [
+          "assets/data.txt",
+          "assets/data.txt.ts",
+          "assets/data.txt.tsx",
+          "assets/data.txt.d.ts",
+          "assets/data.txt.js",
+          "assets/data.txt.jsx",
+          "assets/data.txt.mjs",
+          "assets/data.txt.cjs",
+          "assets/data.txt.mts",
+          "assets/data.txt.cts",
+          "assets/data.txt.json",
+          "assets/data.txt.vue",
+          "assets/data.txt.svelte",
+          "assets/data.txt.astro",
+          "assets/data.txt/index.ts",
+          "assets/data.txt/index.tsx",
+          "assets/data.txt/index.d.ts",
+          "assets/data.txt/index.js",
+          "assets/data.txt/index.jsx",
+          "assets/data.txt/index.mjs",
+          "assets/data.txt/index.cjs",
+          "assets/data.txt/index.mts",
+          "assets/data.txt/index.cts",
+          "assets/data.txt/index.json",
+          "assets/data.txt/index.vue",
+          "assets/data.txt/index.svelte",
+          "assets/data.txt/index.astro"
+        ],
+        "kind": "import",
+        "confidence": "explicit",
+        "line": 9
+      },
+      {
+        "to": [
+          "src/main.rs#inline.local"
+        ],
+        "kind": "call",
+        "confidence": "local",
+        "line": 12,
+        "from": "main"
+      },
+      {
+        "to": [
+          "src/net/mod.rs#connect"
+        ],
+        "kind": "call",
+        "confidence": "import",
+        "line": 12,
+        "from": "main"
+      },
+      {
+        "to": [
+          "src/util.rs#helper"
+        ],
+        "kind": "call",
+        "confidence": "import",
+        "line": 12,
+        "from": "main"
+      }
+    ]
+  }
+}

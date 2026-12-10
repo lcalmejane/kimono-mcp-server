@@ -1,0 +1,219 @@
+{
+  "schema": "code-graph/1",
+  "source": "tatami-views src/core/graph.ts LinkIndex (tests/parity)",
+  "files": [
+    "assets/logo.png",
+    "docs/guide.md",
+    "src/api/index.ts",
+    "src/index.ts",
+    "src/types/config.ts",
+    "src/util.ts"
+  ],
+  "nodes": [
+    {
+      "path": "assets/logo.png",
+      "links": [],
+      "backlinks": [
+        "src/index.ts"
+      ],
+      "broken": []
+    },
+    {
+      "path": "docs/guide.md",
+      "links": [
+        "src/index.ts"
+      ],
+      "backlinks": [
+        "src/index.ts"
+      ],
+      "broken": []
+    },
+    {
+      "path": "src/api/index.ts",
+      "links": [],
+      "backlinks": [],
+      "broken": []
+    },
+    {
+      "path": "src/index.ts",
+      "links": [
+        "assets/logo.png",
+        "docs/guide.md",
+        "src/api",
+        "src/types/config.ts",
+        "src/util.ts"
+      ],
+      "backlinks": [
+        "docs/guide.md"
+      ],
+      "broken": [
+        "src/missing"
+      ]
+    },
+    {
+      "path": "src/types/config.ts",
+      "links": [],
+      "backlinks": [
+        "src/index.ts"
+      ],
+      "broken": []
+    },
+    {
+      "path": "src/util.ts",
+      "links": [],
+      "backlinks": [
+        "src/index.ts"
+      ],
+      "broken": []
+    }
+  ],
+  "tree": {
+    "root": "",
+    "directories": [
+      "docs",
+      "src"
+    ],
+    "nodes": [
+      {
+        "path": "docs/guide.md",
+        "links": [
+          "src/index.ts"
+        ],
+        "backlinks": [
+          "src/index.ts"
+        ],
+        "broken": []
+      },
+      {
+        "path": "src/index.ts",
+        "links": [
+          "assets/logo.png",
+          "docs/guide.md",
+          "src/api",
+          "src/types/config.ts",
+          "src/util.ts"
+        ],
+        "backlinks": [
+          "docs/guide.md"
+        ],
+        "broken": [
+          "src/missing"
+        ]
+      },
+      {
+        "path": "src/util.ts",
+        "links": [],
+        "backlinks": [
+          "src/index.ts"
+        ],
+        "broken": []
+      },
+      {
+        "path": "src/api/index.ts",
+        "links": [],
+        "backlinks": [],
+        "broken": []
+      },
+      {
+        "path": "src/types/config.ts",
+        "links": [],
+        "backlinks": [
+          "src/index.ts"
+        ],
+        "broken": []
+      }
+    ],
+    "truncated": false,
+    "limits": {
+      "depth": 2,
+      "maxFiles": 100
+    }
+  },
+  "focus": [
+    {
+      "focus": "src/index.ts",
+      "nodes": [
+        {
+          "path": "docs/guide.md",
+          "links": [
+            "src/index.ts"
+          ],
+          "backlinks": [
+            "src/index.ts"
+          ],
+          "broken": [],
+          "rank": -1
+        },
+        {
+          "path": "src/index.ts",
+          "links": [
+            "assets/logo.png",
+            "docs/guide.md",
+            "src/api",
+            "src/types/config.ts",
+            "src/util.ts"
+          ],
+          "backlinks": [
+            "docs/guide.md"
+          ],
+          "broken": [
+            "src/missing"
+          ],
+          "rank": 0
+        },
+        {
+          "path": "assets/logo.png",
+          "links": [],
+          "backlinks": [
+            "src/index.ts"
+          ],
+          "broken": [],
+          "rank": 1
+        },
+        {
+          "path": "src/types/config.ts",
+          "links": [],
+          "backlinks": [
+            "src/index.ts"
+          ],
+          "broken": [],
+          "rank": 1
+        },
+        {
+          "path": "src/util.ts",
+          "links": [],
+          "backlinks": [
+            "src/index.ts"
+          ],
+          "broken": [],
+          "rank": 1
+        }
+      ],
+      "truncated": false,
+      "limits": {
+        "depth": 2,
+        "maxFiles": 50
+      }
+    }
+  ],
+  "search": [
+    {
+      "query": "util",
+      "results": [
+        {
+          "path": "src/util.ts",
+          "name": "util.ts"
+        }
+      ]
+    },
+    {
+      "query": "config",
+      "results": [
+        {
+          "path": "src/types/config.ts",
+          "name": "config.ts"
+        }
+      ]
+    }
+  ]
+}

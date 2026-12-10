@@ -1,0 +1,11 @@
+@import "base.css";
+@import url(theme/dark.css);
+
+/* Palette: docs/palette.md */
+body {
+  background: url("../img/bg.png");
+  cursor: url(cursor.cur), auto;
+}
+
+.logo { background-image: url(https://example.org/logo.png); }
+.dot { background: url(data:image/png;base64,AAAA); }

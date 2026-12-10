@@ -1,0 +1,140 @@
+{
+  "schema": "code-graph/1",
+  "source": "tatami-views src/core/graph.ts LinkIndex (tests/parity)",
+  "files": [
+    "assets/settings.json",
+    "docs/settings.md",
+    "src/Program.cs",
+    "src/Services/GreetingService.cs"
+  ],
+  "nodes": [
+    {
+      "path": "assets/settings.json",
+      "links": [],
+      "backlinks": [
+        "src/Program.cs"
+      ],
+      "broken": []
+    },
+    {
+      "path": "docs/settings.md",
+      "links": [],
+      "backlinks": [
+        "src/Program.cs"
+      ],
+      "broken": []
+    },
+    {
+      "path": "src/Program.cs",
+      "links": [
+        "assets/settings.json",
+        "docs/settings.md"
+      ],
+      "backlinks": [],
+      "broken": []
+    },
+    {
+      "path": "src/Services/GreetingService.cs",
+      "links": [],
+      "backlinks": [],
+      "broken": []
+    }
+  ],
+  "tree": {
+    "root": "",
+    "directories": [
+      "assets",
+      "docs",
+      "src"
+    ],
+    "nodes": [
+      {
+        "path": "assets/settings.json",
+        "links": [],
+        "backlinks": [
+          "src/Program.cs"
+        ],
+        "broken": []
+      },
+      {
+        "path": "docs/settings.md",
+        "links": [],
+        "backlinks": [
+          "src/Program.cs"
+        ],
+        "broken": []
+      },
+      {
+        "path": "src/Program.cs",
+        "links": [
+          "assets/settings.json",
+          "docs/settings.md"
+        ],
+        "backlinks": [],
+        "broken": []
+      },
+      {
+        "path": "src/Services/GreetingService.cs",
+        "links": [],
+        "backlinks": [],
+        "broken": []
+      }
+    ],
+    "truncated": false,
+    "limits": {
+      "depth": 2,
+      "maxFiles": 100
+    }
+  },
+  "focus": [
+    {
+      "focus": "src/Program.cs",
+      "nodes": [
+        {
+          "path": "src/Program.cs",
+          "links": [
+            "assets/settings.json",
+            "docs/settings.md"
+          ],
+          "backlinks": [],
+          "broken": [],
+          "rank": 0
+        },
+        {
+          "path": "assets/settings.json",
+          "links": [],
+          "backlinks": [
+            "src/Program.cs"
+          ],
+          "broken": [],
+          "rank": 1
+        },
+        {
+          "path": "docs/settings.md",
+          "links": [],
+          "backlinks": [
+            "src/Program.cs"
+          ],
+          "broken": [],
+          "rank": 1
+        }
+      ],
+      "truncated": false,
+      "limits": {
+        "depth": 2,
+        "maxFiles": 50
+      }
+    }
+  ],
+  "search": [
+    {
+      "query": "service",
+      "results": [
+        {
+          "path": "src/Services/GreetingService.cs",
+          "name": "GreetingService.cs"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,52 @@
+{
+  "schema": "code-graph/1",
+  "status": {
+    "references": "generated from tatami-views extractLinks by tests/parity (kind, confidence and line per rules/links.json referenceKinds)",
+    "symbols": "hand-written: expected output of lot K2 (tree-sitter definitions)",
+    "calls": "hand-written: expected output of lot K2 (references of kind call)"
+  },
+  "analysis": {
+    "path": "src/util.ts",
+    "language": "typescript.typescript",
+    "symbols": [
+      {
+        "name": "helper",
+        "kind": "function",
+        "range": {
+          "start": 1,
+          "end": 3
+        },
+        "signature": "export function helper(value: string): string"
+      },
+      {
+        "name": "Util",
+        "kind": "class",
+        "range": {
+          "start": 5,
+          "end": 9
+        }
+      },
+      {
+        "name": "name",
+        "kind": "method",
+        "range": {
+          "start": 6,
+          "end": 8
+        },
+        "parent": "Util",
+        "signature": "name(value: string): string"
+      }
+    ],
+    "references": [
+      {
+        "to": [
+          "src/util.ts#helper"
+        ],
+        "kind": "call",
+        "confidence": "local",
+        "line": 7,
+        "from": "Util.name"
+      }
+    ]
+  }
+}

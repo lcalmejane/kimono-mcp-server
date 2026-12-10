@@ -1,0 +1,685 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kimono.local/schemas/code-graph-1.schema.json",
+  "title": "code-graph/1",
+  "description": "Kimono code graph contract (lot K1, frozen for wave 2). fileAnalysis: one tree-sitter analysis per file, produced by the Rust worker (`analyze`, one JSON line per file). node/edge: typed graph model (types from ontology/1). graphNode, focusNode, graphResult, focusResult: bounded responses, exactly the tatami-views forms (src/core/types.ts). All paths are repository-relative POSIX paths, resolved against ROOT for declared repositories (D-8).",
+  "$defs": {
+    "path": {
+      "description": "ROOT-relative POSIX path: no leading `/`, no `.` or `..` segment, no trailing `/`, no `#`.",
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?!/)(?!.*(?:^|/)\\.{1,2}(?:/|$))(?!.*/$)[^#\\u0000]+$"
+    },
+    "pathOrRoot": {
+      "description": "A path, or `\"\"` for the repository root.",
+      "anyOf": [
+        {
+          "const": ""
+        },
+        {
+          "$ref": "#/$defs/path"
+        }
+      ]
+    },
+    "line": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "1-based line number in the file (injected code is counted in the host file)."
+    },
+    "range": {
+      "type": "object",
+      "description": "1-based inclusive line range of a definition, from its first line (decorators and doc comments excluded) to its last line.",
+      "required": [
+        "start",
+        "end"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "start": {
+          "$ref": "#/$defs/line"
+        },
+        "end": {
+          "$ref": "#/$defs/line"
+        }
+      }
+    },
+    "symbolKind": {
+      "description": "Ontology symbol type ids (children of `symbol` in ontology/1).",
+      "enum": [
+        "module",
+        "namespace",
+        "class",
+        "struct",
+        "interface",
+        "trait",
+        "enum",
+        "enum_member",
+        "type_alias",
+        "function",
+        "method",
+        "constructor",
+        "property",
+        "field",
+        "variable",
+        "constant",
+        "macro",
+        "heading",
+        "section",
+        "key"
+      ]
+    },
+    "qualifiedName": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Container chain inside the file joined by `.` (`app.Engine`, `App.Services.GreetingService`); a namespace written with `.` or `\\` keeps its own spelling as one segment. Sigils (`$` in PHP) are dropped."
+    },
+    "symbol": {
+      "type": "object",
+      "description": "A definition. Covered: functions, methods, constructors, classes, structs, interfaces, traits, enums, type aliases, modules and namespaces with a body, fields and properties, file-scope variables and constants (const/final/readonly, Rust const/static, Go const, Ruby constants, Python UPPER_CASE assignments → constant; other bindings → variable), macros (`#define`), Markdown headings (range = the section up to the next heading of the same or higher level, or end of file), top-level keys of JSON/YAML/TOML/INI/properties (`key`), INI sections (`section`). HTML, CSS and Go module files produce no symbols.",
+      "required": [
+        "name",
+        "kind",
+        "range"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "$ref": "#/$defs/symbolKind"
+        },
+        "range": {
+          "$ref": "#/$defs/range"
+        },
+        "parent": {
+          "$ref": "#/$defs/qualifiedName",
+          "description": "Qualified name of the enclosing symbol; absent at file scope."
+        },
+        "signature": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Only for function, method, constructor and function-like macro: the declaration header from the start of the symbol up to its body (`{`, `:`, `=>` excluded), whitespace collapsed to single spaces."
+        }
+      }
+    },
+    "referenceKind": {
+      "description": "import (module system: import/require/use/mod/@import/load), include (#include, PHP include), link (document link: Markdown, HTML attribute, url()), call (symbol call), mention (weak: comment, code span, plain string). Mapping in rules/links.json `referenceKinds`.",
+      "enum": [
+        "import",
+        "include",
+        "link",
+        "call",
+        "mention"
+      ]
+    },
+    "confidence": {
+      "description": "explicit: syntactic link (non-weak). name: weak path reference, or call matched by name only. import: call target reached through an import of the file. local: call target defined in the same file.",
+      "enum": [
+        "import",
+        "local",
+        "name",
+        "explicit"
+      ]
+    },
+    "fileCandidate": {
+      "$ref": "#/$defs/path"
+    },
+    "symbolCandidate": {
+      "type": "string",
+      "description": "Call target: `<path>#<qualifiedName>.<name>` (known file) or `#<name>` (resolve by name in the graph).",
+      "pattern": "^(?:[^#]+)?#[^#]+$"
+    },
+    "reference": {
+      "type": "object",
+      "description": "Raw outgoing reference. `to` lists the candidates by priority: the graph keeps the first that exists (file, or directory home page). Non-call references reproduce tatami-views `LinkRef` exactly ({to, weak}); duplicates (same `to` list) are merged, keeping the smallest line, and `weak` only when every occurrence is weak.",
+      "required": [
+        "to",
+        "kind",
+        "confidence",
+        "line"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "to": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "kind": {
+          "$ref": "#/$defs/referenceKind"
+        },
+        "weak": {
+          "const": true,
+          "description": "Implicit reference: kept only when a candidate exists, never reported broken."
+        },
+        "confidence": {
+          "$ref": "#/$defs/confidence"
+        },
+        "line": {
+          "$ref": "#/$defs/line"
+        },
+        "from": {
+          "$ref": "#/$defs/qualifiedName",
+          "description": "Enclosing symbol of the occurrence; required for calls made inside a symbol."
+        }
+      },
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "call"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "to": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/symbolCandidate"
+            }
+          },
+          "confidence": {
+            "enum": [
+              "import",
+              "local",
+              "name"
+            ]
+          }
+        },
+        "not": {
+          "required": [
+            "weak"
+          ]
+        }
+      },
+      "else": {
+        "properties": {
+          "to": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/fileCandidate"
+            }
+          },
+          "confidence": {
+            "enum": [
+              "explicit",
+              "name"
+            ]
+          }
+        }
+      }
+    },
+    "fileAnalysis": {
+      "type": "object",
+      "description": "Output of the worker `analyze` command for one file (one JSON line). References are ordered by line, then to[0], then kind; symbols by range.start, then name.",
+      "required": [
+        "path",
+        "language",
+        "symbols",
+        "references"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "$ref": "#/$defs/path"
+        },
+        "language": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Grammar id from rules/links.json `extensions`."
+        },
+        "symbols": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/symbol"
+          }
+        },
+        "references": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/reference"
+          }
+        }
+      }
+    },
+    "repository": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Declared repository name (Kimono `repositories`)."
+    },
+    "nodeKind": {
+      "enum": [
+        "file",
+        "directory",
+        "symbol",
+        "term"
+      ]
+    },
+    "node": {
+      "type": "object",
+      "description": "Typed graph node. id: file → path; directory → path + `/` (`/` for the root); symbol → `<path>#<qualifiedName>`; term → `term:<ontology concept id>`.",
+      "required": [
+        "id",
+        "kind",
+        "type"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "$ref": "#/$defs/nodeKind"
+        },
+        "type": {
+          "type": "string",
+          "minLength": 1,
+          "description": "ontology/1 node type id (most specific)."
+        },
+        "path": {
+          "$ref": "#/$defs/pathOrRoot"
+        },
+        "name": {
+          "type": "string"
+        },
+        "range": {
+          "$ref": "#/$defs/range"
+        },
+        "parent": {
+          "$ref": "#/$defs/qualifiedName"
+        },
+        "repository": {
+          "$ref": "#/$defs/repository"
+        }
+      }
+    },
+    "edgeType": {
+      "enum": [
+        "imports",
+        "includes",
+        "links_to",
+        "contains",
+        "defines",
+        "calls",
+        "mentions",
+        "is_a",
+        "see_also"
+      ]
+    },
+    "edge": {
+      "type": "object",
+      "description": "Typed graph edge between node ids. Reference kinds map to edge types: import→imports, include→includes, link→links_to, call→calls, mention→mentions. `repository`: target repository, present only when the edge leaves the source's repository (D-8).",
+      "required": [
+        "from",
+        "to",
+        "type"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "from": {
+          "type": "string",
+          "minLength": 1
+        },
+        "to": {
+          "type": "string",
+          "minLength": 1
+        },
+        "type": {
+          "$ref": "#/$defs/edgeType"
+        },
+        "weak": {
+          "const": true
+        },
+        "confidence": {
+          "$ref": "#/$defs/confidence"
+        },
+        "line": {
+          "$ref": "#/$defs/line"
+        },
+        "repository": {
+          "$ref": "#/$defs/repository"
+        }
+      }
+    },
+    "graphLimits": {
+      "type": "object",
+      "required": [
+        "depth",
+        "maxFiles"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "depth": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 2
+        },
+        "maxFiles": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 100
+        }
+      }
+    },
+    "focusLimits": {
+      "type": "object",
+      "required": [
+        "depth",
+        "maxFiles"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "depth": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 2
+        },
+        "maxFiles": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 50
+        }
+      }
+    },
+    "graphNodeMembers": {
+      "type": "object",
+      "description": "Members shared by GraphNode and FocusNode.",
+      "required": [
+        "path",
+        "links",
+        "backlinks",
+        "broken"
+      ],
+      "properties": {
+        "path": {
+          "$ref": "#/$defs/path"
+        },
+        "links": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/path"
+          }
+        },
+        "backlinks": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/path"
+          }
+        },
+        "broken": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/path"
+          }
+        }
+      }
+    },
+    "graphNode": {
+      "description": "tatami-views GraphNode. links: resolved targets (files or directories without home page); backlinks: sources; broken: first candidate of unresolved explicit references. All sorted, distinct.",
+      "type": "object",
+      "allOf": [
+        {
+          "$ref": "#/$defs/graphNodeMembers"
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "focusNode": {
+      "description": "tatami-views FocusNode: rank < 0 upstream (points to the pivot), 0 pivot, > 0 downstream.",
+      "type": "object",
+      "allOf": [
+        {
+          "$ref": "#/$defs/graphNodeMembers"
+        }
+      ],
+      "required": [
+        "rank"
+      ],
+      "properties": {
+        "rank": {
+          "type": "integer"
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "graphResult": {
+      "type": "object",
+      "description": "tatami-views GraphResult (`tree`).",
+      "required": [
+        "root",
+        "directories",
+        "nodes",
+        "truncated",
+        "limits"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "root": {
+          "$ref": "#/$defs/pathOrRoot"
+        },
+        "directories": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/path"
+          }
+        },
+        "nodes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/graphNode"
+          }
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "limits": {
+          "$ref": "#/$defs/graphLimits"
+        }
+      }
+    },
+    "focusResult": {
+      "type": "object",
+      "description": "tatami-views FocusResult (`focus`).",
+      "required": [
+        "focus",
+        "nodes",
+        "truncated",
+        "limits"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "focus": {
+          "type": "string"
+        },
+        "nodes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/focusNode"
+          }
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "limits": {
+          "$ref": "#/$defs/focusLimits"
+        }
+      }
+    },
+    "searchResult": {
+      "type": "array",
+      "description": "tatami-views LinkIndex.search (`find`): at most `limit` (default 20) entries.",
+      "items": {
+        "type": "object",
+        "required": [
+          "path",
+          "name"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "$ref": "#/$defs/path"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "fixtureManifest": {
+      "type": "object",
+      "description": "tests/fixtures/code-graph/<language>/fixture.json",
+      "required": [
+        "schema",
+        "language",
+        "description",
+        "focus",
+        "search"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "schema": {
+          "const": "code-graph/1"
+        },
+        "language": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+$"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1
+        },
+        "focus": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/path"
+          }
+        },
+        "search": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "parityExpectation": {
+      "type": "object",
+      "description": "<fixture>/expected/graph.json: real output of the tatami-views engine (tatami-views tests/parity). `source` is informative and never compared.",
+      "required": [
+        "schema",
+        "source",
+        "files",
+        "nodes",
+        "tree",
+        "focus",
+        "search"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "schema": {
+          "const": "code-graph/1"
+        },
+        "source": {
+          "type": "string"
+        },
+        "files": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/path"
+          },
+          "description": "Every indexed file, sorted."
+        },
+        "nodes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/graphNode"
+          },
+          "description": "node(path) for every file of `files`, same order."
+        },
+        "tree": {
+          "$ref": "#/$defs/graphResult",
+          "description": "query(\"\", 2/100)."
+        },
+        "focus": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/focusResult"
+          },
+          "description": "focus(pivot, 2/50) for each pivot of the manifest."
+        },
+        "search": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "query",
+              "results"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "query": {
+                "type": "string"
+              },
+              "results": {
+                "$ref": "#/$defs/searchResult"
+              }
+            }
+          }
+        }
+      }
+    },
+    "expectedAnalysis": {
+      "type": "object",
+      "description": "<fixture>/expected/analysis/<path>.json: expected fileAnalysis, with the provenance of each part.",
+      "required": [
+        "schema",
+        "status",
+        "analysis"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "schema": {
+          "const": "code-graph/1"
+        },
+        "status": {
+          "type": "object",
+          "required": [
+            "references",
+            "symbols",
+            "calls"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "references": {
+              "type": "string"
+            },
+            "symbols": {
+              "type": "string"
+            },
+            "calls": {
+              "type": "string"
+            }
+          }
+        },
+        "analysis": {
+          "$ref": "#/$defs/fileAnalysis"
+        }
+      }
+    }
+  }
+}

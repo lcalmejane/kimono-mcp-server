@@ -1,0 +1,11 @@
+{
+  "schema": "code-graph/1",
+  "language": "java",
+  "description": "Java: package imports (no file link), resource path strings (absolute and missing), comment mention, hidden file.",
+  "focus": [
+    "src/com/acme/App.java"
+  ],
+  "search": [
+    "helper"
+  ]
+}

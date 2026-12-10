@@ -1,0 +1,90 @@
+{
+  "schema": "code-graph/1",
+  "status": {
+    "references": "generated from tatami-views extractLinks by tests/parity (kind, confidence and line per rules/links.json referenceKinds)",
+    "symbols": "hand-written: expected output of lot K2 (tree-sitter definitions)",
+    "calls": "hand-written: expected output of lot K2 (references of kind call)"
+  },
+  "analysis": {
+    "path": "styles/site.css",
+    "language": "css",
+    "symbols": [],
+    "references": [
+      {
+        "to": [
+          "styles/base.css",
+          "styles/base.css.scss",
+          "styles/base.css.sass",
+          "styles/base.css.less",
+          "styles/base.css.css",
+          "styles/base.css.styl",
+          "styles/_base.css.scss",
+          "styles/_base.css.sass",
+          "styles/_base.css.less",
+          "styles/_base.css.css",
+          "styles/_base.css.styl",
+          "styles/base.css/index.scss",
+          "styles/base.css/index.sass",
+          "styles/base.css/index.less",
+          "styles/base.css/index.css",
+          "styles/base.css/index.styl",
+          "base.css",
+          "base.css.scss",
+          "base.css.sass",
+          "base.css.less",
+          "base.css.css",
+          "base.css.styl",
+          "_base.css.scss",
+          "_base.css.sass",
+          "_base.css.less",
+          "_base.css.css",
+          "_base.css.styl",
+          "base.css/index.scss",
+          "base.css/index.sass",
+          "base.css/index.less",
+          "base.css/index.css",
+          "base.css/index.styl"
+        ],
+        "kind": "import",
+        "confidence": "explicit",
+        "line": 1
+      },
+      {
+        "to": [
+          "styles/theme/dark.css",
+          "theme/dark.css"
+        ],
+        "kind": "link",
+        "confidence": "explicit",
+        "line": 2
+      },
+      {
+        "to": [
+          "styles/docs/palette.md",
+          "docs/palette.md"
+        ],
+        "kind": "mention",
+        "confidence": "name",
+        "line": 4,
+        "weak": true
+      },
+      {
+        "to": [
+          "img/bg.png"
+        ],
+        "kind": "link",
+        "confidence": "explicit",
+        "line": 6
+      },
+      {
+        "to": [
+          "styles/cursor.cur",
+          "cursor.cur"
+        ],
+        "kind": "link",
+        "confidence": "explicit",
+        "line": 7
+      }
+    ]
+  }
+}

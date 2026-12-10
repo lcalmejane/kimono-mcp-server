@@ -1,0 +1,171 @@
+{
+  "schema": "code-graph/1",
+  "status": {
+    "references": "generated from tatami-views extractLinks by tests/parity (kind, confidence and line per rules/links.json referenceKinds)",
+    "symbols": "hand-written: expected output of lot K2 (tree-sitter definitions)",
+    "calls": "hand-written: expected output of lot K2 (references of kind call)"
+  },
+  "analysis": {
+    "path": "index.php",
+    "language": "php.php",
+    "symbols": [
+      {
+        "name": "config",
+        "kind": "variable",
+        "range": {
+          "start": 9,
+          "end": 9
+        }
+      },
+      {
+        "name": "render",
+        "kind": "function",
+        "range": {
+          "start": 11,
+          "end": 14
+        },
+        "signature": "function render(User $user): string"
+      }
+    ],
+    "references": [
+      {
+        "to": [
+          "lib/util.php",
+          "lib/util.php.ts",
+          "lib/util.php.tsx",
+          "lib/util.php.d.ts",
+          "lib/util.php.js",
+          "lib/util.php.jsx",
+          "lib/util.php.mjs",
+          "lib/util.php.cjs",
+          "lib/util.php.mts",
+          "lib/util.php.cts",
+          "lib/util.php.json",
+          "lib/util.php.vue",
+          "lib/util.php.svelte",
+          "lib/util.php.astro",
+          "lib/util.php/index.ts",
+          "lib/util.php/index.tsx",
+          "lib/util.php/index.d.ts",
+          "lib/util.php/index.js",
+          "lib/util.php/index.jsx",
+          "lib/util.php/index.mjs",
+          "lib/util.php/index.cjs",
+          "lib/util.php/index.mts",
+          "lib/util.php/index.cts",
+          "lib/util.php/index.json",
+          "lib/util.php/index.vue",
+          "lib/util.php/index.svelte",
+          "lib/util.php/index.astro"
+        ],
+        "kind": "import",
+        "confidence": "explicit",
+        "line": 2
+      },
+      {
+        "to": [
+          "views/header.php",
+          "views/header.php.ts",
+          "views/header.php.tsx",
+          "views/header.php.d.ts",
+          "views/header.php.js",
+          "views/header.php.jsx",
+          "views/header.php.mjs",
+          "views/header.php.cjs",
+          "views/header.php.mts",
+          "views/header.php.cts",
+          "views/header.php.json",
+          "views/header.php.vue",
+          "views/header.php.svelte",
+          "views/header.php.astro",
+          "views/header.php/index.ts",
+          "views/header.php/index.tsx",
+          "views/header.php/index.d.ts",
+          "views/header.php/index.js",
+          "views/header.php/index.jsx",
+          "views/header.php/index.mjs",
+          "views/header.php/index.cjs",
+          "views/header.php/index.mts",
+          "views/header.php/index.cts",
+          "views/header.php/index.json",
+          "views/header.php/index.vue",
+          "views/header.php/index.svelte",
+          "views/header.php/index.astro"
+        ],
+        "kind": "include",
+        "confidence": "explicit",
+        "line": 3
+      },
+      {
+        "to": [
+          "views/absent.php",
+          "views/absent.php.ts",
+          "views/absent.php.tsx",
+          "views/absent.php.d.ts",
+          "views/absent.php.js",
+          "views/absent.php.jsx",
+          "views/absent.php.mjs",
+          "views/absent.php.cjs",
+          "views/absent.php.mts",
+          "views/absent.php.cts",
+          "views/absent.php.json",
+          "views/absent.php.vue",
+          "views/absent.php.svelte",
+          "views/absent.php.astro",
+          "views/absent.php/index.ts",
+          "views/absent.php/index.tsx",
+          "views/absent.php/index.d.ts",
+          "views/absent.php/index.js",
+          "views/absent.php/index.jsx",
+          "views/absent.php/index.mjs",
+          "views/absent.php/index.cjs",
+          "views/absent.php/index.mts",
+          "views/absent.php/index.cts",
+          "views/absent.php/index.json",
+          "views/absent.php/index.vue",
+          "views/absent.php/index.svelte",
+          "views/absent.php/index.astro"
+        ],
+        "kind": "import",
+        "confidence": "explicit",
+        "line": 4
+      },
+      {
+        "to": [
+          "docs/views.md"
+        ],
+        "kind": "mention",
+        "confidence": "name",
+        "line": 8,
+        "weak": true
+      },
+      {
+        "to": [
+          "config/app.ini"
+        ],
+        "kind": "mention",
+        "confidence": "name",
+        "line": 9,
+        "weak": true
+      },
+      {
+        "to": [
+          "lib/util.php#greet"
+        ],
+        "kind": "call",
+        "confidence": "import",
+        "line": 13,
+        "from": "render"
+      },
+      {
+        "to": [
+          "views/header.php#header_html"
+        ],
+        "kind": "call",
+        "confidence": "import",
+        "line": 13,
+        "from": "render"
+      }
+    ]
+  }
+}

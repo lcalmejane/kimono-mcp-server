@@ -1,0 +1,11 @@
+{
+  "schema": "code-graph/1",
+  "language": "php",
+  "description": "PHP: require_once with __DIR__ concatenation, include and require of relative files, broken include, use statements, comment mention, hidden file.",
+  "focus": [
+    "index.php"
+  ],
+  "search": [
+    "header"
+  ]
+}

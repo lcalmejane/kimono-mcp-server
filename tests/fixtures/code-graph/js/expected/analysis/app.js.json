@@ -1,0 +1,256 @@
+{
+  "schema": "code-graph/1",
+  "status": {
+    "references": "generated from tatami-views extractLinks by tests/parity (kind, confidence and line per rules/links.json referenceKinds)",
+    "symbols": "hand-written: expected output of lot K2 (tree-sitter definitions)",
+    "calls": "hand-written: expected output of lot K2 (references of kind call)"
+  },
+  "analysis": {
+    "path": "app.js",
+    "language": "javascript",
+    "symbols": [
+      {
+        "name": "util",
+        "kind": "constant",
+        "range": {
+          "start": 1,
+          "end": 1
+        }
+      },
+      {
+        "name": "lodash",
+        "kind": "constant",
+        "range": {
+          "start": 2,
+          "end": 2
+        }
+      },
+      {
+        "name": "nope",
+        "kind": "constant",
+        "range": {
+          "start": 3,
+          "end": 3
+        }
+      },
+      {
+        "name": "configPath",
+        "kind": "constant",
+        "range": {
+          "start": 7,
+          "end": 7
+        }
+      },
+      {
+        "name": "start",
+        "kind": "function",
+        "range": {
+          "start": 9,
+          "end": 12
+        },
+        "signature": "async function start()"
+      }
+    ],
+    "references": [
+      {
+        "to": [
+          "lib/util",
+          "lib/util.ts",
+          "lib/util.tsx",
+          "lib/util.d.ts",
+          "lib/util.js",
+          "lib/util.jsx",
+          "lib/util.mjs",
+          "lib/util.cjs",
+          "lib/util.mts",
+          "lib/util.cts",
+          "lib/util.json",
+          "lib/util.vue",
+          "lib/util.svelte",
+          "lib/util.astro",
+          "lib/util/index.ts",
+          "lib/util/index.tsx",
+          "lib/util/index.d.ts",
+          "lib/util/index.js",
+          "lib/util/index.jsx",
+          "lib/util/index.mjs",
+          "lib/util/index.cjs",
+          "lib/util/index.mts",
+          "lib/util/index.cts",
+          "lib/util/index.json",
+          "lib/util/index.vue",
+          "lib/util/index.svelte",
+          "lib/util/index.astro"
+        ],
+        "kind": "import",
+        "confidence": "explicit",
+        "line": 1
+      },
+      {
+        "to": [
+          "lodash",
+          "lodash.ts",
+          "lodash.tsx",
+          "lodash.d.ts",
+          "lodash.js",
+          "lodash.jsx",
+          "lodash.mjs",
+          "lodash.cjs",
+          "lodash.mts",
+          "lodash.cts",
+          "lodash.json",
+          "lodash.vue",
+          "lodash.svelte",
+          "lodash.astro",
+          "lodash/index.ts",
+          "lodash/index.tsx",
+          "lodash/index.d.ts",
+          "lodash/index.js",
+          "lodash/index.jsx",
+          "lodash/index.mjs",
+          "lodash/index.cjs",
+          "lodash/index.mts",
+          "lodash/index.cts",
+          "lodash/index.json",
+          "lodash/index.vue",
+          "lodash/index.svelte",
+          "lodash/index.astro"
+        ],
+        "kind": "import",
+        "confidence": "name",
+        "line": 2,
+        "weak": true
+      },
+      {
+        "to": [
+          "nope",
+          "nope.ts",
+          "nope.tsx",
+          "nope.d.ts",
+          "nope.js",
+          "nope.jsx",
+          "nope.mjs",
+          "nope.cjs",
+          "nope.mts",
+          "nope.cts",
+          "nope.json",
+          "nope.vue",
+          "nope.svelte",
+          "nope.astro",
+          "nope/index.ts",
+          "nope/index.tsx",
+          "nope/index.d.ts",
+          "nope/index.js",
+          "nope/index.jsx",
+          "nope/index.mjs",
+          "nope/index.cjs",
+          "nope/index.mts",
+          "nope/index.cts",
+          "nope/index.json",
+          "nope/index.vue",
+          "nope/index.svelte",
+          "nope/index.astro"
+        ],
+        "kind": "import",
+        "confidence": "explicit",
+        "line": 3
+      },
+      {
+        "to": [
+          "lib",
+          "lib.ts",
+          "lib.tsx",
+          "lib.d.ts",
+          "lib.js",
+          "lib.jsx",
+          "lib.mjs",
+          "lib.cjs",
+          "lib.mts",
+          "lib.cts",
+          "lib.json",
+          "lib.vue",
+          "lib.svelte",
+          "lib.astro",
+          "lib/index.ts",
+          "lib/index.tsx",
+          "lib/index.d.ts",
+          "lib/index.js",
+          "lib/index.jsx",
+          "lib/index.mjs",
+          "lib/index.cjs",
+          "lib/index.mts",
+          "lib/index.cts",
+          "lib/index.json",
+          "lib/index.vue",
+          "lib/index.svelte",
+          "lib/index.astro"
+        ],
+        "kind": "import",
+        "confidence": "explicit",
+        "line": 4
+      },
+      {
+        "to": [
+          "lib/util.js"
+        ],
+        "kind": "mention",
+        "confidence": "name",
+        "line": 6,
+        "weak": true
+      },
+      {
+        "to": [
+          "assets/config.json"
+        ],
+        "kind": "mention",
+        "confidence": "name",
+        "line": 7,
+        "weak": true
+      },
+      {
+        "to": [
+          "lazy.mjs",
+          "lazy.mts",
+          "lazy.mjs.ts",
+          "lazy.mjs.tsx",
+          "lazy.mjs.d.ts",
+          "lazy.mjs.js",
+          "lazy.mjs.jsx",
+          "lazy.mjs.mjs",
+          "lazy.mjs.cjs",
+          "lazy.mjs.mts",
+          "lazy.mjs.cts",
+          "lazy.mjs.json",
+          "lazy.mjs.vue",
+          "lazy.mjs.svelte",
+          "lazy.mjs.astro",
+          "lazy.mjs/index.ts",
+          "lazy.mjs/index.tsx",
+          "lazy.mjs/index.d.ts",
+          "lazy.mjs/index.js",
+          "lazy.mjs/index.jsx",
+          "lazy.mjs/index.mjs",
+          "lazy.mjs/index.cjs",
+          "lazy.mjs/index.mts",
+          "lazy.mjs/index.cts",
+          "lazy.mjs/index.json",
+          "lazy.mjs/index.vue",
+          "lazy.mjs/index.svelte",
+          "lazy.mjs/index.astro"
+        ],
+        "kind": "import",
+        "confidence": "explicit",
+        "line": 10
+      },
+      {
+        "to": [
+          "lib/util.js#run"
+        ],
+        "kind": "call",
+        "confidence": "import",
+        "line": 11,
+        "from": "start"
+      }
+    ]
+  }
+}

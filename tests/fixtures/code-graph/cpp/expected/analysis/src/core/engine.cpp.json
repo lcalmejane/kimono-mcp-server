@@ -1,0 +1,95 @@
+{
+  "schema": "code-graph/1",
+  "status": {
+    "references": "generated from tatami-views extractLinks by tests/parity (kind, confidence and line per rules/links.json referenceKinds)",
+    "symbols": "hand-written: expected output of lot K2 (tree-sitter definitions)",
+    "calls": "hand-written: expected output of lot K2 (references of kind call)"
+  },
+  "analysis": {
+    "path": "src/core/engine.cpp",
+    "language": "cpp",
+    "symbols": [
+      {
+        "name": "app",
+        "kind": "namespace",
+        "range": {
+          "start": 3,
+          "end": 7
+        }
+      },
+      {
+        "name": "run",
+        "kind": "method",
+        "range": {
+          "start": 4,
+          "end": 6
+        },
+        "parent": "app.Engine",
+        "signature": "int Engine::run(unsigned long size)"
+      }
+    ],
+    "references": [
+      {
+        "to": [
+          "src/core/engine.hpp",
+          "src/core/engine.hpp.ts",
+          "src/core/engine.hpp.tsx",
+          "src/core/engine.hpp.d.ts",
+          "src/core/engine.hpp.js",
+          "src/core/engine.hpp.jsx",
+          "src/core/engine.hpp.mjs",
+          "src/core/engine.hpp.cjs",
+          "src/core/engine.hpp.mts",
+          "src/core/engine.hpp.cts",
+          "src/core/engine.hpp.json",
+          "src/core/engine.hpp.vue",
+          "src/core/engine.hpp.svelte",
+          "src/core/engine.hpp.astro",
+          "src/core/engine.hpp/index.ts",
+          "src/core/engine.hpp/index.tsx",
+          "src/core/engine.hpp/index.d.ts",
+          "src/core/engine.hpp/index.js",
+          "src/core/engine.hpp/index.jsx",
+          "src/core/engine.hpp/index.mjs",
+          "src/core/engine.hpp/index.cjs",
+          "src/core/engine.hpp/index.mts",
+          "src/core/engine.hpp/index.cts",
+          "src/core/engine.hpp/index.json",
+          "src/core/engine.hpp/index.vue",
+          "src/core/engine.hpp/index.svelte",
+          "src/core/engine.hpp/index.astro",
+          "engine.hpp",
+          "engine.hpp.ts",
+          "engine.hpp.tsx",
+          "engine.hpp.d.ts",
+          "engine.hpp.js",
+          "engine.hpp.jsx",
+          "engine.hpp.mjs",
+          "engine.hpp.cjs",
+          "engine.hpp.mts",
+          "engine.hpp.cts",
+          "engine.hpp.json",
+          "engine.hpp.vue",
+          "engine.hpp.svelte",
+          "engine.hpp.astro",
+          "engine.hpp/index.ts",
+          "engine.hpp/index.tsx",
+          "engine.hpp/index.d.ts",
+          "engine.hpp/index.js",
+          "engine.hpp/index.jsx",
+          "engine.hpp/index.mjs",
+          "engine.hpp/index.cjs",
+          "engine.hpp/index.mts",
+          "engine.hpp/index.cts",
+          "engine.hpp/index.json",
+          "engine.hpp/index.vue",
+          "engine.hpp/index.svelte",
+          "engine.hpp/index.astro"
+        ],
+        "kind": "include",
+        "confidence": "explicit",
+        "line": 1
+      }
+    ]
+  }
+}

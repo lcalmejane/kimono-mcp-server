@@ -1,0 +1,11 @@
+{
+  "schema": "code-graph/1",
+  "language": "rs",
+  "description": "Rust: mod declarations (file and mod.rs), broken mod, inline mod ignored, include_str! path string, comment mention, hidden file.",
+  "focus": [
+    "src/main.rs"
+  ],
+  "search": [
+    "net"
+  ]
+}

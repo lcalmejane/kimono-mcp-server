@@ -1,0 +1,11 @@
+{
+  "schema": "code-graph/1",
+  "language": "yaml",
+  "description": "YAML: path-like values (plain, double-quoted, single-quoted) that exist become weak links, missing ones are dropped, URLs ignored, comment mention, hidden file.",
+  "focus": [
+    "config.yml"
+  ],
+  "search": [
+    "base"
+  ]
+}

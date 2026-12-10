@@ -1,0 +1,82 @@
+{
+  "schema": "code-graph/1",
+  "status": {
+    "references": "generated from tatami-views extractLinks by tests/parity (kind, confidence and line per rules/links.json referenceKinds)",
+    "symbols": "hand-written: expected output of lot K2 (tree-sitter definitions)",
+    "calls": "hand-written: expected output of lot K2 (references of kind call)"
+  },
+  "analysis": {
+    "path": "src/Program.cs",
+    "language": "c-sharp",
+    "symbols": [
+      {
+        "name": "App",
+        "kind": "namespace",
+        "range": {
+          "start": 5,
+          "end": 17
+        }
+      },
+      {
+        "name": "Program",
+        "kind": "class",
+        "range": {
+          "start": 8,
+          "end": 16
+        },
+        "parent": "App"
+      },
+      {
+        "name": "Main",
+        "kind": "method",
+        "range": {
+          "start": 10,
+          "end": 15
+        },
+        "parent": "App.Program",
+        "signature": "public static void Main()"
+      }
+    ],
+    "references": [
+      {
+        "to": [
+          "src/docs/settings.md",
+          "docs/settings.md"
+        ],
+        "kind": "mention",
+        "confidence": "name",
+        "line": 7,
+        "weak": true
+      },
+      {
+        "to": [
+          "src/assets/settings.json",
+          "assets/settings.json"
+        ],
+        "kind": "mention",
+        "confidence": "name",
+        "line": 12,
+        "weak": true
+      },
+      {
+        "to": [
+          "src/assets/missing.json",
+          "assets/missing.json"
+        ],
+        "kind": "mention",
+        "confidence": "name",
+        "line": 13,
+        "weak": true
+      },
+      {
+        "to": [
+          "src/Services/GreetingService.cs#App.Services.GreetingService.Greet"
+        ],
+        "kind": "call",
+        "confidence": "import",
+        "line": 14,
+        "from": "App.Program.Main"
+      }
+    ]
+  }
+}

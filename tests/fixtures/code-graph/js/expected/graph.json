@@ -1,0 +1,188 @@
+{
+  "schema": "code-graph/1",
+  "source": "tatami-views src/core/graph.ts LinkIndex (tests/parity)",
+  "files": [
+    "app.js",
+    "assets/config.json",
+    "lazy.mjs",
+    "lib/index.js",
+    "lib/util.js"
+  ],
+  "nodes": [
+    {
+      "path": "app.js",
+      "links": [
+        "assets/config.json",
+        "lazy.mjs",
+        "lib",
+        "lib/util.js"
+      ],
+      "backlinks": [],
+      "broken": [
+        "nope"
+      ]
+    },
+    {
+      "path": "assets/config.json",
+      "links": [],
+      "backlinks": [
+        "app.js"
+      ],
+      "broken": []
+    },
+    {
+      "path": "lazy.mjs",
+      "links": [],
+      "backlinks": [
+        "app.js"
+      ],
+      "broken": []
+    },
+    {
+      "path": "lib/index.js",
+      "links": [
+        "lib/util.js"
+      ],
+      "backlinks": [],
+      "broken": []
+    },
+    {
+      "path": "lib/util.js",
+      "links": [],
+      "backlinks": [
+        "app.js",
+        "lib/index.js"
+      ],
+      "broken": []
+    }
+  ],
+  "tree": {
+    "root": "",
+    "directories": [
+      "assets",
+      "lib"
+    ],
+    "nodes": [
+      {
+        "path": "app.js",
+        "links": [
+          "assets/config.json",
+          "lazy.mjs",
+          "lib",
+          "lib/util.js"
+        ],
+        "backlinks": [],
+        "broken": [
+          "nope"
+        ]
+      },
+      {
+        "path": "lazy.mjs",
+        "links": [],
+        "backlinks": [
+          "app.js"
+        ],
+        "broken": []
+      },
+      {
+        "path": "assets/config.json",
+        "links": [],
+        "backlinks": [
+          "app.js"
+        ],
+        "broken": []
+      },
+      {
+        "path": "lib/index.js",
+        "links": [
+          "lib/util.js"
+        ],
+        "backlinks": [],
+        "broken": []
+      },
+      {
+        "path": "lib/util.js",
+        "links": [],
+        "backlinks": [
+          "app.js",
+          "lib/index.js"
+        ],
+        "broken": []
+      }
+    ],
+    "truncated": false,
+    "limits": {
+      "depth": 2,
+      "maxFiles": 100
+    }
+  },
+  "focus": [
+    {
+      "focus": "app.js",
+      "nodes": [
+        {
+          "path": "app.js",
+          "links": [
+            "assets/config.json",
+            "lazy.mjs",
+            "lib",
+            "lib/util.js"
+          ],
+          "backlinks": [],
+          "broken": [
+            "nope"
+          ],
+          "rank": 0
+        },
+        {
+          "path": "assets/config.json",
+          "links": [],
+          "backlinks": [
+            "app.js"
+          ],
+          "broken": [],
+          "rank": 1
+        },
+        {
+          "path": "lazy.mjs",
+          "links": [],
+          "backlinks": [
+            "app.js"
+          ],
+          "broken": [],
+          "rank": 1
+        },
+        {
+          "path": "lib/util.js",
+          "links": [],
+          "backlinks": [
+            "app.js",
+            "lib/index.js"
+          ],
+          "broken": [],
+          "rank": 1
+        }
+      ],
+      "truncated": false,
+      "limits": {
+        "depth": 2,
+        "maxFiles": 50
+      }
+    }
+  ],
+  "search": [
+    {
+      "query": "lib",
+      "results": [
+        {
+          "path": "lib/util.js",
+          "name": "util.js"
+        },
+        {
+          "path": "lib/index.js",
+          "name": "index.js"
+        }
+      ]
+    }
+  ]
+}

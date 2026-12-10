@@ -1,0 +1,12 @@
+{
+  "schema": "code-graph/1",
+  "language": "ts",
+  "description": "TypeScript: relative imports, compiled .js specifier, directory index module, type-only import, bare package, broken import, hidden target, comment mention, path-like strings.",
+  "focus": [
+    "src/index.ts"
+  ],
+  "search": [
+    "util",
+    "config"
+  ]
+}
