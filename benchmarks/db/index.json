@@ -59,6 +59,18 @@
       "policies": [
         "auto-speed"
       ]
+    },
+    {
+      "id": "code-graph-baseline-20261211",
+      "kind": "embedding",
+      "createdAt": "2026-12-11T00:00:00.000Z",
+      "status": "exploratory",
+      "contributor": "Tatami",
+      "path": "records/code-graph-baseline-20261211.json",
+      "policies": [
+        "code:auto-speed",
+        "enterprise-rag:auto-speed"
+      ]
     }
   ],
   "byLlm": [
