@@ -54,6 +54,14 @@ export const WORK_SESSION_PROPERTIES = {
   message: { type: 'string' },
 } as const;
 
+/** K0b: features a host checks before relying on them (the Core Agent binds sessions only with bound-session). */
+export const CAPABILITIES = ['work-session', 'bound-session', 'tool-profiles', 'call-journal'] as const;
+/**
+ * K0b: tools listed in the `agent` profile (KIMONO_TOOLS / x-kimono-tools); aikido_snapshot stays for write, checkpoint
+ * and close of the bound session; aikido_graph joins when it exists.
+ */
+export const AGENT_PROFILE_TOOLS = ['aikido_snapshot', 'aikido_search', 'aikido_file', 'aikido_structure', 'aikido_graph'];
+
 export const RUNTIME_TOOLS: Tool[] = [
   {
     name: 'aikido_models',
@@ -128,7 +136,6 @@ export const RUNTIME_TOOLS: Tool[] = [
         { required: ['queries'] },
         { required: ['vector', 'embeddingModel', 'mode'], properties: { mode: { const: 'semantic' } } },
       ],
-      required: ['snapshotId'],
       properties: {
         ...SEARCH_PROPERTIES,
         snapshotId: { type: 'string' },
@@ -202,7 +209,7 @@ export const RUNTIME_TOOLS: Tool[] = [
     name: 'aikido_structure',
     description: 'Snapshot file tree, indexed or not: "dir/" keys, file=[type,idx,size]. since=v skips unchanged.',
     inputSchema: {
-      type: 'object', additionalProperties: false, required: ['snapshotId'],
+      type: 'object', additionalProperties: false,
       properties: {
         snapshotId: { type: 'string' },
         path: { type: 'string', description: 'ROOT-relative subtree, no glob.' },
@@ -221,7 +228,7 @@ export const RUNTIME_TOOLS: Tool[] = [
     name: 'aikido_file',
     description: 'Read snapshot; prefer ranges[] across files (1-based inclusive, merged); follow remaining if truncated. Also metadata, outline, lines/section; full last.',
     inputSchema: {
-      type: 'object', additionalProperties: false, required: ['operation', 'snapshotId'],
+      type: 'object', additionalProperties: false, required: ['operation'],
       oneOf: [
         { required: ['ranges'], properties: { operation: { const: 'ranges' } } },
         { required: ['path'], properties: { operation: { enum: ['metadata', 'outline', 'read'] } } },
@@ -266,15 +273,14 @@ class RuntimeTools {
   async call(name: string, input: Record<string, unknown>, context: RuntimeRequestContext = {}): Promise<string> {
     if (name === 'aikido_snapshot') return this.dispatch(name, input);
     if (name === 'aikido_structure') {
-      const snapshotId = text(input, 'snapshotId', true)!;
-      return snapshotsFor(this.knowledge).withSnapshot(snapshotId, async snapshot => JSON.stringify(await buildStructure({
-        structure: snapshot.structure, structureVersion: snapshot.structureVersion,
-        corpusRoot: snapshot.knowledge.root, sourceRoot: this.knowledge.root,
-      }, input, await loadTypeResolver())));
+      return snapshotsFor(this.knowledge).withResolvedSnapshot(text(input, 'snapshotId'), async (snapshot, used, source) =>
+        withSnapshotId(JSON.stringify(await buildStructure({
+          structure: snapshot.structure, structureVersion: snapshot.structureVersion,
+          corpusRoot: snapshot.knowledge.root, sourceRoot: this.knowledge.root,
+        }, input, await loadTypeResolver())), used, source));
     }
     if (name === 'aikido_search' || name === 'aikido_file') {
-      const snapshotId = text(input, 'snapshotId', true)!;
-      return snapshotsFor(this.knowledge).withSnapshot(snapshotId, async snapshot => {
+      return snapshotsFor(this.knowledge).withResolvedSnapshot(text(input, 'snapshotId'), async (snapshot, used, source) => withSnapshotId(await (async () => {
         const mode = input.mode;
         const semantic = name === 'aikido_search' && (mode === 'semantic' || mode === 'hybrid');
         let availability: { error: string; index: unknown } | undefined;
@@ -295,7 +301,7 @@ class RuntimeTools {
         // KM5: reads and ranges are tied to the snapshotId; version and provenance come with begin and metadata.
         const compactFile = name === 'aikido_file' && input.operation !== 'metadata' && input.operation !== 'outline';
         return compact || compactFile ? result : decorateSnapshotResult(result, snapshot);
-      });
+      })(), used, source));
     }
     if (name === 'aikido_index' && (input.operation === 'status' || input.operation === 'cancel' || input.operation === 'reset')) {
       const operation = input.operation;
@@ -375,6 +381,7 @@ class RuntimeTools {
           ...(detail ? {} : { detail: false }),
           policy,
           retarget,
+          capabilities: CAPABILITIES,
           note: 'Knowledge-only MCP: project files and Git remotes are never modified.',
         });
       }
@@ -700,6 +707,20 @@ function text(input: Record<string, unknown>, key: string, required = false): st
   if (typeof value !== 'string') throw new Error(`${key} must be a string`);
   if (required && !value.trim()) throw new Error(`${key} must not be empty`);
   return value;
+}
+
+/**
+ * K0b: every snapshot-bound response names the snapshotId used. An explicit id is kept as the result gives it; a
+ * bound session or an implicit snapshot reports the id that was resolved (the stable session id for a session).
+ */
+export function withSnapshotId(result: string, used: string, source: 'explicit' | 'session' | 'implicit'): string {
+  let value: unknown;
+  try { value = JSON.parse(result); }
+  catch { return JSON.stringify({ snapshotId: used, content: result }); }
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return JSON.stringify({ snapshotId: used, result: value });
+  const record = value as Record<string, unknown>;
+  if (source === 'explicit' && record.snapshotId !== undefined) return result;
+  return JSON.stringify({ ...record, snapshotId: used });
 }
 
 export function decorateSnapshotResult(result: string, snapshot: KnowledgeSnapshot, compact = false): string {

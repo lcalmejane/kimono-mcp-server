@@ -57,6 +57,61 @@ Par défaut (`KIMONO_SNAPSHOT_SCOPE=prompt`), un snapshot sert tout un prompt :
 `session` garde un snapshot pour la session du serveur ; `call` rétablit un
 snapshot par `begin`/`end` (chaque `end` ferme immédiatement).
 
+### snapshotId facultatif et sessions liées
+
+`snapshotId` est facultatif dans `aikido_search`, `aikido_file`,
+`aikido_structure` et l'outil général `aikido`. Kimono le résout dans cet ordre :
+
+1. le `snapshotId` explicite ;
+2. la session de travail nommée par l'en-tête `x-kimono-work-session: <label>` ;
+3. votre snapshot vivant (portée prompt, ouvert implicitement s'il n'existe pas,
+   quelle que soit la valeur de `KIMONO_SNAPSHOT_SCOPE`).
+
+Chaque réponse indique le `snapshotId` utilisé (l'identifiant stable de la
+session pour une session liée).
+
+Un orchestrateur (le Core Agent de Tatami) ouvre la session de travail d'une
+tâche côté serveur, avec `aikido_snapshot {"operation":"begin","session":"<taskId>","workRoot":"<worktree>"}`,
+puis donne à la connexion MCP de chaque agent l'en-tête
+`x-kimono-work-session: <taskId>`. Les agents n'appellent alors ni `begin` ni
+`end` et omettent `snapshotId`. L'en-tête accepte `^[\w.:-]{1,128}$` ; toute
+autre valeur donne HTTP 400. Un label non ouvert donne une erreur d'outil.
+
+En stdio, où un pont ne peut pas envoyer d'en-têtes HTTP, Kimono lit
+`x-kimono-work-session` et `x-kimono-tools` dans `params._meta` de chaque
+requête JSON-RPC, sous les mêmes noms et avec les mêmes règles (une valeur
+invalide donne une erreur JSON-RPC `InvalidParams`). En HTTP, les en-têtes
+restent la source.
+
+Une session de travail appartient à l'identité qui l'a ouverte : le principal de
+confiance (`x-kimono-principal`), sinon le jeton de connexion. Un autre principal
+qui la rejoint (`begin` avec le même `session`), la nomme dans l'en-tête ou
+utilise son identifiant reçoit `403 Forbidden` (HTTP 403 quand l'en-tête nomme
+une session déjà ouverte).
+
+### Profils d'outils
+
+`KIMONO_TOOLS=agent|full` (défaut `full`) fixe les outils listés ; l'en-tête
+`x-kimono-tools` peut seulement le restreindre (`agent` sur un serveur `full`).
+Le profil `agent` liste `aikido_snapshot` (write, checkpoint et close de la
+session liée), `aikido_search`, `aikido_structure` et `aikido_file` (et
+`aikido_graph` quand il existera). Les outils masqués restent appelables,
+comme avec `KIMONO_GENERAL_TOOL=false`.
+
+### Journal d'appels
+
+Chaque appel d'outil ajoute une ligne JSON à `KIMONO_CALL_LOG` (défaut
+`$KIMONO_STATE_DIR/calls.jsonl`, sinon `calls.jsonl` dans le dossier de cache de
+Kimono ; `KIMONO_CALL_LOG=off` le désactive). Le fichier tourne à 10 Mio et trois
+fichiers sont gardés (`calls.jsonl`, `.1`, `.2`). Champs : `ts`, `tool`,
+`operation`, `mode`, `ms`, `bytes`, `ok`, `error` (`code`, `message` de 200
+caractères au plus, arguments de l'appel et chemins masqués), `session` (label)
+et `principal` (empreinte SHA-256 tronquée). Le journal ne contient jamais de
+requête, de chemin lu ni de contenu.
+
+`aikido_root` liste ces fonctions dans `capabilities` : `work-session`,
+`bound-session`, `tool-profiles`, `call-journal`.
+
 ## Rechercher
 
 `aikido_search` prend en charge les modes `text`, `semantic`, `hybrid`,

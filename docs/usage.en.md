@@ -49,6 +49,11 @@ ranges into one read call. Each snapshot is immutable; open a new one to see
 file changes. The [retrieval reference](retrieval.md) documents requests,
 budgets and continuation.
 
+`snapshotId` is optional: without it Kimono uses the work session bound by the
+`x-kimono-work-session` header, else your live snapshot, and every response
+names the `snapshotId` used. An orchestrator opens the task session once and
+binds its agents' connections to it, so agents never call `begin` or `end`.
+
 ## Project structure
 
 `aikido_structure` returns the file tree of a snapshot in a few hundred tokens,
@@ -161,6 +166,12 @@ authenticated reverse proxy. Each independent server process needs its own
 cache. See the [distribution guide](vscode-distribution.md) for the VS Code
 extension build; server configuration, the published GHCR image and GitHub
 Copilot cloud agent setup are described in the [README](../README.md).
+
+`KIMONO_TOOLS=agent` (or the `x-kimono-tools: agent` header, which can only
+restrict) lists `aikido_snapshot` and the retrieval tools only; hidden tools stay callable. Each call
+adds one line to the call journal (`KIMONO_CALL_LOG`, `off` to disable), which
+never holds queries, paths read or content. See the
+[retrieval reference](retrieval.md#tool-profiles).
 
 ## Limits and privacy
 

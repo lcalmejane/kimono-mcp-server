@@ -123,8 +123,9 @@ describe('explicit research snapshots', () => {
   it('rejects malformed and expired snapshot identifiers explicitly', async () => {
     const { knowledge } = await fixture();
     const runtime = runtimeFor(knowledge);
-    await expect(runtime.call('aikido_file', { operation: 'read', path: '.aikido/index.md' }))
-      .rejects.toThrow('snapshotId');
+    // K0b: without snapshotId the caller's live snapshot is used, and the response names it.
+    expect(JSON.parse(await runtime.call('aikido_file', { operation: 'read', path: '.aikido/index.md' })).snapshotId)
+      .toMatch(/^[0-9a-f-]{36}$/);
     await expect(runtime.call('aikido_file', {
       operation: 'read', path: '.aikido/index.md', snapshotId: 'not-a-snapshot',
     })).rejects.toThrow('snapshotId must be a UUID');
