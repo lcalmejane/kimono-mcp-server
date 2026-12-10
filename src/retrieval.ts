@@ -1,12 +1,13 @@
 import path from 'node:path';
 import { inRepository, resolveRepository, type DeclaredRepository } from './repositories.js';
 import { AikidoKnowledgeBase, fileId, type KnowledgeEntry, type SearchMatch } from './knowledge.js';
+import { RETRIEVAL_TYPES, retrievalType, retrievalTypeFilter } from './ontology.js';
 
 export const RETRIEVAL_PROPERTIES = {
   pathPrefix: { type: 'string', description: 'ROOT-relative file/subtree, no glob.' },
   repository: { type: 'string', description: 'Declared repo name/path.' },
   scope: { type: 'string', enum: ['all', 'memory', 'code'], default: 'all' },
-  type: { type: 'string', enum: ['agent', 'concept', 'technique', 'use_case', 'hard_point', 'markdown', 'script', 'config', 'file'] },
+  type: { type: 'string', enum: [...RETRIEVAL_TYPES] },
   extension: { type: 'string', description: 'Without dot.' },
   maxBytes: { type: 'integer', minimum: 2048, maximum: 262144, default: 16384, description: 'Total response UTF-8 bytes.' },
 };
@@ -46,18 +47,9 @@ function optionalText(input: Record<string, unknown>, key: string): string | und
   return value;
 }
 
+/** Legacy `type` of a search hit: a compatibility view of the ontology/1 registry (see src/ontology.ts). */
 export function structureType(file: string): string {
-  if (/\.(md|mdx|mdc)$/i.test(file)) {
-    if (/(^|\/)(personas|agents)\//.test(file)) return 'agent';
-    if (/(^|\/)concepts\//.test(file)) return 'concept';
-    if (/(^|\/)techniques\//.test(file)) return 'technique';
-    if (/(^|\/)use_cases\//.test(file)) return 'use_case';
-    if (/(^|\/)hard_points\//.test(file)) return 'hard_point';
-    return 'markdown';
-  }
-  if (file.endsWith('.sh')) return 'script';
-  if (/\.(json|ya?ml|toml)$/i.test(file)) return 'config';
-  return 'file';
+  return retrievalType(file);
 }
 
 export function selection(input: Record<string, unknown>, memoryRoot = false,
@@ -69,7 +61,7 @@ export function selection(input: Record<string, unknown>, memoryRoot = false,
   const scope = input.scope ?? 'all';
   if (!['all', 'memory', 'code'].includes(String(scope))) throw new Error('scope must be all, memory or code');
   const type = optionalText(input, 'type');
-  if (type && !['agent', 'concept', 'technique', 'use_case', 'hard_point', 'markdown', 'script', 'config', 'file'].includes(type)) throw new Error('Invalid structure type');
+  const ofType = type === undefined ? undefined : retrievalTypeFilter(type);
   const extension = optionalText(input, 'extension');
   if (extension && !/^[a-z0-9]+$/i.test(extension)) throw new Error('extension must omit the leading dot');
   return entry => {
@@ -77,7 +69,7 @@ export function selection(input: Record<string, unknown>, memoryRoot = false,
     return (!prefix || entry.path === prefix || entry.path.startsWith(`${prefix}/`)) &&
       (!repository || inRepository(entry.path, repository, repositories)) &&
       (scope === 'all' || (scope === 'memory' ? memory : !memory)) &&
-      (!type || structureType(entry.path) === type) &&
+      (!ofType || ofType(entry.path)) &&
       (!extension || path.posix.extname(entry.path).slice(1).toLowerCase() === extension.toLowerCase());
   };
 }
