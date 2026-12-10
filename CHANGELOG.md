@@ -4,6 +4,7 @@
 
 - Node.js 26 (Docker images `node:26-trixie-slim`, CI, `engines >=26`, `@types/node` 26). `ignore` 7.0.17, Vitest 5.1.2.
 - Rust: 24 Tree-sitter grammars updated (among them `tree-sitter-postgres` 19.0.0, `tree-sitter-objectscript` 2.0.3, `tree-sitter-t32` 10.0.0, `tree-sitter-c-sharp` 0.24.0, `tree-sitter-erlang` 0.23.0; licences unchanged), `sysinfo` 0.40.5, `sha2` 0.11.3, `safetensors` 0.8.0, `memmap2` 0.9.12. `ort` (2.0.0-rc.15 published), `ndarray` 0.17 and `tokenizers` 0.23 stay on the versions `embsearch-core` 0.3.4 requires.
+- Bound sessions (K0b): `x-kimono-work-session` header (or `params._meta` over stdio), optional `snapshotId` (explicit, bound session, else live snapshot; every response names it), sessions owned by their opener (403 for another principal), tool profiles (`KIMONO_TOOLS=agent|full`, `x-kimono-tools`), call journal without queries, paths or content (`KIMONO_CALL_LOG`), and `capabilities` in `aikido_root`.
 
 ## 0.9.19 - 2026-12-09
 

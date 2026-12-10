@@ -55,6 +55,12 @@ immuable ; en créer un nouveau pour voir les changements de fichiers. La
 [référence de recherche](retrieval.fr.md) décrit les requêtes, budgets et
 reprises de résultats tronqués.
 
+`snapshotId` est facultatif : sans lui, Kimono utilise la session de travail
+liée par l'en-tête `x-kimono-work-session`, sinon votre snapshot vivant, et
+chaque réponse indique le `snapshotId` utilisé. Un orchestrateur ouvre une fois
+la session de la tâche et y lie les connexions de ses agents, qui n'appellent
+alors jamais `begin` ni `end`.
+
 ## Structure du projet
 
 `aikido_structure` renvoie l'arbre des fichiers d'un snapshot en quelques centaines
@@ -178,6 +184,13 @@ son propre cache. Le [guide de distribution](vscode-distribution.fr.md) décrit
 la construction de l'extension VS Code ; le README détaille la configuration du
 serveur, l'image GHCR publiée et son utilisation avec GitHub Copilot cloud
 agent ([français](../README.fr.md), [English](../README.md)).
+
+`KIMONO_TOOLS=agent` (ou l'en-tête `x-kimono-tools: agent`, qui peut seulement
+restreindre) liste seulement `aikido_snapshot` et les outils de recherche ; les outils masqués restent
+appelables. Chaque appel ajoute une ligne au journal d'appels
+(`KIMONO_CALL_LOG`, `off` pour le désactiver), qui ne contient jamais de
+requête, de chemin lu ni de contenu. Voir la
+[référence de recherche](retrieval.fr.md#profils-doutils).
 
 ## Limites et confidentialité
 
