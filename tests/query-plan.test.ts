@@ -130,12 +130,13 @@ it('expands a French query with bilingual aliases and related concepts, kept apa
   const knowledge = new AikidoKnowledgeBase(root, false, corpusConfig({ mode: 'aikido' }));
   await knowledge.initialize();
   const plan = await knowledge.vocabulary.plan('où est implémentée la recherche hybride');
-  expect(plan.concepts.map(concept => concept.id)).toEqual(['term:recherche-hybride', 'term:recherche']);
+  expect(plan.concepts.map(concept => concept.id)).toEqual(['term:recherche-hybride']);
   const byRelation = (relation: string) => plan.expansions.filter(item => item.relation === relation).map(item => [item.term, item.hops ?? 0]);
-  expect(byRelation('alias')).toEqual([['recherche hybride', 0], ['hybrid search', 0], ['search', 0]]);
+  expect(byRelation('alias')).toEqual([['recherche hybride', 0], ['hybrid search', 0]]);
+  expect(byRelation('is_a')).toEqual([['search', 1]]);
   expect(byRelation('see_also')).toEqual([['fusion rrf', 1], ['reciprocal rank fusion', 1], ['classement', 2]]);
   expect(plan.expansions.find(item => item.term === 'classement')).toMatchObject({ via: 'Fusion RRF', weight: 0.25 });
-  expect(plan.semanticQuery).toBe('où est implémentée la recherche hybride ; recherche hybride ; hybrid search ; search ; fusion rrf');
+  expect(plan.semanticQuery).toBe('où est implémentée la recherche hybride ; recherche hybride ; hybrid search ; fusion rrf');
   const pattern = new RegExp(lexicalPattern(plan), 'iu');
   expect(pattern.test('hybrid search')).toBe(true);
   expect(pattern.test('reciprocal rank fusion')).toBe(false);

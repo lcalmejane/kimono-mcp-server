@@ -142,11 +142,14 @@ export class ConceptIndex {
     const direct = this.vocabulary.byId.get(query.trim());
     if (direct) return [direct];
     const text = ` ${nameTokens(query).join(' ')} `;
-    const found = new Map<string, number>();
+    const found = new Map<string, string>();
     for (const list of this.starts.values()) for (const item of list) {
-      if (text.includes(` ${item.name} `)) found.set(item.concept, Math.max(found.get(item.concept) ?? 0, item.name.length));
+      if (text.includes(` ${item.name} `) && (found.get(item.concept)?.length ?? 0) < item.name.length) found.set(item.concept, item.name);
     }
-    return [...found].sort((a, b) => b[1] - a[1]).map(([id]) => this.vocabulary.byId.get(id)!).slice(0, 8);
+    // Same rule as the query plan: a name found only inside a longer matched name does not count.
+    const hits = [...found].map(([id, name]) => ({ id, name }));
+    return hits.filter(item => !hits.some(other => other.name.length > item.name.length && ` ${other.name} `.includes(` ${item.name} `)))
+      .sort((a, b) => b.name.length - a.name.length).map(item => this.vocabulary.byId.get(item.id)!).slice(0, 8);
   }
 
   /** `is_a` (child → parent) and `see_also` edges, of one concept or of all. */

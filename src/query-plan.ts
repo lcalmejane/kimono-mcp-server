@@ -149,12 +149,16 @@ export class ProjectVocabulary {
     const expansions: QueryExpansion[] = [];
     const seen = new Set(originalTerms);
     const matchedConcepts: VocabularyConcept[] = [];
-    for (const concept of enrich ? vocabulary.concepts : []) {
+    // A concept whose name only occurs inside a longer matched name (« recherche » in « recherche hybride ») is not
+    // named by the query: it can still come back as a related concept.
+    const matches = (enrich ? vocabulary.concepts : []).flatMap(concept => {
+      const hit = [concept.term, ...concept.aliases].map(normalize)
+        .filter(value => value && ` ${normalized} `.includes(` ${value} `)).sort((x, y) => y.length - x.length)[0];
+      return hit ? [{ concept, hit }] : [];
+    });
+    for (const { concept } of matches.filter(item => !matches.some(other => other.hit.length > item.hit.length
+      && ` ${other.hit} `.includes(` ${item.hit} `)))) {
       const names = [concept.term, ...concept.aliases];
-      if (!names.some(name => {
-        const value = normalize(name);
-        return value && ` ${normalized} `.includes(` ${value} `);
-      })) continue;
       matchedConcepts.push({ ...concept });
       for (const [relation, values] of [['alias', names], ['definition', terms(concept.definition).slice(0, 4)]] as const) {
         for (const value of values) {
