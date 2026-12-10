@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Node.js 26 (Docker images `node:26-trixie-slim`, CI, `engines >=26`, `@types/node` 26). `ignore` 7.0.17, Vitest 5.1.2.
+- Rust: 24 Tree-sitter grammars updated (among them `tree-sitter-postgres` 19.0.0, `tree-sitter-objectscript` 2.0.3, `tree-sitter-t32` 10.0.0, `tree-sitter-c-sharp` 0.24.0, `tree-sitter-erlang` 0.23.0; licences unchanged), `sysinfo` 0.40.5, `sha2` 0.11.3, `safetensors` 0.8.0, `memmap2` 0.9.12. `ort` (2.0.0-rc.15 published), `ndarray` 0.17 and `tokenizers` 0.23 stay on the versions `embsearch-core` 0.3.4 requires.
+
 ## 0.9.19 - 2026-12-09
 
 - Work session lease: every operation renews a session; it closes after 30 minutes idle (`KIMONO_SESSION_IDLE_MS`), on explicit `close`, when its last holder ends it, or when its worktree is gone. Uncommitted files are listed in a closed-session journal, never committed. `status` lists open sessions and recent closures.

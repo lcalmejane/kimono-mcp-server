@@ -140,7 +140,7 @@ fn plan_with_shared(
 }
 
 pub fn available_memory() -> Result<u64> {
-    let mut system = System::new();
+    let mut system = System::new().map_err(|error| format!("Cannot read host memory: {error}"))?;
     system.refresh_memory();
     if system.total_memory() == 0 {
         return Err("Cannot detect host memory for semantic auto sizing".into());

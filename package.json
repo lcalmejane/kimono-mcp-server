@@ -33,23 +33,23 @@
     "bench:db:check": "tsx scripts/bench-db.ts validate --check-index"
   },
   "engines": {
-    "node": ">=24"
+    "node": ">=26"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
     "fast-xml-parser": "^5.12.1",
-    "ignore": "^7.0.16",
+    "ignore": "^7.0.17",
     "yauzl": "^3.4.0"
   },
   "devDependencies": {
-    "@types/node": "^24.0.0",
+    "@types/node": "^26.6.12",
     "@types/yauzl": "^3.4.0",
     "@vscode/vsce": "^4.1.1",
     "ajv": "^8.20.0",
     "esbuild": "^0.28.2",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
-    "vitest": "^5.1.0"
+    "vitest": "^5.1.2"
   },
   "allowScripts": {
     "esbuild@0.28.2": true,

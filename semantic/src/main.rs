@@ -326,8 +326,13 @@ struct Hit {
     excerpt: String,
 }
 
+/// Lowercase hexadecimal of a digest (sha2 0.11 digests no longer implement LowerHex).
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
 fn hash(bytes: &[u8]) -> String {
-    format!("{:x}", Sha256::digest(bytes))
+    hex(&Sha256::digest(bytes))
 }
 
 fn document_hash(kind: &str, content: &str) -> Result<String> {
@@ -350,7 +355,7 @@ impl Write for HashWriter {
 fn serialized_hash(value: &impl Serialize) -> Result<String> {
     let mut writer = HashWriter(Sha256::new());
     serde_json::to_writer(&mut writer, value)?;
-    Ok(format!("{:x}", writer.0.finalize()))
+    Ok(hex(&writer.0.finalize()))
 }
 
 fn model_fingerprint(model: &Path) -> Result<String> {
@@ -366,7 +371,7 @@ fn model_fingerprint(model: &Path) -> Result<String> {
         format!("default_chunk_chars={DEFAULT_CHUNK_CHARS};small_fragment_ratio=2/5;embsearch-core=0.3.4")
             .as_bytes(),
     )?;
-    Ok(format!("{:x}", identity.0.finalize()))
+    Ok(hex(&identity.0.finalize()))
 }
 
 fn chunk_documents(documents: Vec<Document>, policy: PassagePolicy) -> BTreeMap<String, Chunk> {
@@ -940,7 +945,7 @@ fn execute(
         for file in backend.weight_files() {
             let mut writer = HashWriter(Sha256::new());
             std::io::copy(&mut fs::File::open(request.model.join(file))?, &mut writer)?;
-            files.insert(file, format!("{:x}", writer.0.finalize()));
+            files.insert(file, hex(&writer.0.finalize()));
         }
         return Ok(serde_json::json!({
             "engine": "embsearch-core", "version": "0.3.4",
