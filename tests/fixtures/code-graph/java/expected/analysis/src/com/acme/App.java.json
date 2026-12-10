@@ -1,0 +1,90 @@
+{
+  "schema": "code-graph/1",
+  "status": {
+    "references": "generated from tatami-views extractLinks by tests/parity (kind, confidence and line per rules/links.json referenceKinds)",
+    "symbols": "hand-written: expected output of lot K2 (tree-sitter definitions)",
+    "calls": "hand-written: expected output of lot K2 (references of kind call)"
+  },
+  "analysis": {
+    "path": "src/com/acme/App.java",
+    "language": "java",
+    "symbols": [
+      {
+        "name": "App",
+        "kind": "class",
+        "range": {
+          "start": 6,
+          "end": 13
+        }
+      },
+      {
+        "name": "CONFIG",
+        "kind": "constant",
+        "range": {
+          "start": 7,
+          "end": 7
+        },
+        "parent": "App"
+      },
+      {
+        "name": "MISSING",
+        "kind": "constant",
+        "range": {
+          "start": 8,
+          "end": 8
+        },
+        "parent": "App"
+      },
+      {
+        "name": "main",
+        "kind": "method",
+        "range": {
+          "start": 10,
+          "end": 12
+        },
+        "parent": "App",
+        "signature": "public static void main(String[] args)"
+      }
+    ],
+    "references": [
+      {
+        "to": [
+          "src/com/acme/docs/design.md",
+          "docs/design.md"
+        ],
+        "kind": "mention",
+        "confidence": "name",
+        "line": 5,
+        "weak": true
+      },
+      {
+        "to": [
+          "config/app.properties"
+        ],
+        "kind": "mention",
+        "confidence": "name",
+        "line": 7,
+        "weak": true
+      },
+      {
+        "to": [
+          "src/com/acme/config/absent.properties",
+          "config/absent.properties"
+        ],
+        "kind": "mention",
+        "confidence": "name",
+        "line": 8,
+        "weak": true
+      },
+      {
+        "to": [
+          "src/com/acme/util/Helper.java#Helper.greet"
+        ],
+        "kind": "call",
+        "confidence": "import",
+        "line": 11,
+        "from": "App.main"
+      }
+    ]
+  }
+}

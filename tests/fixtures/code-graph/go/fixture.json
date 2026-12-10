@@ -1,0 +1,11 @@
+{
+  "schema": "code-graph/1",
+  "language": "go",
+  "description": "Go: standard library import (bare), module-path import (unresolved, broken in the current engine), go:embed comment mention, weak path string, hidden file.",
+  "focus": [
+    "main.go"
+  ],
+  "search": [
+    "util"
+  ]
+}

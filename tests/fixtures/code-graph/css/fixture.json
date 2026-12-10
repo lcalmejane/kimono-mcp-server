@@ -1,0 +1,11 @@
+{
+  "schema": "code-graph/1",
+  "language": "css",
+  "description": "CSS: @import with string and url(), url() without quotes, parent-relative asset, broken asset, external URL, data URI, comment mention, hidden stylesheet.",
+  "focus": [
+    "styles/site.css"
+  ],
+  "search": [
+    "theme"
+  ]
+}

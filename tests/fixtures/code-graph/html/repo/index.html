@@ -1,0 +1,20 @@
+<!doctype html>
+<html>
+<head>
+  <meta http-equiv="refresh" content="30; url=about/">
+  <link rel="stylesheet" href="css/site.css">
+  <script src="js/app.js"></script>
+  <style>
+    @import url("css/print.css");
+  </style>
+</head>
+<body>
+  <img srcset="img/a.png 1x, img/b.png 2x" alt="">
+  <a href="missing.html">Missing</a>
+  <a href="https://example.org">External</a>
+  <div data-template="partials/card.html"></div>
+  <script type="module">
+    import("./js/lazy.js");
+  </script>
+</body>
+</html>

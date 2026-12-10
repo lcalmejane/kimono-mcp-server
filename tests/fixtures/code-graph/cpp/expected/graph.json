@@ -1,0 +1,186 @@
+{
+  "schema": "code-graph/1",
+  "source": "tatami-views src/core/graph.ts LinkIndex (tests/parity)",
+  "files": [
+    "docs/arch.md",
+    "include/config.hpp",
+    "src/core/engine.cpp",
+    "src/core/engine.hpp",
+    "src/main.cpp"
+  ],
+  "nodes": [
+    {
+      "path": "docs/arch.md",
+      "links": [],
+      "backlinks": [
+        "src/main.cpp"
+      ],
+      "broken": []
+    },
+    {
+      "path": "include/config.hpp",
+      "links": [],
+      "backlinks": [
+        "src/main.cpp"
+      ],
+      "broken": []
+    },
+    {
+      "path": "src/core/engine.cpp",
+      "links": [
+        "src/core/engine.hpp"
+      ],
+      "backlinks": [],
+      "broken": []
+    },
+    {
+      "path": "src/core/engine.hpp",
+      "links": [],
+      "backlinks": [
+        "src/core/engine.cpp",
+        "src/main.cpp"
+      ],
+      "broken": []
+    },
+    {
+      "path": "src/main.cpp",
+      "links": [
+        "docs/arch.md",
+        "include/config.hpp",
+        "src/core/engine.hpp"
+      ],
+      "backlinks": [],
+      "broken": [
+        "src/absent.hpp"
+      ]
+    }
+  ],
+  "tree": {
+    "root": "",
+    "directories": [
+      "docs",
+      "include",
+      "src"
+    ],
+    "nodes": [
+      {
+        "path": "docs/arch.md",
+        "links": [],
+        "backlinks": [
+          "src/main.cpp"
+        ],
+        "broken": []
+      },
+      {
+        "path": "include/config.hpp",
+        "links": [],
+        "backlinks": [
+          "src/main.cpp"
+        ],
+        "broken": []
+      },
+      {
+        "path": "src/main.cpp",
+        "links": [
+          "docs/arch.md",
+          "include/config.hpp",
+          "src/core/engine.hpp"
+        ],
+        "backlinks": [],
+        "broken": [
+          "src/absent.hpp"
+        ]
+      },
+      {
+        "path": "src/core/engine.cpp",
+        "links": [
+          "src/core/engine.hpp"
+        ],
+        "backlinks": [],
+        "broken": []
+      },
+      {
+        "path": "src/core/engine.hpp",
+        "links": [],
+        "backlinks": [
+          "src/core/engine.cpp",
+          "src/main.cpp"
+        ],
+        "broken": []
+      }
+    ],
+    "truncated": false,
+    "limits": {
+      "depth": 2,
+      "maxFiles": 100
+    }
+  },
+  "focus": [
+    {
+      "focus": "src/main.cpp",
+      "nodes": [
+        {
+          "path": "src/main.cpp",
+          "links": [
+            "docs/arch.md",
+            "include/config.hpp",
+            "src/core/engine.hpp"
+          ],
+          "backlinks": [],
+          "broken": [
+            "src/absent.hpp"
+          ],
+          "rank": 0
+        },
+        {
+          "path": "docs/arch.md",
+          "links": [],
+          "backlinks": [
+            "src/main.cpp"
+          ],
+          "broken": [],
+          "rank": 1
+        },
+        {
+          "path": "include/config.hpp",
+          "links": [],
+          "backlinks": [
+            "src/main.cpp"
+          ],
+          "broken": [],
+          "rank": 1
+        },
+        {
+          "path": "src/core/engine.hpp",
+          "links": [],
+          "backlinks": [
+            "src/core/engine.cpp",
+            "src/main.cpp"
+          ],
+          "broken": [],
+          "rank": 1
+        }
+      ],
+      "truncated": false,
+      "limits": {
+        "depth": 2,
+        "maxFiles": 50
+      }
+    }
+  ],
+  "search": [
+    {
+      "query": "engine",
+      "results": [
+        {
+          "path": "src/core/engine.cpp",
+          "name": "engine.cpp"
+        },
+        {
+          "path": "src/core/engine.hpp",
+          "name": "engine.hpp"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "schema": "code-graph/1",
+  "language": "html",
+  "description": "HTML: stylesheet and script links, inline module script (injected JavaScript), inline style (injected CSS), srcset, meta refresh to a directory home, broken link, external link, data attribute path (weak), hidden file.",
+  "focus": [
+    "index.html"
+  ],
+  "search": [
+    "about"
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "schema": "code-graph/1",
+  "language": "rb",
+  "description": "Ruby: require_relative with and without extension (the extensionless form is reported broken by the current engine), bare require, load, comment mention, hidden file.",
+  "focus": [
+    "app.rb"
+  ],
+  "search": [
+    "helper"
+  ]
+}

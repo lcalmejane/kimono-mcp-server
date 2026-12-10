@@ -1,0 +1,304 @@
+{
+  "schema": "code-graph/1",
+  "source": "tatami-views src/core/graph.ts LinkIndex (tests/parity)",
+  "files": [
+    "about/index.html",
+    "css/print.css",
+    "css/site.css",
+    "img/a.png",
+    "img/b.png",
+    "index.html",
+    "js/app.js",
+    "js/lazy.js",
+    "partials/card.html"
+  ],
+  "nodes": [
+    {
+      "path": "about/index.html",
+      "links": [
+        "index.html"
+      ],
+      "backlinks": [
+        "index.html"
+      ],
+      "broken": []
+    },
+    {
+      "path": "css/print.css",
+      "links": [],
+      "backlinks": [
+        "index.html"
+      ],
+      "broken": []
+    },
+    {
+      "path": "css/site.css",
+      "links": [],
+      "backlinks": [
+        "index.html"
+      ],
+      "broken": []
+    },
+    {
+      "path": "img/a.png",
+      "links": [],
+      "backlinks": [
+        "index.html"
+      ],
+      "broken": []
+    },
+    {
+      "path": "img/b.png",
+      "links": [],
+      "backlinks": [
+        "index.html"
+      ],
+      "broken": []
+    },
+    {
+      "path": "index.html",
+      "links": [
+        "about/index.html",
+        "css/print.css",
+        "css/site.css",
+        "img/a.png",
+        "img/b.png",
+        "js/app.js",
+        "js/lazy.js",
+        "partials/card.html"
+      ],
+      "backlinks": [
+        "about/index.html"
+      ],
+      "broken": [
+        "missing.html"
+      ]
+    },
+    {
+      "path": "js/app.js",
+      "links": [],
+      "backlinks": [
+        "index.html"
+      ],
+      "broken": []
+    },
+    {
+      "path": "js/lazy.js",
+      "links": [],
+      "backlinks": [
+        "index.html"
+      ],
+      "broken": []
+    },
+    {
+      "path": "partials/card.html",
+      "links": [],
+      "backlinks": [
+        "index.html"
+      ],
+      "broken": []
+    }
+  ],
+  "tree": {
+    "root": "",
+    "directories": [
+      "about",
+      "css",
+      "js",
+      "partials"
+    ],
+    "nodes": [
+      {
+        "path": "index.html",
+        "links": [
+          "about/index.html",
+          "css/print.css",
+          "css/site.css",
+          "img/a.png",
+          "img/b.png",
+          "js/app.js",
+          "js/lazy.js",
+          "partials/card.html"
+        ],
+        "backlinks": [
+          "about/index.html"
+        ],
+        "broken": [
+          "missing.html"
+        ]
+      },
+      {
+        "path": "about/index.html",
+        "links": [
+          "index.html"
+        ],
+        "backlinks": [
+          "index.html"
+        ],
+        "broken": []
+      },
+      {
+        "path": "css/print.css",
+        "links": [],
+        "backlinks": [
+          "index.html"
+        ],
+        "broken": []
+      },
+      {
+        "path": "css/site.css",
+        "links": [],
+        "backlinks": [
+          "index.html"
+        ],
+        "broken": []
+      },
+      {
+        "path": "js/app.js",
+        "links": [],
+        "backlinks": [
+          "index.html"
+        ],
+        "broken": []
+      },
+      {
+        "path": "js/lazy.js",
+        "links": [],
+        "backlinks": [
+          "index.html"
+        ],
+        "broken": []
+      },
+      {
+        "path": "partials/card.html",
+        "links": [],
+        "backlinks": [
+          "index.html"
+        ],
+        "broken": []
+      }
+    ],
+    "truncated": false,
+    "limits": {
+      "depth": 2,
+      "maxFiles": 100
+    }
+  },
+  "focus": [
+    {
+      "focus": "index.html",
+      "nodes": [
+        {
+          "path": "about/index.html",
+          "links": [
+            "index.html"
+          ],
+          "backlinks": [
+            "index.html"
+          ],
+          "broken": [],
+          "rank": -1
+        },
+        {
+          "path": "index.html",
+          "links": [
+            "about/index.html",
+            "css/print.css",
+            "css/site.css",
+            "img/a.png",
+            "img/b.png",
+            "js/app.js",
+            "js/lazy.js",
+            "partials/card.html"
+          ],
+          "backlinks": [
+            "about/index.html"
+          ],
+          "broken": [
+            "missing.html"
+          ],
+          "rank": 0
+        },
+        {
+          "path": "css/print.css",
+          "links": [],
+          "backlinks": [
+            "index.html"
+          ],
+          "broken": [],
+          "rank": 1
+        },
+        {
+          "path": "css/site.css",
+          "links": [],
+          "backlinks": [
+            "index.html"
+          ],
+          "broken": [],
+          "rank": 1
+        },
+        {
+          "path": "img/a.png",
+          "links": [],
+          "backlinks": [
+            "index.html"
+          ],
+          "broken": [],
+          "rank": 1
+        },
+        {
+          "path": "img/b.png",
+          "links": [],
+          "backlinks": [
+            "index.html"
+          ],
+          "broken": [],
+          "rank": 1
+        },
+        {
+          "path": "js/app.js",
+          "links": [],
+          "backlinks": [
+            "index.html"
+          ],
+          "broken": [],
+          "rank": 1
+        },
+        {
+          "path": "js/lazy.js",
+          "links": [],
+          "backlinks": [
+            "index.html"
+          ],
+          "broken": [],
+          "rank": 1
+        },
+        {
+          "path": "partials/card.html",
+          "links": [],
+          "backlinks": [
+            "index.html"
+          ],
+          "broken": [],
+          "rank": 1
+        }
+      ],
+      "truncated": false,
+      "limits": {
+        "depth": 2,
+        "maxFiles": 50
+      }
+    }
+  ],
+  "search": [
+    {
+      "query": "about",
+      "results": [
+        {
+          "path": "about/index.html",
+          "name": "index.html"
+        }
+      ]
+    }
+  ]
+}

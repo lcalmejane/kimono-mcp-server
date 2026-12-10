@@ -1,0 +1,24 @@
+{
+  "schema": "code-graph/1",
+  "status": {
+    "references": "generated from tatami-views extractLinks by tests/parity (kind, confidence and line per rules/links.json referenceKinds)",
+    "symbols": "hand-written: expected output of lot K2 (tree-sitter definitions)",
+    "calls": "hand-written: expected output of lot K2 (references of kind call)"
+  },
+  "analysis": {
+    "path": "lib/math.h",
+    "language": "c",
+    "symbols": [
+      {
+        "name": "square",
+        "kind": "function",
+        "range": {
+          "start": 1,
+          "end": 1
+        },
+        "signature": "static inline int square(int x)"
+      }
+    ],
+    "references": []
+  }
+}

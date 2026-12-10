@@ -1,0 +1,7 @@
+# Shared settings live in shared/base.yml
+name: fixture
+include: shared/base.yml
+readme: "docs/readme.md"
+schema: 'schemas/config.json'
+missing: shared/absent.yml
+homepage: https://example.org/docs

@@ -1,0 +1,225 @@
+{
+  "schema": "code-graph/1",
+  "source": "tatami-views src/core/graph.ts LinkIndex (tests/parity)",
+  "files": [
+    "assets/input.txt",
+    "main.py",
+    "pkg/__init__.py",
+    "pkg/core.py",
+    "pkg/sub/__init__.py",
+    "pkg/sub/helpers.py"
+  ],
+  "nodes": [
+    {
+      "path": "assets/input.txt",
+      "links": [],
+      "backlinks": [
+        "main.py"
+      ],
+      "broken": []
+    },
+    {
+      "path": "main.py",
+      "links": [
+        "assets/input.txt",
+        "pkg/core.py",
+        "pkg/sub/__init__.py",
+        "pkg/sub/helpers.py"
+      ],
+      "backlinks": [],
+      "broken": []
+    },
+    {
+      "path": "pkg/__init__.py",
+      "links": [],
+      "backlinks": [
+        "pkg/core.py"
+      ],
+      "broken": []
+    },
+    {
+      "path": "pkg/core.py",
+      "links": [
+        "pkg/__init__.py",
+        "pkg/sub/__init__.py",
+        "pkg/sub/helpers.py"
+      ],
+      "backlinks": [
+        "main.py"
+      ],
+      "broken": [
+        "pkg/missing.py"
+      ]
+    },
+    {
+      "path": "pkg/sub/__init__.py",
+      "links": [],
+      "backlinks": [
+        "main.py",
+        "pkg/core.py"
+      ],
+      "broken": []
+    },
+    {
+      "path": "pkg/sub/helpers.py",
+      "links": [],
+      "backlinks": [
+        "main.py",
+        "pkg/core.py"
+      ],
+      "broken": []
+    }
+  ],
+  "tree": {
+    "root": "",
+    "directories": [
+      "pkg"
+    ],
+    "nodes": [
+      {
+        "path": "main.py",
+        "links": [
+          "assets/input.txt",
+          "pkg/core.py",
+          "pkg/sub/__init__.py",
+          "pkg/sub/helpers.py"
+        ],
+        "backlinks": [],
+        "broken": []
+      },
+      {
+        "path": "pkg/__init__.py",
+        "links": [],
+        "backlinks": [
+          "pkg/core.py"
+        ],
+        "broken": []
+      },
+      {
+        "path": "pkg/core.py",
+        "links": [
+          "pkg/__init__.py",
+          "pkg/sub/__init__.py",
+          "pkg/sub/helpers.py"
+        ],
+        "backlinks": [
+          "main.py"
+        ],
+        "broken": [
+          "pkg/missing.py"
+        ]
+      },
+      {
+        "path": "pkg/sub/__init__.py",
+        "links": [],
+        "backlinks": [
+          "main.py",
+          "pkg/core.py"
+        ],
+        "broken": []
+      },
+      {
+        "path": "pkg/sub/helpers.py",
+        "links": [],
+        "backlinks": [
+          "main.py",
+          "pkg/core.py"
+        ],
+        "broken": []
+      }
+    ],
+    "truncated": false,
+    "limits": {
+      "depth": 2,
+      "maxFiles": 100
+    }
+  },
+  "focus": [
+    {
+      "focus": "main.py",
+      "nodes": [
+        {
+          "path": "main.py",
+          "links": [
+            "assets/input.txt",
+            "pkg/core.py",
+            "pkg/sub/__init__.py",
+            "pkg/sub/helpers.py"
+          ],
+          "backlinks": [],
+          "broken": [],
+          "rank": 0
+        },
+        {
+          "path": "assets/input.txt",
+          "links": [],
+          "backlinks": [
+            "main.py"
+          ],
+          "broken": [],
+          "rank": 1
+        },
+        {
+          "path": "pkg/core.py",
+          "links": [
+            "pkg/__init__.py",
+            "pkg/sub/__init__.py",
+            "pkg/sub/helpers.py"
+          ],
+          "backlinks": [
+            "main.py"
+          ],
+          "broken": [
+            "pkg/missing.py"
+          ],
+          "rank": 1
+        },
+        {
+          "path": "pkg/sub/__init__.py",
+          "links": [],
+          "backlinks": [
+            "main.py",
+            "pkg/core.py"
+          ],
+          "broken": [],
+          "rank": 1
+        },
+        {
+          "path": "pkg/sub/helpers.py",
+          "links": [],
+          "backlinks": [
+            "main.py",
+            "pkg/core.py"
+          ],
+          "broken": [],
+          "rank": 1
+        },
+        {
+          "path": "pkg/__init__.py",
+          "links": [],
+          "backlinks": [
+            "pkg/core.py"
+          ],
+          "broken": [],
+          "rank": 2
+        }
+      ],
+      "truncated": false,
+      "limits": {
+        "depth": 2,
+        "maxFiles": 50
+      }
+    }
+  ],
+  "search": [
+    {
+      "query": "helpers",
+      "results": [
+        {
+          "path": "pkg/sub/helpers.py",
+          "name": "helpers.py"
+        }
+      ]
+    }
+  ]
+}

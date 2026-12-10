@@ -1,0 +1,205 @@
+{
+  "schema": "code-graph/1",
+  "source": "tatami-views src/core/graph.ts LinkIndex (tests/parity)",
+  "files": [
+    "app.rb",
+    "docs/usage.md",
+    "lib/format.rb",
+    "lib/helper.rb",
+    "tasks/setup.rb",
+    "views/page.erb"
+  ],
+  "nodes": [
+    {
+      "path": "app.rb",
+      "links": [
+        "docs/usage.md",
+        "lib/helper.rb",
+        "tasks/setup.rb",
+        "views/page.erb"
+      ],
+      "backlinks": [],
+      "broken": [
+        "lib/format"
+      ]
+    },
+    {
+      "path": "docs/usage.md",
+      "links": [],
+      "backlinks": [
+        "app.rb"
+      ],
+      "broken": []
+    },
+    {
+      "path": "lib/format.rb",
+      "links": [],
+      "backlinks": [],
+      "broken": []
+    },
+    {
+      "path": "lib/helper.rb",
+      "links": [],
+      "backlinks": [
+        "app.rb"
+      ],
+      "broken": []
+    },
+    {
+      "path": "tasks/setup.rb",
+      "links": [],
+      "backlinks": [
+        "app.rb"
+      ],
+      "broken": []
+    },
+    {
+      "path": "views/page.erb",
+      "links": [],
+      "backlinks": [
+        "app.rb"
+      ],
+      "broken": []
+    }
+  ],
+  "tree": {
+    "root": "",
+    "directories": [
+      "docs",
+      "lib",
+      "tasks",
+      "views"
+    ],
+    "nodes": [
+      {
+        "path": "app.rb",
+        "links": [
+          "docs/usage.md",
+          "lib/helper.rb",
+          "tasks/setup.rb",
+          "views/page.erb"
+        ],
+        "backlinks": [],
+        "broken": [
+          "lib/format"
+        ]
+      },
+      {
+        "path": "docs/usage.md",
+        "links": [],
+        "backlinks": [
+          "app.rb"
+        ],
+        "broken": []
+      },
+      {
+        "path": "lib/format.rb",
+        "links": [],
+        "backlinks": [],
+        "broken": []
+      },
+      {
+        "path": "lib/helper.rb",
+        "links": [],
+        "backlinks": [
+          "app.rb"
+        ],
+        "broken": []
+      },
+      {
+        "path": "tasks/setup.rb",
+        "links": [],
+        "backlinks": [
+          "app.rb"
+        ],
+        "broken": []
+      },
+      {
+        "path": "views/page.erb",
+        "links": [],
+        "backlinks": [
+          "app.rb"
+        ],
+        "broken": []
+      }
+    ],
+    "truncated": false,
+    "limits": {
+      "depth": 2,
+      "maxFiles": 100
+    }
+  },
+  "focus": [
+    {
+      "focus": "app.rb",
+      "nodes": [
+        {
+          "path": "app.rb",
+          "links": [
+            "docs/usage.md",
+            "lib/helper.rb",
+            "tasks/setup.rb",
+            "views/page.erb"
+          ],
+          "backlinks": [],
+          "broken": [
+            "lib/format"
+          ],
+          "rank": 0
+        },
+        {
+          "path": "docs/usage.md",
+          "links": [],
+          "backlinks": [
+            "app.rb"
+          ],
+          "broken": [],
+          "rank": 1
+        },
+        {
+          "path": "lib/helper.rb",
+          "links": [],
+          "backlinks": [
+            "app.rb"
+          ],
+          "broken": [],
+          "rank": 1
+        },
+        {
+          "path": "tasks/setup.rb",
+          "links": [],
+          "backlinks": [
+            "app.rb"
+          ],
+          "broken": [],
+          "rank": 1
+        },
+        {
+          "path": "views/page.erb",
+          "links": [],
+          "backlinks": [
+            "app.rb"
+          ],
+          "broken": [],
+          "rank": 1
+        }
+      ],
+      "truncated": false,
+      "limits": {
+        "depth": 2,
+        "maxFiles": 50
+      }
+    }
+  ],
+  "search": [
+    {
+      "query": "helper",
+      "results": [
+        {
+          "path": "lib/helper.rb",
+          "name": "helper.rb"
+        }
+      ]
+    }
+  ]
+}

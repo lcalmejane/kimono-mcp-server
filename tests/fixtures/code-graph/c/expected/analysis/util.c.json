@@ -1,0 +1,59 @@
+{
+  "schema": "code-graph/1",
+  "status": {
+    "references": "generated from tatami-views extractLinks by tests/parity (kind, confidence and line per rules/links.json referenceKinds)",
+    "symbols": "hand-written: expected output of lot K2 (tree-sitter definitions)",
+    "calls": "hand-written: expected output of lot K2 (references of kind call)"
+  },
+  "analysis": {
+    "path": "util.c",
+    "language": "c",
+    "symbols": [
+      {
+        "name": "add",
+        "kind": "function",
+        "range": {
+          "start": 3,
+          "end": 5
+        },
+        "signature": "int add(int a, int b)"
+      }
+    ],
+    "references": [
+      {
+        "to": [
+          "util.h",
+          "util.h.ts",
+          "util.h.tsx",
+          "util.h.d.ts",
+          "util.h.js",
+          "util.h.jsx",
+          "util.h.mjs",
+          "util.h.cjs",
+          "util.h.mts",
+          "util.h.cts",
+          "util.h.json",
+          "util.h.vue",
+          "util.h.svelte",
+          "util.h.astro",
+          "util.h/index.ts",
+          "util.h/index.tsx",
+          "util.h/index.d.ts",
+          "util.h/index.js",
+          "util.h/index.jsx",
+          "util.h/index.mjs",
+          "util.h/index.cjs",
+          "util.h/index.mts",
+          "util.h/index.cts",
+          "util.h/index.json",
+          "util.h/index.vue",
+          "util.h/index.svelte",
+          "util.h/index.astro"
+        ],
+        "kind": "include",
+        "confidence": "explicit",
+        "line": 1
+      }
+    ]
+  }
+}

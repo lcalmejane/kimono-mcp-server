@@ -1,0 +1,239 @@
+{
+  "schema": "code-graph/1",
+  "status": {
+    "references": "generated from tatami-views extractLinks by tests/parity (kind, confidence and line per rules/links.json referenceKinds)",
+    "symbols": "hand-written: expected output of lot K2 (tree-sitter definitions)",
+    "calls": "hand-written: expected output of lot K2 (references of kind call)"
+  },
+  "analysis": {
+    "path": "main.c",
+    "language": "c",
+    "symbols": [
+      {
+        "name": "CONFIG",
+        "kind": "variable",
+        "range": {
+          "start": 8,
+          "end": 8
+        }
+      },
+      {
+        "name": "main",
+        "kind": "function",
+        "range": {
+          "start": 10,
+          "end": 13
+        },
+        "signature": "int main(void)"
+      }
+    ],
+    "references": [
+      {
+        "to": [
+          "stdio.h",
+          "stdio.h.ts",
+          "stdio.h.tsx",
+          "stdio.h.d.ts",
+          "stdio.h.js",
+          "stdio.h.jsx",
+          "stdio.h.mjs",
+          "stdio.h.cjs",
+          "stdio.h.mts",
+          "stdio.h.cts",
+          "stdio.h.json",
+          "stdio.h.vue",
+          "stdio.h.svelte",
+          "stdio.h.astro",
+          "stdio.h/index.ts",
+          "stdio.h/index.tsx",
+          "stdio.h/index.d.ts",
+          "stdio.h/index.js",
+          "stdio.h/index.jsx",
+          "stdio.h/index.mjs",
+          "stdio.h/index.cjs",
+          "stdio.h/index.mts",
+          "stdio.h/index.cts",
+          "stdio.h/index.json",
+          "stdio.h/index.vue",
+          "stdio.h/index.svelte",
+          "stdio.h/index.astro"
+        ],
+        "kind": "include",
+        "confidence": "explicit",
+        "line": 1
+      },
+      {
+        "to": [
+          "util.h",
+          "util.h.ts",
+          "util.h.tsx",
+          "util.h.d.ts",
+          "util.h.js",
+          "util.h.jsx",
+          "util.h.mjs",
+          "util.h.cjs",
+          "util.h.mts",
+          "util.h.cts",
+          "util.h.json",
+          "util.h.vue",
+          "util.h.svelte",
+          "util.h.astro",
+          "util.h/index.ts",
+          "util.h/index.tsx",
+          "util.h/index.d.ts",
+          "util.h/index.js",
+          "util.h/index.jsx",
+          "util.h/index.mjs",
+          "util.h/index.cjs",
+          "util.h/index.mts",
+          "util.h/index.cts",
+          "util.h/index.json",
+          "util.h/index.vue",
+          "util.h/index.svelte",
+          "util.h/index.astro"
+        ],
+        "kind": "include",
+        "confidence": "explicit",
+        "line": 2
+      },
+      {
+        "to": [
+          "lib/math.h",
+          "lib/math.h.ts",
+          "lib/math.h.tsx",
+          "lib/math.h.d.ts",
+          "lib/math.h.js",
+          "lib/math.h.jsx",
+          "lib/math.h.mjs",
+          "lib/math.h.cjs",
+          "lib/math.h.mts",
+          "lib/math.h.cts",
+          "lib/math.h.json",
+          "lib/math.h.vue",
+          "lib/math.h.svelte",
+          "lib/math.h.astro",
+          "lib/math.h/index.ts",
+          "lib/math.h/index.tsx",
+          "lib/math.h/index.d.ts",
+          "lib/math.h/index.js",
+          "lib/math.h/index.jsx",
+          "lib/math.h/index.mjs",
+          "lib/math.h/index.cjs",
+          "lib/math.h/index.mts",
+          "lib/math.h/index.cts",
+          "lib/math.h/index.json",
+          "lib/math.h/index.vue",
+          "lib/math.h/index.svelte",
+          "lib/math.h/index.astro"
+        ],
+        "kind": "include",
+        "confidence": "explicit",
+        "line": 3
+      },
+      {
+        "to": [
+          "missing.h",
+          "missing.h.ts",
+          "missing.h.tsx",
+          "missing.h.d.ts",
+          "missing.h.js",
+          "missing.h.jsx",
+          "missing.h.mjs",
+          "missing.h.cjs",
+          "missing.h.mts",
+          "missing.h.cts",
+          "missing.h.json",
+          "missing.h.vue",
+          "missing.h.svelte",
+          "missing.h.astro",
+          "missing.h/index.ts",
+          "missing.h/index.tsx",
+          "missing.h/index.d.ts",
+          "missing.h/index.js",
+          "missing.h/index.jsx",
+          "missing.h/index.mjs",
+          "missing.h/index.cjs",
+          "missing.h/index.mts",
+          "missing.h/index.cts",
+          "missing.h/index.json",
+          "missing.h/index.vue",
+          "missing.h/index.svelte",
+          "missing.h/index.astro"
+        ],
+        "kind": "include",
+        "confidence": "explicit",
+        "line": 4
+      },
+      {
+        "to": [
+          ".private/secret.h",
+          ".private/secret.h.ts",
+          ".private/secret.h.tsx",
+          ".private/secret.h.d.ts",
+          ".private/secret.h.js",
+          ".private/secret.h.jsx",
+          ".private/secret.h.mjs",
+          ".private/secret.h.cjs",
+          ".private/secret.h.mts",
+          ".private/secret.h.cts",
+          ".private/secret.h.json",
+          ".private/secret.h.vue",
+          ".private/secret.h.svelte",
+          ".private/secret.h.astro",
+          ".private/secret.h/index.ts",
+          ".private/secret.h/index.tsx",
+          ".private/secret.h/index.d.ts",
+          ".private/secret.h/index.js",
+          ".private/secret.h/index.jsx",
+          ".private/secret.h/index.mjs",
+          ".private/secret.h/index.cjs",
+          ".private/secret.h/index.mts",
+          ".private/secret.h/index.cts",
+          ".private/secret.h/index.json",
+          ".private/secret.h/index.vue",
+          ".private/secret.h/index.svelte",
+          ".private/secret.h/index.astro"
+        ],
+        "kind": "include",
+        "confidence": "explicit",
+        "line": 5
+      },
+      {
+        "to": [
+          "docs/build.md"
+        ],
+        "kind": "mention",
+        "confidence": "name",
+        "line": 7,
+        "weak": true
+      },
+      {
+        "to": [
+          "assets/config.ini"
+        ],
+        "kind": "mention",
+        "confidence": "name",
+        "line": 8,
+        "weak": true
+      },
+      {
+        "to": [
+          "lib/math.h#square"
+        ],
+        "kind": "call",
+        "confidence": "import",
+        "line": 11,
+        "from": "main"
+      },
+      {
+        "to": [
+          "util.h#add"
+        ],
+        "kind": "call",
+        "confidence": "import",
+        "line": 11,
+        "from": "main"
+      }
+    ]
+  }
+}

@@ -1,0 +1,182 @@
+{
+  "schema": "code-graph/1",
+  "source": "tatami-views src/core/graph.ts LinkIndex (tests/parity)",
+  "files": [
+    "assets/data.txt",
+    "docs/notes.md",
+    "src/main.rs",
+    "src/net/mod.rs",
+    "src/util.rs"
+  ],
+  "nodes": [
+    {
+      "path": "assets/data.txt",
+      "links": [],
+      "backlinks": [
+        "src/main.rs"
+      ],
+      "broken": []
+    },
+    {
+      "path": "docs/notes.md",
+      "links": [],
+      "backlinks": [
+        "src/main.rs"
+      ],
+      "broken": []
+    },
+    {
+      "path": "src/main.rs",
+      "links": [
+        "assets/data.txt",
+        "docs/notes.md",
+        "src/net/mod.rs",
+        "src/util.rs"
+      ],
+      "backlinks": [],
+      "broken": [
+        "src/missing.rs"
+      ]
+    },
+    {
+      "path": "src/net/mod.rs",
+      "links": [],
+      "backlinks": [
+        "src/main.rs"
+      ],
+      "broken": []
+    },
+    {
+      "path": "src/util.rs",
+      "links": [],
+      "backlinks": [
+        "src/main.rs"
+      ],
+      "broken": []
+    }
+  ],
+  "tree": {
+    "root": "",
+    "directories": [
+      "docs",
+      "src"
+    ],
+    "nodes": [
+      {
+        "path": "docs/notes.md",
+        "links": [],
+        "backlinks": [
+          "src/main.rs"
+        ],
+        "broken": []
+      },
+      {
+        "path": "src/main.rs",
+        "links": [
+          "assets/data.txt",
+          "docs/notes.md",
+          "src/net/mod.rs",
+          "src/util.rs"
+        ],
+        "backlinks": [],
+        "broken": [
+          "src/missing.rs"
+        ]
+      },
+      {
+        "path": "src/util.rs",
+        "links": [],
+        "backlinks": [
+          "src/main.rs"
+        ],
+        "broken": []
+      },
+      {
+        "path": "src/net/mod.rs",
+        "links": [],
+        "backlinks": [
+          "src/main.rs"
+        ],
+        "broken": []
+      }
+    ],
+    "truncated": false,
+    "limits": {
+      "depth": 2,
+      "maxFiles": 100
+    }
+  },
+  "focus": [
+    {
+      "focus": "src/main.rs",
+      "nodes": [
+        {
+          "path": "src/main.rs",
+          "links": [
+            "assets/data.txt",
+            "docs/notes.md",
+            "src/net/mod.rs",
+            "src/util.rs"
+          ],
+          "backlinks": [],
+          "broken": [
+            "src/missing.rs"
+          ],
+          "rank": 0
+        },
+        {
+          "path": "assets/data.txt",
+          "links": [],
+          "backlinks": [
+            "src/main.rs"
+          ],
+          "broken": [],
+          "rank": 1
+        },
+        {
+          "path": "docs/notes.md",
+          "links": [],
+          "backlinks": [
+            "src/main.rs"
+          ],
+          "broken": [],
+          "rank": 1
+        },
+        {
+          "path": "src/net/mod.rs",
+          "links": [],
+          "backlinks": [
+            "src/main.rs"
+          ],
+          "broken": [],
+          "rank": 1
+        },
+        {
+          "path": "src/util.rs",
+          "links": [],
+          "backlinks": [
+            "src/main.rs"
+          ],
+          "broken": [],
+          "rank": 1
+        }
+      ],
+      "truncated": false,
+      "limits": {
+        "depth": 2,
+        "maxFiles": 50
+      }
+    }
+  ],
+  "search": [
+    {
+      "query": "net",
+      "results": [
+        {
+          "path": "src/net/mod.rs",
+          "name": "mod.rs"
+        }
+      ]
+    }
+  ]
+}

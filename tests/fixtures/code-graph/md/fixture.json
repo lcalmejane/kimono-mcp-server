@@ -1,0 +1,11 @@
+{
+  "schema": "code-graph/1",
+  "language": "md",
+  "description": "Markdown: inline and reference links, link with anchor, directory link resolved to its index.md, directory without home page, image, external and anchor-only links, broken link, hidden target (not broken), code span mention, embedded HTML link, hidden file excluded.",
+  "focus": [
+    "index.md"
+  ],
+  "search": [
+    "guide"
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "schema": "code-graph/1",
+  "language": "py",
+  "description": "Python: absolute dotted imports, from-imports of submodules, relative imports, package itself, stdlib import, broken relative import, weak path string, hidden module.",
+  "focus": [
+    "main.py"
+  ],
+  "search": [
+    "helpers"
+  ]
+}

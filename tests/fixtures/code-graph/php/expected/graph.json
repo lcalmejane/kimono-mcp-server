@@ -1,0 +1,206 @@
+{
+  "schema": "code-graph/1",
+  "source": "tatami-views src/core/graph.ts LinkIndex (tests/parity)",
+  "files": [
+    "config/app.ini",
+    "docs/views.md",
+    "index.php",
+    "lib/util.php",
+    "src/Models/User.php",
+    "views/header.php"
+  ],
+  "nodes": [
+    {
+      "path": "config/app.ini",
+      "links": [],
+      "backlinks": [
+        "index.php"
+      ],
+      "broken": []
+    },
+    {
+      "path": "docs/views.md",
+      "links": [],
+      "backlinks": [
+        "index.php"
+      ],
+      "broken": []
+    },
+    {
+      "path": "index.php",
+      "links": [
+        "config/app.ini",
+        "docs/views.md",
+        "lib/util.php",
+        "views/header.php"
+      ],
+      "backlinks": [],
+      "broken": [
+        "views/absent.php"
+      ]
+    },
+    {
+      "path": "lib/util.php",
+      "links": [],
+      "backlinks": [
+        "index.php"
+      ],
+      "broken": []
+    },
+    {
+      "path": "src/Models/User.php",
+      "links": [],
+      "backlinks": [],
+      "broken": []
+    },
+    {
+      "path": "views/header.php",
+      "links": [],
+      "backlinks": [
+        "index.php"
+      ],
+      "broken": []
+    }
+  ],
+  "tree": {
+    "root": "",
+    "directories": [
+      "config",
+      "docs",
+      "lib",
+      "src",
+      "views"
+    ],
+    "nodes": [
+      {
+        "path": "index.php",
+        "links": [
+          "config/app.ini",
+          "docs/views.md",
+          "lib/util.php",
+          "views/header.php"
+        ],
+        "backlinks": [],
+        "broken": [
+          "views/absent.php"
+        ]
+      },
+      {
+        "path": "config/app.ini",
+        "links": [],
+        "backlinks": [
+          "index.php"
+        ],
+        "broken": []
+      },
+      {
+        "path": "docs/views.md",
+        "links": [],
+        "backlinks": [
+          "index.php"
+        ],
+        "broken": []
+      },
+      {
+        "path": "lib/util.php",
+        "links": [],
+        "backlinks": [
+          "index.php"
+        ],
+        "broken": []
+      },
+      {
+        "path": "views/header.php",
+        "links": [],
+        "backlinks": [
+          "index.php"
+        ],
+        "broken": []
+      },
+      {
+        "path": "src/Models/User.php",
+        "links": [],
+        "backlinks": [],
+        "broken": []
+      }
+    ],
+    "truncated": false,
+    "limits": {
+      "depth": 2,
+      "maxFiles": 100
+    }
+  },
+  "focus": [
+    {
+      "focus": "index.php",
+      "nodes": [
+        {
+          "path": "index.php",
+          "links": [
+            "config/app.ini",
+            "docs/views.md",
+            "lib/util.php",
+            "views/header.php"
+          ],
+          "backlinks": [],
+          "broken": [
+            "views/absent.php"
+          ],
+          "rank": 0
+        },
+        {
+          "path": "config/app.ini",
+          "links": [],
+          "backlinks": [
+            "index.php"
+          ],
+          "broken": [],
+          "rank": 1
+        },
+        {
+          "path": "docs/views.md",
+          "links": [],
+          "backlinks": [
+            "index.php"
+          ],
+          "broken": [],
+          "rank": 1
+        },
+        {
+          "path": "lib/util.php",
+          "links": [],
+          "backlinks": [
+            "index.php"
+          ],
+          "broken": [],
+          "rank": 1
+        },
+        {
+          "path": "views/header.php",
+          "links": [],
+          "backlinks": [
+            "index.php"
+          ],
+          "broken": [],
+          "rank": 1
+        }
+      ],
+      "truncated": false,
+      "limits": {
+        "depth": 2,
+        "maxFiles": 50
+      }
+    }
+  ],
+  "search": [
+    {
+      "query": "header",
+      "results": [
+        {
+          "path": "views/header.php",
+          "name": "header.php"
+        }
+      ]
+    }
+  ]
+}

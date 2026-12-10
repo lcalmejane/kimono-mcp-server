@@ -1,0 +1,11 @@
+{
+  "schema": "code-graph/1",
+  "language": "cs",
+  "description": "C#: using directives (no file link), file path strings (existing and missing), comment mention, class, interface and method definitions, hidden file.",
+  "focus": [
+    "src/Program.cs"
+  ],
+  "search": [
+    "service"
+  ]
+}

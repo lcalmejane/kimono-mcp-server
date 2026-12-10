@@ -1,0 +1,51 @@
+{
+  "schema": "code-graph/1",
+  "status": {
+    "references": "generated from tatami-views extractLinks by tests/parity (kind, confidence and line per rules/links.json referenceKinds)",
+    "symbols": "hand-written: expected output of lot K2 (tree-sitter definitions)",
+    "calls": "hand-written: expected output of lot K2 (references of kind call)"
+  },
+  "analysis": {
+    "path": "src/util.rs",
+    "language": "rust",
+    "symbols": [
+      {
+        "name": "helper",
+        "kind": "function",
+        "range": {
+          "start": 1,
+          "end": 3
+        },
+        "signature": "pub fn helper(value: usize) -> usize"
+      },
+      {
+        "name": "Counter",
+        "kind": "struct",
+        "range": {
+          "start": 5,
+          "end": 7
+        }
+      },
+      {
+        "name": "count",
+        "kind": "field",
+        "range": {
+          "start": 6,
+          "end": 6
+        },
+        "parent": "Counter"
+      },
+      {
+        "name": "increment",
+        "kind": "method",
+        "range": {
+          "start": 10,
+          "end": 12
+        },
+        "parent": "Counter",
+        "signature": "pub fn increment(&mut self)"
+      }
+    ],
+    "references": []
+  }
+}

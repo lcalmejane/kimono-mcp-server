@@ -1,0 +1,332 @@
+{
+  "schema": "code-graph/1",
+  "status": {
+    "references": "generated from tatami-views extractLinks by tests/parity (kind, confidence and line per rules/links.json referenceKinds)",
+    "symbols": "hand-written: expected output of lot K2 (tree-sitter definitions)",
+    "calls": "hand-written: expected output of lot K2 (references of kind call)"
+  },
+  "analysis": {
+    "path": "src/index.ts",
+    "language": "typescript.typescript",
+    "symbols": [
+      {
+        "name": "logo",
+        "kind": "constant",
+        "range": {
+          "start": 9,
+          "end": 9
+        }
+      },
+      {
+        "name": "label",
+        "kind": "constant",
+        "range": {
+          "start": 10,
+          "end": 10
+        }
+      },
+      {
+        "name": "main",
+        "kind": "function",
+        "range": {
+          "start": 12,
+          "end": 15
+        },
+        "signature": "export function main(config: Config): string"
+      }
+    ],
+    "references": [
+      {
+        "to": [
+          "src/util",
+          "src/util.ts",
+          "src/util.tsx",
+          "src/util.d.ts",
+          "src/util.js",
+          "src/util.jsx",
+          "src/util.mjs",
+          "src/util.cjs",
+          "src/util.mts",
+          "src/util.cts",
+          "src/util.json",
+          "src/util.vue",
+          "src/util.svelte",
+          "src/util.astro",
+          "src/util/index.ts",
+          "src/util/index.tsx",
+          "src/util/index.d.ts",
+          "src/util/index.js",
+          "src/util/index.jsx",
+          "src/util/index.mjs",
+          "src/util/index.cjs",
+          "src/util/index.mts",
+          "src/util/index.cts",
+          "src/util/index.json",
+          "src/util/index.vue",
+          "src/util/index.svelte",
+          "src/util/index.astro"
+        ],
+        "kind": "import",
+        "confidence": "explicit",
+        "line": 1
+      },
+      {
+        "to": [
+          "src/types/config.js",
+          "src/types/config.ts",
+          "src/types/config.tsx",
+          "src/types/config.js.ts",
+          "src/types/config.js.tsx",
+          "src/types/config.js.d.ts",
+          "src/types/config.js.js",
+          "src/types/config.js.jsx",
+          "src/types/config.js.mjs",
+          "src/types/config.js.cjs",
+          "src/types/config.js.mts",
+          "src/types/config.js.cts",
+          "src/types/config.js.json",
+          "src/types/config.js.vue",
+          "src/types/config.js.svelte",
+          "src/types/config.js.astro",
+          "src/types/config.js/index.ts",
+          "src/types/config.js/index.tsx",
+          "src/types/config.js/index.d.ts",
+          "src/types/config.js/index.js",
+          "src/types/config.js/index.jsx",
+          "src/types/config.js/index.mjs",
+          "src/types/config.js/index.cjs",
+          "src/types/config.js/index.mts",
+          "src/types/config.js/index.cts",
+          "src/types/config.js/index.json",
+          "src/types/config.js/index.vue",
+          "src/types/config.js/index.svelte",
+          "src/types/config.js/index.astro"
+        ],
+        "kind": "import",
+        "confidence": "explicit",
+        "line": 2
+      },
+      {
+        "to": [
+          "src/api",
+          "src/api.ts",
+          "src/api.tsx",
+          "src/api.d.ts",
+          "src/api.js",
+          "src/api.jsx",
+          "src/api.mjs",
+          "src/api.cjs",
+          "src/api.mts",
+          "src/api.cts",
+          "src/api.json",
+          "src/api.vue",
+          "src/api.svelte",
+          "src/api.astro",
+          "src/api/index.ts",
+          "src/api/index.tsx",
+          "src/api/index.d.ts",
+          "src/api/index.js",
+          "src/api/index.jsx",
+          "src/api/index.mjs",
+          "src/api/index.cjs",
+          "src/api/index.mts",
+          "src/api/index.cts",
+          "src/api/index.json",
+          "src/api/index.vue",
+          "src/api/index.svelte",
+          "src/api/index.astro"
+        ],
+        "kind": "import",
+        "confidence": "explicit",
+        "line": 3
+      },
+      {
+        "to": [
+          "src/react",
+          "src/react.ts",
+          "src/react.tsx",
+          "src/react.d.ts",
+          "src/react.js",
+          "src/react.jsx",
+          "src/react.mjs",
+          "src/react.cjs",
+          "src/react.mts",
+          "src/react.cts",
+          "src/react.json",
+          "src/react.vue",
+          "src/react.svelte",
+          "src/react.astro",
+          "src/react/index.ts",
+          "src/react/index.tsx",
+          "src/react/index.d.ts",
+          "src/react/index.js",
+          "src/react/index.jsx",
+          "src/react/index.mjs",
+          "src/react/index.cjs",
+          "src/react/index.mts",
+          "src/react/index.cts",
+          "src/react/index.json",
+          "src/react/index.vue",
+          "src/react/index.svelte",
+          "src/react/index.astro",
+          "react",
+          "react.ts",
+          "react.tsx",
+          "react.d.ts",
+          "react.js",
+          "react.jsx",
+          "react.mjs",
+          "react.cjs",
+          "react.mts",
+          "react.cts",
+          "react.json",
+          "react.vue",
+          "react.svelte",
+          "react.astro",
+          "react/index.ts",
+          "react/index.tsx",
+          "react/index.d.ts",
+          "react/index.js",
+          "react/index.jsx",
+          "react/index.mjs",
+          "react/index.cjs",
+          "react/index.mts",
+          "react/index.cts",
+          "react/index.json",
+          "react/index.vue",
+          "react/index.svelte",
+          "react/index.astro"
+        ],
+        "kind": "import",
+        "confidence": "name",
+        "line": 4,
+        "weak": true
+      },
+      {
+        "to": [
+          "src/missing",
+          "src/missing.ts",
+          "src/missing.tsx",
+          "src/missing.d.ts",
+          "src/missing.js",
+          "src/missing.jsx",
+          "src/missing.mjs",
+          "src/missing.cjs",
+          "src/missing.mts",
+          "src/missing.cts",
+          "src/missing.json",
+          "src/missing.vue",
+          "src/missing.svelte",
+          "src/missing.astro",
+          "src/missing/index.ts",
+          "src/missing/index.tsx",
+          "src/missing/index.d.ts",
+          "src/missing/index.js",
+          "src/missing/index.jsx",
+          "src/missing/index.mjs",
+          "src/missing/index.cjs",
+          "src/missing/index.mts",
+          "src/missing/index.cts",
+          "src/missing/index.json",
+          "src/missing/index.vue",
+          "src/missing/index.svelte",
+          "src/missing/index.astro"
+        ],
+        "kind": "import",
+        "confidence": "explicit",
+        "line": 5
+      },
+      {
+        "to": [
+          "src/.cache/setup",
+          "src/.cache/setup.ts",
+          "src/.cache/setup.tsx",
+          "src/.cache/setup.d.ts",
+          "src/.cache/setup.js",
+          "src/.cache/setup.jsx",
+          "src/.cache/setup.mjs",
+          "src/.cache/setup.cjs",
+          "src/.cache/setup.mts",
+          "src/.cache/setup.cts",
+          "src/.cache/setup.json",
+          "src/.cache/setup.vue",
+          "src/.cache/setup.svelte",
+          "src/.cache/setup.astro",
+          "src/.cache/setup/index.ts",
+          "src/.cache/setup/index.tsx",
+          "src/.cache/setup/index.d.ts",
+          "src/.cache/setup/index.js",
+          "src/.cache/setup/index.jsx",
+          "src/.cache/setup/index.mjs",
+          "src/.cache/setup/index.cjs",
+          "src/.cache/setup/index.mts",
+          "src/.cache/setup/index.cts",
+          "src/.cache/setup/index.json",
+          "src/.cache/setup/index.vue",
+          "src/.cache/setup/index.svelte",
+          "src/.cache/setup/index.astro"
+        ],
+        "kind": "import",
+        "confidence": "explicit",
+        "line": 6
+      },
+      {
+        "to": [
+          "src/docs/guide.md",
+          "docs/guide.md"
+        ],
+        "kind": "mention",
+        "confidence": "name",
+        "line": 8,
+        "weak": true
+      },
+      {
+        "to": [
+          "src/assets/logo.png",
+          "assets/logo.png"
+        ],
+        "kind": "mention",
+        "confidence": "name",
+        "line": 9,
+        "weak": true
+      },
+      {
+        "to": [
+          "src/hello/world",
+          "hello/world"
+        ],
+        "kind": "mention",
+        "confidence": "name",
+        "line": 10,
+        "weak": true
+      },
+      {
+        "to": [
+          "src/util.ts#Util"
+        ],
+        "kind": "call",
+        "confidence": "import",
+        "line": 13,
+        "from": "main"
+      },
+      {
+        "to": [
+          "#name"
+        ],
+        "kind": "call",
+        "confidence": "name",
+        "line": 14,
+        "from": "main"
+      },
+      {
+        "to": [
+          "src/util.ts#helper"
+        ],
+        "kind": "call",
+        "confidence": "import",
+        "line": 14,
+        "from": "main"
+      }
+    ]
+  }
+}

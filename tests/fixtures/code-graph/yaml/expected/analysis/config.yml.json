@@ -1,0 +1,100 @@
+{
+  "schema": "code-graph/1",
+  "status": {
+    "references": "generated from tatami-views extractLinks by tests/parity (kind, confidence and line per rules/links.json referenceKinds)",
+    "symbols": "hand-written: expected output of lot K2 (tree-sitter definitions)",
+    "calls": "hand-written: expected output of lot K2 (references of kind call)"
+  },
+  "analysis": {
+    "path": "config.yml",
+    "language": "yaml",
+    "symbols": [
+      {
+        "name": "name",
+        "kind": "key",
+        "range": {
+          "start": 2,
+          "end": 2
+        }
+      },
+      {
+        "name": "include",
+        "kind": "key",
+        "range": {
+          "start": 3,
+          "end": 3
+        }
+      },
+      {
+        "name": "readme",
+        "kind": "key",
+        "range": {
+          "start": 4,
+          "end": 4
+        }
+      },
+      {
+        "name": "schema",
+        "kind": "key",
+        "range": {
+          "start": 5,
+          "end": 5
+        }
+      },
+      {
+        "name": "missing",
+        "kind": "key",
+        "range": {
+          "start": 6,
+          "end": 6
+        }
+      },
+      {
+        "name": "homepage",
+        "kind": "key",
+        "range": {
+          "start": 7,
+          "end": 7
+        }
+      }
+    ],
+    "references": [
+      {
+        "to": [
+          "shared/base.yml"
+        ],
+        "kind": "mention",
+        "confidence": "name",
+        "line": 1,
+        "weak": true
+      },
+      {
+        "to": [
+          "docs/readme.md"
+        ],
+        "kind": "mention",
+        "confidence": "name",
+        "line": 4,
+        "weak": true
+      },
+      {
+        "to": [
+          "schemas/config.json"
+        ],
+        "kind": "mention",
+        "confidence": "name",
+        "line": 5,
+        "weak": true
+      },
+      {
+        "to": [
+          "shared/absent.yml"
+        ],
+        "kind": "mention",
+        "confidence": "name",
+        "line": 6,
+        "weak": true
+      }
+    ]
+  }
+}

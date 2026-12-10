@@ -1,0 +1,32 @@
+{
+  "schema": "code-graph/1",
+  "status": {
+    "references": "generated from tatami-views extractLinks by tests/parity (kind, confidence and line per rules/links.json referenceKinds)",
+    "symbols": "hand-written: expected output of lot K2 (tree-sitter definitions)",
+    "calls": "hand-written: expected output of lot K2 (references of kind call)"
+  },
+  "analysis": {
+    "path": "include/config.hpp",
+    "language": "cpp",
+    "symbols": [
+      {
+        "name": "app",
+        "kind": "namespace",
+        "range": {
+          "start": 2,
+          "end": 4
+        }
+      },
+      {
+        "name": "kDefault",
+        "kind": "constant",
+        "range": {
+          "start": 3,
+          "end": 3
+        },
+        "parent": "app"
+      }
+    ],
+    "references": []
+  }
+}
