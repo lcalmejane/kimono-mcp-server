@@ -217,3 +217,10 @@ describe('watcher', () => {
     } finally { watcher.close(); }
   });
 });
+
+describe('embedded link rules', () => {
+  it('embeds a byte-for-byte copy of rules/links.json', async () => {
+    const { readFileSync } = await import('node:fs');
+    expect(readFileSync('src/graph/links.default.json', 'utf8')).toBe(readFileSync('rules/links.json', 'utf8'));
+  });
+});

@@ -1,9 +1,9 @@
-import { existsSync, readFileSync } from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { readFileSync } from 'node:fs';
 import { isSensitiveKnowledgePath } from '../knowledge.js';
 import type { GraphLimits } from './types.js';
 import { defaultLimits } from './types.js';
+// A byte-for-byte copy of rules/links.json (tests/graph/kimono.test.ts checks it): the image copies only src/ and the VSIX bundles src/index.ts.
+import defaultLinkRules from './links.default.json' with { type: 'json' };
 
 /**
  * Graph rules of rules/links.json (`hidden`, `documents`, `graph.limits`), ported from tatami-views
@@ -52,14 +52,12 @@ let cachedRules: LinkRules | undefined;
  * packaging that forgets `rules/` fails loudly instead of building a graph without documents.
  */
 export function loadLinkRules(file = process.env.KIMONO_LINK_RULES): LinkRules {
-  if (!file && cachedRules) return cachedRules;
-  const here = path.dirname(fileURLToPath(import.meta.url));
-  const candidates = file ? [file] : [path.resolve(here, '../../rules/links.json'), path.resolve(here, '../../../rules/links.json')];
-  const found = candidates.find(candidate => existsSync(candidate));
-  if (!found) throw new Error(`rules/links.json not found (looked in ${candidates.join(', ')})`);
-  const rules = JSON.parse(readFileSync(found, 'utf8')) as LinkRules;
-  if (!rules || typeof rules.extensions !== 'object') throw new Error(`${found} has no extensions table`);
-  if (!file) cachedRules = rules;
+  if (!file) return cachedRules ??= checkedRules(defaultLinkRules as unknown as LinkRules, "embedded rules/links.json");
+  return checkedRules(JSON.parse(readFileSync(file, "utf8")) as LinkRules, file);
+}
+
+function checkedRules(rules: LinkRules, origin: string): LinkRules {
+  if (!rules || typeof rules.extensions !== "object") throw new Error(`${origin} has no extensions table`);
   return rules;
 }
 
