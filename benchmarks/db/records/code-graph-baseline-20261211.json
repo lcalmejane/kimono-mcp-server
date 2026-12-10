@@ -1,0 +1,153 @@
+{
+  "schemaVersion": 1,
+  "id": "code-graph-baseline-20261211",
+  "kind": "embedding",
+  "createdAt": "2026-12-11T00:00:00.000Z",
+  "contributor": {
+    "name": "Tatami"
+  },
+  "environment": {
+    "os": "darwin",
+    "arch": "arm64"
+  },
+  "kimono": {},
+  "corpus": {
+    "description": "Kimono sources at a6f69f0 without benchmarks/ (28 code, graph and concept tasks, FR and EN) plus EnterpriseRAG-Bench semantic questions (29, github and confluence)"
+  },
+  "status": "exploratory",
+  "queries": 28,
+  "policies": [
+    {
+      "policy": "code:auto-speed",
+      "error": null,
+      "startupMs": 590.7,
+      "lexicalIndexMs": 120.6,
+      "semanticIndexMs": 2441.7,
+      "modes": {
+        "text": {
+          "queries": 28,
+          "failed": 0,
+          "hitAt1": 6,
+          "hitAt3": 10,
+          "hitAt10": 19,
+          "mrr": 0.341,
+          "recall": 0.661,
+          "lineHitAt10": 10,
+          "lineCases": 24,
+          "firstCallMs": 204.2,
+          "medianMs": 23.2,
+          "meanMs": 33.4,
+          "warmMs": 0.25,
+          "medianBytes": 642,
+          "meanBytes": 646,
+          "meanTokens": 162
+        },
+        "semantic": {
+          "queries": 28,
+          "failed": 0,
+          "hitAt1": 0,
+          "hitAt3": 8,
+          "hitAt10": 15,
+          "mrr": 0.181,
+          "recall": 0.536,
+          "lineHitAt10": 12,
+          "lineCases": 24,
+          "firstCallMs": 18,
+          "medianMs": 7.6,
+          "meanMs": 8,
+          "warmMs": 0.21,
+          "medianBytes": 670,
+          "meanBytes": 657,
+          "meanTokens": 164
+        },
+        "hybrid": {
+          "queries": 28,
+          "failed": 0,
+          "hitAt1": 2,
+          "hitAt3": 9,
+          "hitAt10": 19,
+          "mrr": 0.251,
+          "recall": 0.637,
+          "lineHitAt10": 10,
+          "lineCases": 24,
+          "firstCallMs": 19.3,
+          "medianMs": 21.6,
+          "meanMs": 26.5,
+          "warmMs": 0.26,
+          "medianBytes": 653,
+          "meanBytes": 658,
+          "meanTokens": 164
+        }
+      }
+    },
+    {
+      "policy": "enterprise-rag:auto-speed",
+      "error": null,
+      "startupMs": 20472,
+      "lexicalIndexMs": 7641,
+      "semanticIndexMs": 15157.4,
+      "modes": {
+        "text": {
+          "queries": 29,
+          "failed": 0,
+          "hitAt1": 0,
+          "hitAt3": 1,
+          "hitAt10": 1,
+          "mrr": 0.017,
+          "recall": 0.034,
+          "lineHitAt10": 0,
+          "lineCases": 0,
+          "firstCallMs": 46899.5,
+          "medianMs": 854.7,
+          "meanMs": 2502.9,
+          "warmMs": 1.26,
+          "medianBytes": 1546,
+          "meanBytes": 1520,
+          "meanTokens": 380
+        },
+        "semantic": {
+          "queries": 29,
+          "failed": 0,
+          "hitAt1": 0,
+          "hitAt3": 1,
+          "hitAt10": 4,
+          "mrr": 0.029,
+          "recall": 0.138,
+          "lineHitAt10": 0,
+          "lineCases": 0,
+          "firstCallMs": 4116.5,
+          "medianMs": 653.1,
+          "meanMs": 1008.5,
+          "warmMs": 0.65,
+          "medianBytes": 1604,
+          "meanBytes": 1586,
+          "meanTokens": 397
+        },
+        "hybrid": {
+          "queries": 29,
+          "failed": 0,
+          "hitAt1": 0,
+          "hitAt3": 1,
+          "hitAt10": 4,
+          "mrr": 0.024,
+          "recall": 0.138,
+          "lineHitAt10": 0,
+          "lineCases": 0,
+          "firstCallMs": 914.5,
+          "medianMs": 846.5,
+          "meanMs": 858,
+          "warmMs": 0.37,
+          "medianBytes": 1581,
+          "meanBytes": 1571,
+          "meanTokens": 393
+        }
+      }
+    }
+  ],
+  "limitations": [
+    "Hand-written queries with author-chosen expected files; indicative only.",
+    "One cold run per policy for indexing; no confidence interval.",
+    "Engine run from the working tree through tsx over stdio (no Docker image); auto-speed models copied from the local Kimono state volume.",
+    "Graph and concept tasks are a low reference: the K0 engine has no graph or concept index."
+  ]
+}

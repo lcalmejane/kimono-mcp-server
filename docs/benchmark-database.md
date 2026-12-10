@@ -71,6 +71,33 @@ npm run bench:db -- import-embedding /path/to/results.json \
   --corpus-description "What was indexed"
 ```
 
+## Code-graph reference (no LLM)
+
+`scripts/bench-code-graph.mjs` measures code search on Kimono's own sources,
+frozen at the commit named in
+[`benchmarks/code-graph-cases.json`](../benchmarks/code-graph-cases.json)
+(`corpusRef`), so every later engine change is compared on the same files and
+line ranges. It runs the server of the current working tree over stdio (no
+Docker image) and reports hit@1/3/10, MRR, recall, line hits, latency and
+response bytes per mode (`text`, `semantic`, `hybrid`) and per slice (`code`,
+`graph`, `concept`, French, English). With `--erag-questions` and
+`--erag-corpus` it also replays the EnterpriseRAG-Bench `semantic` questions
+(the dataset stays outside the repository).
+
+```sh
+KIMONO_SEMANTIC_BIN=semantic/target/release/kimono-semantic \
+ORT_DYLIB_PATH=/path/to/libonnxruntime.dylib \
+npx tsx scripts/bench-code-graph.mjs --models /path/to/kimono-models --label k2 \
+  --erag-questions /path/to/questions.jsonl --erag-corpus .bench-corpus/enterprise-rag \
+  --erag-modes text,semantic,hybrid
+```
+
+`--models` holds the `auto-speed` models (`code` and `multilingual-fast`), as in
+`KIMONO_MODELS_DIR`. Results go to `benchmarks/results/code-graph-<label>.json`
+and `.md`; the reference is
+[`code-graph-baseline.md`](../benchmarks/results/code-graph-baseline.md). Import
+the JSON with `npm run bench:db -- import-embedding`.
+
 ## What a record contains
 
 - `llm`: client, client version, model, provider and notes (for example whether
