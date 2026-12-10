@@ -1,0 +1,253 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kimono.local/schemas/ontology-1.schema.json",
+  "title": "ontology/1",
+  "description": "Kimono type registry (lot K1, implemented by O0): hierarchical node types with file-typing rules, and edge types. It replaces the built-in table of src/structure-types.ts, classify() of src/knowledge.ts and the `type` enum of src/retrieval.ts; old values stay reachable through `legacy`. A project registry sets `extends` and adds or replaces types by id. KIMONO_TYPES_FILE rules are still read and evaluated first.",
+  "type": "object",
+  "required": [
+    "schema",
+    "id",
+    "root",
+    "fallback",
+    "nodeTypes",
+    "edgeTypes"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "ontology/1"
+    },
+    "id": {
+      "$ref": "#/$defs/id"
+    },
+    "label": {
+      "type": "string"
+    },
+    "extends": {
+      "$ref": "#/$defs/id",
+      "description": "Registry this one overrides (`default` for the built-in registry)."
+    },
+    "root": {
+      "$ref": "#/$defs/id",
+      "description": "Root node type; `default` in the built-in registry."
+    },
+    "fallback": {
+      "$ref": "#/$defs/id",
+      "description": "Type of a file that no rule matches."
+    },
+    "evaluation": {
+      "type": "string"
+    },
+    "nodeTypes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/nodeType"
+      }
+    },
+    "edgeTypes": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/edgeType"
+      }
+    },
+    "legacy": {
+      "type": "object",
+      "description": "Old type vocabularies. Each value maps to node types; a filter on a legacy value selects those types and their descendants.",
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "description"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "values": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/$defs/id"
+              }
+            }
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,31}$"
+    },
+    "regex": {
+      "type": "string",
+      "minLength": 1,
+      "description": "JavaScript regular expression source, without delimiters."
+    },
+    "rule": {
+      "type": "object",
+      "description": "File-typing rule: every condition present must match. extensions: lower-cased extension without dot; names: exact basename (case-sensitive); namePattern: tested on the basename; pathPattern: tested on the ROOT-relative path; head: tested with the `m` flag on the first 2048 bytes (read only when the other conditions match).",
+      "additionalProperties": false,
+      "anyOf": [
+        {
+          "required": [
+            "extensions"
+          ]
+        },
+        {
+          "required": [
+            "names"
+          ]
+        },
+        {
+          "required": [
+            "namePattern"
+          ]
+        },
+        {
+          "required": [
+            "pathPattern"
+          ]
+        }
+      ],
+      "required": [
+        "priority"
+      ],
+      "properties": {
+        "priority": {
+          "type": "integer",
+          "description": "Higher first; ties keep registry order (type order, then rule order)."
+        },
+        "extensions": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9+_-]+$"
+          }
+        },
+        "names": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "namePattern": {
+          "$ref": "#/$defs/regex"
+        },
+        "pathPattern": {
+          "$ref": "#/$defs/regex"
+        },
+        "flags": {
+          "type": "string",
+          "pattern": "^[imsu]*$",
+          "description": "Flags of namePattern and pathPattern."
+        },
+        "head": {
+          "$ref": "#/$defs/regex"
+        }
+      }
+    },
+    "nodeType": {
+      "type": "object",
+      "required": [
+        "id",
+        "label"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1
+        },
+        "parent": {
+          "$ref": "#/$defs/id",
+          "description": "Absent only on the root."
+        },
+        "group": {
+          "type": "string",
+          "pattern": "^[a-z]+$",
+          "description": "Structure-view group of src/structure-types.ts (doc, web, code, script, build, config, data, infra, media, binary, generated, aikido, other)."
+        },
+        "abstract": {
+          "type": "boolean",
+          "description": "Category only: never assigned to a file by a rule."
+        },
+        "description": {
+          "type": "string"
+        },
+        "aliases": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Other names (bilingual terms, old values) accepted by filters."
+        },
+        "rules": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/rule"
+          }
+        }
+      }
+    },
+    "edgeType": {
+      "type": "object",
+      "required": [
+        "id",
+        "label"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id",
+          "description": "The default registry defines imports, includes, links_to, contains, defines, calls, mentions, is_a, see_also."
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1
+        },
+        "from": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          },
+          "description": "Allowed source node types (and descendants)."
+        },
+        "to": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          },
+          "description": "Allowed target node types (and descendants)."
+        },
+        "inverse": {
+          "type": "string",
+          "description": "Label of the reverse direction."
+        },
+        "symmetric": {
+          "type": "boolean"
+        },
+        "description": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}
