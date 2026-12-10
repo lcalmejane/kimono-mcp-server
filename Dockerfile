@@ -14,7 +14,7 @@ RUN npm ci --omit=dev
 # RTK (https://github.com/rtk-ai/rtk, Apache-2.0) compiled from source: published binaries need glibc >= 2.39.
 # The open-source edition (--no-default-features) has no telemetry endpoint.
 FROM rust:1-trixie AS rtk
-ARG RTK_VERSION=v1.1.0
+ARG RTK_VERSION=v1.3.0
 ENV PATH="/opt/rtk/bin:${PATH}"
 RUN cargo install --git https://github.com/rtk-ai/rtk --tag "${RTK_VERSION}" rtk --no-default-features --locked --root /opt/rtk
 
