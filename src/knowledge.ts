@@ -14,8 +14,9 @@ import { AIKIDO_EXTENSIONS, loadCorpusConfig, type CorpusConfig } from './corpus
 import { documentSignatureValid, extractDocument, isExtractedDocument } from './documents.js';
 import { debug, debugEnabled } from './diagnostics.js';
 import { AIKIDO_DIR, LEGACY_AIKIDO_DIR, LEGACY_MIGRATION_MESSAGE } from './aikido-dir.js';
+import { knowledgeKind, type KnowledgeKind } from './ontology.js';
 
-export type KnowledgeKind = 'command' | 'agent' | 'skill' | 'workflow' | 'knowledge';
+export type { KnowledgeKind };
 
 export interface FileMetadata {
   contentStatus: 'metadata-only';
@@ -667,13 +668,9 @@ export function isSensitiveKnowledgePath(filePath: string): boolean {
     || /^terraform\.tfstate\.backup$/i.test(basename);
 }
 
+/** Knowledge kind of a path: a compatibility view of the ontology/1 registry (see src/ontology.ts). */
 export function classify(filePath: string): KnowledgeKind {
-  const normalized = filePath.toLowerCase();
-  if (/(^|\/)commands\//.test(normalized) || /(^|\/)commands_list\.md$/.test(normalized)) return 'command';
-  if (/(^|\/)workflows\//.test(normalized)) return 'workflow';
-  if (/(^|\/)(agents|personas)\//.test(normalized) || /(^|\/)agents_list\.md$/.test(normalized)) return 'agent';
-  if (/(^|\/)skills\//.test(normalized) || /(^|\/)skills_list\.md$/.test(normalized) || /(^|\/)skills?\.md$/.test(normalized)) return 'skill';
-  return 'knowledge';
+  return knowledgeKind(filePath);
 }
 
 function titleFromPath(filePath: string): string {
