@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import { describe, expect, it } from 'vitest';
-import { defaultType, defaultTypes } from '../src/structure-types.js';
+import { defaultTypes } from '../src/structure-types.js';
 
 const root = path.resolve(import.meta.dirname, '..');
 const readJson = <T = any>(file: string): T => JSON.parse(readFileSync(path.join(root, file), 'utf8')) as T;
@@ -97,7 +97,7 @@ describe('ontology/1', () => {
     expect([...codeGraph.$defs.edgeType.enum].sort()).toEqual(ontology.edgeTypes.map((edge: any) => edge.id).sort());
   });
 
-  it('types files exactly like the built-in structure table', () => {
+  it('types files exactly like the frozen pre-registry structure table', () => {
     const rules = ontology.nodeTypes.flatMap((type: any, t: number) => (type.rules ?? []).map((rule: any, r: number) => ({ ...rule, type: type.id, order: t * 100 + r })))
       .sort((a: any, b: any) => b.priority - a.priority || a.order - b.order);
     const resolve = (file: string) => {
@@ -107,12 +107,13 @@ describe('ontology/1', () => {
         && (!rule.namePattern || new RegExp(rule.namePattern, rule.flags).test(name)) && (!rule.pathPattern || new RegExp(rule.pathPattern, rule.flags).test(file)));
       return rule?.type ?? ontology.fallback;
     };
-    const samples = ['README.md', 'docs/README.fr.md', 'LICENSE', 'CHANGELOG.md', 'Dockerfile', 'Dockerfile.dev', 'compose.test.yml', 'docker-compose.yaml',
-      'skills/x/SKILL.md', 'src/a.test.ts', 'src/a.spec.TSX', '.github/workflows/ci.yml', 'AGENTS.md', '.gitignore', 'package.json', 'Cargo.lock',
-      'Makefile', 'gradlew', '.aikido/gen/concepts/a.md', '.aikido/gen/personas/p.md', 'x/techniques/t.mdx', 'use_cases/u.md', 'hard_points/h.md',
-      'commands/c.md', 'commands/c.sh', 'agents/README.md', 'notes.unknown', 'noextension', 'IMAGE.PNG', 'a.tar.gz'];
-    for (const ext of ontology.nodeTypes.flatMap((type: any) => (type.rules ?? []).flatMap((rule: any) => rule.extensions ?? []))) samples.push(`dir/file.${ext}`);
-    for (const file of samples) expect(resolve(file), file).toBe(defaultType(file));
+    // Frozen outputs of the pre-O0 defaultType(), independent of the registry code under test.
+    const frozen = JSON.parse(readFileSync(new URL('./fixtures/ontology/legacy-types.json', import.meta.url), 'utf8')).rows as string[][];
+    for (const [file, type] of frozen) {
+      // The only intended change: Markdown under workflows/ moves from `md` to `workflow`.
+      if (type === 'md' && resolve(file) === 'workflow' && /(^|\/)workflows\//i.test(file)) continue;
+      expect(resolve(file), file).toBe(type);
+    }
     // New in ontology/1: Markdown under workflows/ (knowledge kind `workflow`).
     expect(resolve('workflows/release.md')).toBe('workflow');
   });
