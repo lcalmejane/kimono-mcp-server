@@ -123,10 +123,10 @@ describe('reranker settings', () => {
 });
 
 describe('rerankHits', () => {
-  it('reorders only the first candidates by cross-encoder score and keeps the others after them', async () => {
+  it('reorders only the first candidates by D0 rank fused with the cross-encoder rank, the others after them', async () => {
     const at = await root();
     await install(at);
-    const scorer = vi.fn<RerankScorer>(async (_directory, _query, passages) => passages.map((_, index) => index === 2 ? 0.9 : 0.1 / (index + 1)));
+    const scorer = vi.fn<RerankScorer>(async (_directory, _query, passages) => passages.map((_, index) => index === 1 ? 0.9 : index === 0 ? 0 : 0.5 - index / 100));
     const input = hits(25);
     const { results, outcome } = await rerankHits(at, 'which file', input, settings(), scorer);
     expect(scorer).toHaveBeenCalledTimes(1);
@@ -137,10 +137,13 @@ describe('rerankHits', () => {
     expect(passages[0]).toBe(rerankPassage(input[0]!));
     expect(tokens).toBe(128);
     expect(results).toHaveLength(25);
-    expect(results[0]).toMatchObject({ path: 'src/file2.ts', score: 0.9, scoreDetails: { text: 2, rerank: 0.9, d0: 0.98, d0Rank: 3 } });
-    expect(results.slice(1, 3).map(hit => hit.path)).toEqual(['src/file0.ts', 'src/file1.ts']);
+    // Fusion 1 / (10 + D0 rank) + 1 / (10 + cross-encoder rank): the D0 head, judged worst, drops to sixth.
+    expect(results[0]).toMatchObject({ path: 'src/file1.ts', score: 0.1742,
+      scoreDetails: { text: 1, rerank: 0.9, rerankRank: 1, d0: 0.99, d0Rank: 2 } });
+    expect(results.slice(1, 7).map(hit => hit.path)).toEqual(['src/file2.ts', 'src/file3.ts', 'src/file4.ts', 'src/file5.ts',
+      'src/file0.ts', 'src/file6.ts']);
     expect(results.slice(20).map(hit => hit.path)).toEqual(input.slice(20).map(hit => hit.path));
-    expect(outcome).toMatchObject({ status: 'applied', candidates: 20, tokens: 128, firstFromRank: 3,
+    expect(outcome).toMatchObject({ status: 'applied', candidates: 20, tokens: 128, firstFromRank: 2,
       model: `bge-reranker-v2-m3@${rerankModel('rerank').revision}` });
   });
 

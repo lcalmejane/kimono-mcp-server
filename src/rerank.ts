@@ -14,6 +14,8 @@ export const RERANK_MAX_CANDIDATES = 20;
 export const RERANK_DEFAULT_TOKENS = 128;
 export const RERANK_MAX_TOKENS = 256;
 export const RERANK_DEFAULT_BUDGET_MS = 2500;
+/** RRF constant of the D0 rank / cross-encoder rank fusion of the pool. */
+export const RERANK_FUSION_K = 10;
 
 export interface RerankSettings {
   enabled: boolean; model: RerankCatalogueModel; candidates: number; tokens: number; budgetMs: number;
@@ -69,8 +71,8 @@ export const rerankPassage = (hit: Pick<Rerankable, 'path' | 'excerpt'>): string
 const round = (value: number) => Math.round(value * 10000) / 10000;
 
 /**
- * Reorders the first `settings.candidates` hits (already in D0 order) by cross-encoder score; the others keep their
- * place after them. On any failure the hits are returned unchanged.
+ * Reorders the first `settings.candidates` hits (already in D0 order) by the fusion of their D0 rank and their
+ * cross-encoder rank; the others keep their place after them. On any failure the hits are returned unchanged.
  */
 export async function rerankHits<T extends Rerankable>(root: string, query: string, hits: readonly T[], settings: RerankSettings,
   scorer: RerankScorer = workerScorer): Promise<{ results: T[]; outcome: RerankOutcome }> {
@@ -100,10 +102,15 @@ export async function rerankHits<T extends Rerankable>(root: string, query: stri
     ]);
     if (scored === 'timeout') return { results: [...hits], outcome: outcome('timeout') };
     if (scored.length !== pool.length || scored.some(value => !Number.isFinite(value))) throw new Error('Reranker returned invalid scores.');
-    const order = pool.map((hit, index) => ({ hit, index, score: scored[index]! }))
+    const byCe = pool.map((_, index) => index).sort((a, b) => scored[b]! - scored[a]! || a - b);
+    const ceRank = new Map(byCe.map((index, rank) => [index, rank + 1]));
+    // The cross-encoder alone reordered code worse than D0 (K9 benchmark: hit@1 17 -> 10 of 28 in semantic mode):
+    // its rank is fused with the D0 rank instead, 1 / (10 + rank) each, ties kept in D0 order.
+    const order = pool.map((hit, index) => ({ hit, index, ce: scored[index]!,
+      score: 1 / (RERANK_FUSION_K + index + 1) + 1 / (RERANK_FUSION_K + ceRank.get(index)!) }))
       .sort((a, b) => b.score - a.score || a.index - b.index);
-    const reranked = order.map(({ hit, index, score }) => ({ ...hit, score: round(score),
-      scoreDetails: { ...(hit.scoreDetails ?? {}), rerank: round(score), d0: hit.score, d0Rank: index + 1 } }));
+    const reranked = order.map(({ hit, index, ce, score }) => ({ ...hit, score: round(score),
+      scoreDetails: { ...(hit.scoreDetails ?? {}), rerank: round(ce), rerankRank: ceRank.get(index)!, d0: hit.score, d0Rank: index + 1 } }));
     return { results: [...reranked, ...hits.slice(pool.length)], outcome: outcome('applied', { firstFromRank: order[0]!.index + 1 }) };
   } catch (error) {
     const text = message(error);
