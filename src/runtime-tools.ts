@@ -19,6 +19,7 @@ import { KnowledgeCollaboration } from './collaboration.js';
 import { plannedSearch } from './planned-search.js';
 import { SERVER_INFO } from './server-info.js';
 import { searchCacheFor, type SearchResult } from './search-cache.js';
+import { rerankSettings, type RerankOutcome } from './rerank.js';
 import { EMBEDDING_POLICIES } from './embedding-models.js';
 import { buildStructure } from './structure.js';
 import { loadTypeResolver } from './structure-types.js';
@@ -40,6 +41,11 @@ export const PACK_SEARCH_PROPERTIES = {
   pack: { type: 'boolean', description: 'One query: symbols, signatures, text, callers, neighbours in maxBytes.' },
 } as const;
 
+/** K9b optional reranker (D2) on aikido_search, budgeted on its own in tests/server.test.ts. */
+export const RERANK_SEARCH_PROPERTIES = {
+  rerank: { type: 'boolean', description: 'Reranker reorders top 20 hits.' },
+} as const;
+
 export const SEARCH_PROPERTIES = {
   ...RETRIEVAL_PROPERTIES,
   detail: { type: 'string', enum: ['compact', 'locations', 'excerpts'], default: 'compact', description: 'locations adds diagnostics; excerpts adds text.' },
@@ -56,6 +62,7 @@ export const SEARCH_PROPERTIES = {
   limit: { type: 'integer', minimum: 1, maximum: 100, default: 25, description: 'Hits per query.' },
   ...CODE_SEARCH_PROPERTIES,
   ...PACK_SEARCH_PROPERTIES,
+  ...RERANK_SEARCH_PROPERTIES,
 };
 
 /** PIL-43 work session additions to aikido_snapshot; budgeted on their own (they postdate the v0.6.0 baseline). */
@@ -458,14 +465,34 @@ class RuntimeTools {
       const filter = selection(input, this.knowledge.isMemoryRoot, this.knowledge.config.repositories);
       integer(input, 'contextLines', 2, 0, 20);
       integer(input, 'maxBytes', 16384, 2048, 262144);
+      if (input.rerank !== undefined) {
+        if (typeof input.rerank !== 'boolean') throw new Error('rerank must be boolean');
+        if (input.rerank && (input.vector !== undefined || (mode !== 'text' && mode !== 'semantic' && mode !== 'hybrid'))) {
+          throw new Error('rerank requires a query with mode=text, semantic or hybrid');
+        }
+      }
       const cachedSearch = async (compute: () => Promise<SearchResult>): Promise<string> => {
         const key = JSON.stringify([mode, input.query, input.vector, input.embeddingModel, kind, limit,
           input.enrich !== false, input.scope, input.pathPrefix, input.repository, input.type, input.extension,
           mode === 'semantic' || mode === 'hybrid'
             ? [process.env.KIMONO_MODEL_DIR, process.env.KIMONO_CODE_PROFILE_ENABLED === 'true'
-              ? process.env.KIMONO_CODE_MODEL_DIR : undefined] : undefined]);
-        const result = this.knowledge.immutable && !semanticAvailability
-          ? await searchCacheFor(this.knowledge).search(key, compute) : await compute();
+              ? process.env.KIMONO_CODE_MODEL_DIR : undefined] : undefined,
+          mode === 'text' || mode === 'semantic' || mode === 'hybrid' ? rerankKey(input.rerank as boolean | undefined) : undefined]);
+        let result: SearchResult;
+        if (this.knowledge.immutable && !semanticAvailability) {
+          // A degraded reranker (timeout, missing model, busy, error: D0 order kept) is never cached: the next
+          // search tries again. Throwing makes the cache drop the entry; every waiter gets the result back.
+          try {
+            result = await searchCacheFor(this.knowledge).search(key, async () => {
+              const computed = await compute();
+              if (rerankDegraded(computed)) throw new DegradedSearch(computed);
+              return computed;
+            });
+          } catch (error) {
+            if (!(error instanceof DegradedSearch)) throw error;
+            result = structuredClone(error.result);
+          }
+        } else result = await compute();
         return this.retrieval.search(input, result.results, result.metadata);
       };
       const semanticSearch = async (options: { query?: string; vector?: number[]; embeddingModel?: string }) => {
@@ -498,7 +525,8 @@ class RuntimeTools {
       if (mode === 'text' || mode === 'semantic' || mode === 'hybrid') {
         return cachedSearch(async () => {
           const plan = await this.knowledge.vocabulary.plan(query, input.enrich !== false);
-          return plannedSearch(this.knowledge, plan, mode, kind, filter, limit + 1, semanticAvailability);
+          return plannedSearch(this.knowledge, plan, mode, kind, filter, limit + 1, semanticAvailability,
+            { rerank: input.rerank as boolean | undefined });
         });
       }
       return cachedSearch(async () => {
@@ -754,13 +782,35 @@ export function compactInfos<T extends Record<string, unknown>>(infos: T, detail
     detail: false };
 }
 
+/** Reranker part of the snapshot search cache key: off, or the model and guards it ran with. */
+function rerankKey(option: boolean | undefined): unknown {
+  try {
+    const settings = rerankSettings(process.env, option);
+    return settings.enabled ? [settings.model.id, settings.model.revision, settings.candidates, settings.tokens, settings.budgetMs] : false;
+  } catch { return 'invalid'; }
+}
+
+const rerankDegraded = (result: SearchResult): boolean => {
+  const status = (result.metadata.rerank as RerankOutcome | undefined)?.status;
+  return status !== undefined && status !== 'applied' && status !== 'skipped';
+};
+
+/** Carries a search result whose reranker was degraded out of the cache, which keeps no failed computation. */
+class DegradedSearch extends Error {
+  constructor(readonly result: SearchResult) { super('Reranker degraded; result not cached.'); }
+}
+
 /** `aikido_models status` without `detail` (KM4): required models only, the full catalogue on option. */
 export function compactModels(status: Record<string, unknown>, detail = false): Record<string, unknown> {
   if (detail || !Array.isArray(status.models)) return status;
   const required = new Set(Array.isArray(status.requiredModels) ? status.requiredModels as string[] : []);
   const models = (status.models as { id: string; installed?: unknown }[])
     .filter(model => required.has(model.id)).map(({ id, installed }) => ({ id, installed }));
-  return { ...status, models, catalogueSize: (status.models as unknown[]).length, detail: false };
+  // Optional rerankers (D2): what a user needs to decide on a download — licence, model card, size, installed.
+  const rerankers = Array.isArray(status.rerankers) ? (status.rerankers as Record<string, unknown>[]).map(model => ({
+    id: model.id, policy: model.policy, license: model.license, card: model.card, downloadBytes: model.downloadBytes,
+    ...(model.requiresLicenseAcceptance ? { requiresLicenseAcceptance: true } : {}), installed: model.installed })) : undefined;
+  return { ...status, models, ...(rerankers ? { rerankers } : {}), catalogueSize: (status.models as unknown[]).length, detail: false };
 }
 
 function text(input: Record<string, unknown>, key: string, required = false): string | undefined {
