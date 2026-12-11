@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AikidoKnowledgeBase } from '../src/knowledge.js';
 import { parseGitStatus } from '../src/repository.js';
 import { createAikidoMcpServer } from '../src/server.js';
-import { RUNTIME_TOOLS, SEARCH_PROPERTIES, WORK_SESSION_HINT, WORK_SESSION_OPERATIONS, WORK_SESSION_PROPERTIES } from '../src/runtime-tools.js';
+import { CODE_FILE_PROPERTIES, CODE_SEARCH_PROPERTIES, RUNTIME_TOOLS, SEARCH_PROPERTIES, WORK_SESSION_HINT, WORK_SESSION_OPERATIONS, WORK_SESSION_PROPERTIES } from '../src/runtime-tools.js';
 import * as processes from '../src/process.js';
 
 const temporaryDirectories: string[] = [];
@@ -53,7 +53,7 @@ describe('AI-KIDO MCP surface', () => {
       const serverInfo = { name: metadata.name, version: metadata.version };
       expect(client.getServerVersion()).toEqual(serverInfo);
       const tools = await client.listTools();
-      expect(tools.tools.map((tool) => tool.name)).toEqual(['aikido', 'aikido_models', 'aikido_snapshot', 'aikido_embed', 'aikido_root', 'aikido_search', 'aikido_index', 'aikido_git', 'aikido_collaboration', 'aikido_structure', 'aikido_file']);
+      expect(tools.tools.map((tool) => tool.name)).toEqual(['aikido', 'aikido_models', 'aikido_snapshot', 'aikido_embed', 'aikido_root', 'aikido_search', 'aikido_index', 'aikido_git', 'aikido_collaboration', 'aikido_structure', 'aikido_file', 'aikido_graph']);
       for (const name of ['aikido', 'aikido_search']) {
         expect(tools.tools.find(tool => tool.name === name)?.inputSchema.properties?.detail)
           .toMatchObject({ enum: ['compact', 'locations', 'excerpts'], default: 'compact' });
@@ -126,13 +126,19 @@ describe('AI-KIDO MCP surface', () => {
     const session = bytes([snapshotTool]) - bytes([stripped]);
     expect(session).toBeLessThanOrEqual(260);
     // Baseline measured from the pre-batch v0.6.0 catalog, including descriptions/annotations.
-    expect(bytes(retrieval) - session).toBeLessThanOrEqual(Math.floor((918 + 2717 + 2199 + 4) * 0.8));
+    // K4 code options (aikido_search snap/expand, aikido_file detail=signatures) postdate it too: own 100-byte cap.
+    const code = JSON.stringify({ ...CODE_SEARCH_PROPERTIES }).length - 2 + 1 + JSON.stringify({ ...CODE_FILE_PROPERTIES }).length - 2 + 1;
+    expect(code).toBeLessThanOrEqual(100);
+    expect(bytes(retrieval) - session - code).toBeLessThanOrEqual(Math.floor((918 + 2717 + 2199 + 4) * 0.8));
     // aikido_structure postdates the v0.6.0 baseline: the historical budget covers the other tools, the new one has its own cap.
     // The 0.9.7 `repository` search filter also postdates it and has its own 80-byte cap.
     const repository = JSON.stringify({ repository: SEARCH_PROPERTIES.repository }).length - 2;
     expect(repository).toBeLessThanOrEqual(80);
-    expect(bytes(RUNTIME_TOOLS.filter(tool => tool.name !== 'aikido_structure')) - repository - 1 - session).toBeLessThanOrEqual(Math.floor((12023 + 9) * 0.8));
+    // aikido_graph (K4) is a new tool, like aikido_structure: outside the historical budget, with its own 850-byte cap.
+    const later = ['aikido_structure', 'aikido_graph'];
+    expect(bytes(RUNTIME_TOOLS.filter(tool => !later.includes(tool.name))) - repository - 1 - session - code).toBeLessThanOrEqual(Math.floor((12023 + 9) * 0.8));
     expect(bytes(RUNTIME_TOOLS.filter(tool => tool.name === 'aikido_structure'))).toBeLessThanOrEqual(850);
+    expect(bytes(RUNTIME_TOOLS.filter(tool => tool.name === 'aikido_graph'))).toBeLessThanOrEqual(850);
   });
 
   it('publishes MCP-only immutable knowledge revisions and detects three-way conflicts', async () => {

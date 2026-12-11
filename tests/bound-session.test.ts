@@ -136,7 +136,7 @@ it('stdio reads the work session and tool profile from params._meta (a bridge ca
   expect(found.snapshotId).toBe(opened.sessionId);
   expect(JSON.stringify(found)).toContain('src/task.ts');
   expect((await client.listTools({ _meta: { 'x-kimono-tools': 'agent' } })).tools.map(tool => tool.name))
-    .toEqual(['aikido_snapshot', 'aikido_search', 'aikido_structure', 'aikido_file']);
+    .toEqual(['aikido_snapshot', 'aikido_search', 'aikido_structure', 'aikido_file', 'aikido_graph']);
   expect((await client.listTools()).tools.map(tool => tool.name)).toContain('aikido_root');
   await expect(client.callTool({ name: 'aikido_search', arguments: { query: 'x' }, _meta: { 'x-kimono-work-session': 'bad label!' } }))
     .rejects.toThrow(/Invalid work session/);
@@ -150,17 +150,17 @@ it('stdio reads the work session and tool profile from params._meta (a bridge ca
 it('the agent profile lists retrieval tools only; hidden tools stay callable; a header only restricts', async () => {
   const { knowledge } = await project();
   vi.stubEnv('KIMONO_TOOLS', 'agent');
-  expect(listedTools().map(tool => tool.name)).toEqual(['aikido_snapshot', 'aikido_search', 'aikido_structure', 'aikido_file']);
+  expect(listedTools().map(tool => tool.name)).toEqual(['aikido_snapshot', 'aikido_search', 'aikido_structure', 'aikido_file', 'aikido_graph']);
   vi.stubEnv('KIMONO_TOOLS', 'full');
   expect(listedTools().map(tool => tool.name)).toContain('aikido_root');
   vi.stubEnv('KIMONO_TOOLS', 'agent');
-  expect(withRequestContext({ tools: 'full' }, () => listedTools()).length).toBe(4);
+  expect(withRequestContext({ tools: 'full' }, () => listedTools()).length).toBe(5);
   vi.stubEnv('KIMONO_TOOLS', 'full');
   const { connect } = await http(knowledge);
   const agent = await connect({ 'x-kimono-tools': 'agent' });
-  expect((await agent.listTools()).tools.map(tool => tool.name)).toEqual(['aikido_snapshot', 'aikido_search', 'aikido_structure', 'aikido_file']);
+  expect((await agent.listTools()).tools.map(tool => tool.name)).toEqual(['aikido_snapshot', 'aikido_search', 'aikido_structure', 'aikido_file', 'aikido_graph']);
   const root = json(await agent.callTool({ name: 'aikido_root', arguments: { operation: 'status' } }));
-  expect(root.capabilities).toEqual(['work-session', 'bound-session', 'tool-profiles', 'call-journal']);
+  expect(root.capabilities).toEqual(['work-session', 'bound-session', 'tool-profiles', 'call-journal', 'code-graph']);
 }, 60_000);
 
 it('journals one line per call without query, path or content', async () => {
