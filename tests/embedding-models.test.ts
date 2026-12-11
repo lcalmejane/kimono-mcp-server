@@ -89,6 +89,12 @@ describe('embedding policies and persisted selection', () => {
     await expect(runtimeFor(knowledge).call('aikido_models', { operation: 'install', model: '../model', confirmed: true })).rejects.toThrow('Unknown');
     const status = JSON.parse(await runtimeFor(knowledge).call('aikido_models', { operation: 'status', detail: true }));
     expect(status.models.map((model: { id: string }) => model.id)).toEqual([...models.MODEL_IDS]);
+    // K9b: the optional rerankers are listed with licence, model card, size and installed state, never required.
+    expect(status.rerankers).toEqual(models.RERANK_CATALOGUE.map(({ files: _files, ...model }) => ({ ...model, installed: false })));
+    expect(status.requiredModels).not.toContain('bge-reranker-v2-m3');
+    const compact = JSON.parse(await runtimeFor(knowledge).call('aikido_models', { operation: 'status' }));
+    expect(compact.rerankers).toEqual([{ id: 'bge-reranker-v2-m3', policy: 'rerank', license: 'Apache-2.0',
+      card: 'https://huggingface.co/BAAI/bge-reranker-v2-m3', downloadBytes: models.RERANK_CATALOGUE[0]!.downloadBytes, installed: false }]);
   });
 
   it('reflects shared rebuild progress and errors in the model management status', async () => {
