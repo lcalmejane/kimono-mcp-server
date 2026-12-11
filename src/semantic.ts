@@ -9,6 +9,7 @@ import { within, type ChangeReport } from './synchronization.js';
 import { IndexLockedError, indexInfos, processAlive, trackIndex } from './index-basis.js';
 import { nativeDiagnostics } from './diagnostics.js';
 import { semanticWorkerEnabled, semanticWorkerFor, semanticWorkerStatus, shutdownSemanticWorkers, type SemanticWorkerStatus } from './semantic-worker.js';
+import { queryVectors, type QueryVector } from './search-cache.js';
 import {
   EMBEDDING_CATALOGUE, assertEmbeddingMemory, configuredEmbeddingPolicy, corpusComposition, downloadProgress, embeddingPolicy,
   installEmbeddingModel, isCodeSource, modelInstalled, readEmbeddingSettings, resolveEmbedding,
@@ -558,24 +559,40 @@ export class SemanticIndex {
       ?? selection?.profiles[0]?.directory ?? process.env.KIMONO_MODEL_DIR;
     if (!model) throw new Error('Embedding requires KIMONO_MODEL_DIR with a local ONNX model');
     const result = this.pending.then<EmbeddingResult>(async () => {
-      const raw = await invokeSemantic({ operation: 'embed', model, text, usage }, this.knowledge.root,
-        this.workerStatusChanged);
-      if (!record(raw) || raw.engine !== 'embsearch-core' || typeof raw.version !== 'string'
-        || typeof raw.model !== 'string' || raw.usage !== usage || typeof raw.normalized !== 'boolean'
-        || typeof raw.dimensions !== 'number' || !Number.isSafeInteger(raw.dimensions) || raw.dimensions < 1
-        || typeof raw.maxTokens !== 'number' || !Number.isSafeInteger(raw.maxTokens) || raw.maxTokens < 1
-        || !Array.isArray(raw.vector) || raw.vector.length !== raw.dimensions
-        || !raw.vector.every((value: unknown): value is number => typeof value === 'number' && Number.isFinite(value))) {
-        throw new Error('Invalid embedding engine response');
-      }
-      return { engine: 'embsearch-core' as const, version: raw.version, model: raw.model, usage,
-        dimensions: raw.dimensions, normalized: raw.normalized, maxTokens: raw.maxTokens, vector: raw.vector,
-        ...(raw.backend === 'onnx' || raw.backend === 'model2vec' ? { backend: raw.backend } : {}),
-        ...(typeof raw.truncation === 'boolean' ? { truncation: raw.truncation } : {}),
-        ...(raw.runtime ? { runtime: readRuntime(raw.runtime) } : {}) };
+      return this.embedWith(model, text, usage);
     });
     this.pending = result.then(() => undefined, () => undefined);
     return result;
+  }
+
+  /** One embedding by the native engine with the model at `model` (a directory); callers serialize through `pending`. */
+  private async embedWith(model: string, text: string, usage: 'query' | 'document'): Promise<EmbeddingResult> {
+    const raw = await invokeSemantic({ operation: 'embed', model, text, usage }, this.knowledge.root,
+      this.workerStatusChanged);
+    if (!record(raw) || raw.engine !== 'embsearch-core' || typeof raw.version !== 'string'
+      || typeof raw.model !== 'string' || raw.usage !== usage || typeof raw.normalized !== 'boolean'
+      || typeof raw.dimensions !== 'number' || !Number.isSafeInteger(raw.dimensions) || raw.dimensions < 1
+      || typeof raw.maxTokens !== 'number' || !Number.isSafeInteger(raw.maxTokens) || raw.maxTokens < 1
+      || !Array.isArray(raw.vector) || raw.vector.length !== raw.dimensions
+      || !raw.vector.every((value: unknown): value is number => typeof value === 'number' && Number.isFinite(value))) {
+      throw new Error('Invalid embedding engine response');
+    }
+    return { engine: 'embsearch-core' as const, version: raw.version, model: raw.model, usage,
+      dimensions: raw.dimensions, normalized: raw.normalized, maxTokens: raw.maxTokens, vector: raw.vector,
+      ...(raw.backend === 'onnx' || raw.backend === 'model2vec' ? { backend: raw.backend } : {}),
+      ...(typeof raw.truncation === 'boolean' ? { truncation: raw.truncation } : {}),
+      ...(raw.runtime ? { runtime: readRuntime(raw.runtime) } : {}) };
+  }
+
+  /**
+   * Query vector of one embedding profile, through the process-wide cache (keyed by the profile's model, as the
+   * single-model path of planned search). Undefined when the embedding fails: the profile then searches by text.
+   */
+  private profileVector(profile: EmbeddingSelection['profiles'][number], query: string): Promise<QueryVector | undefined> {
+    return queryVectors.get(profile.model, query, async () => {
+      const embedded = await this.embedWith(profile.directory, query, 'query');
+      return { model: embedded.model, vector: embedded.vector };
+    }).catch(() => undefined);
   }
 
   async run(
@@ -660,8 +677,23 @@ export class SemanticIndex {
             this.embeddingStarted = 0;
             this.persist();
           }
-          const output = await this.execute(operation, { ...options, profile: profile.id === 'code' ? 'code' : undefined,
-            refreshed: true, ...(paths ? { paths } : {}) }, undefined, reusableFingerprint, reusableDocuments);
+          const profileOptions: SemanticOptions = { ...options, profile: profile.id === 'code' ? 'code' : undefined,
+            refreshed: true, ...(paths ? { paths } : {}) };
+          // Two profiles: each embeds the query once per process (cache), then searches by vector; a refused vector
+          // (model changed under the same name) is forgotten and that profile searches by text.
+          const vector = operation === 'search' && profiles.length > 1 && options.query && !options.vector
+            ? await this.profileVector(profile, options.query) : undefined;
+          let output: SemanticResult | undefined;
+          if (vector) {
+            const { query: _query, ...byVector } = profileOptions;
+            output = await this.execute(operation, { ...byVector, vector: vector.vector, embeddingModel: vector.model })
+              .catch(error => {
+                if (error instanceof CancelledError) throw error;
+                queryVectors.delete(profile.model, options.query!);
+                return undefined;
+              });
+          }
+          output ??= await this.execute(operation, profileOptions, undefined, reusableFingerprint, reusableDocuments);
           outputs.push(output);
           if (published) {
             published.state = 'done'; published.chunks = output.chunks;
@@ -717,16 +749,7 @@ export class SemanticIndex {
           && (!options.paths || options.paths.includes(entry.path))).map(entry => entry.path),
       } : {}),
     });
-    const fused = new Map<string, SemanticResult['results'][number]>();
-    for (const profile of [document, code]) {
-      profile.results.forEach((result, rank) => {
-        const key = `${result.path}:${result.line}`;
-        const prior = fused.get(key);
-        fused.set(key, { ...result, score: (prior?.score ?? 0) + 1 / (60 + rank + 1) });
-      });
-    }
-    const results = [...fused.values()].sort((a, b) => b.score - a.score
-      || a.path.localeCompare(b.path) || a.line - b.line).slice(0, options.limit ?? 25);
+    const results = fuseByRank([document.results, code.results], options.limit ?? 25);
     const unique = (values: string[]) => [...new Set(values)].sort();
     const combined: SemanticResult = {
       ...document,
@@ -1264,17 +1287,27 @@ function validModelInfo(value: unknown): value is Record<string, unknown> {
   return true;
 }
 
+/**
+ * Reciprocal-rank fusion of embedding profiles (k = 60). A tie (the n-th passage of two profiles) keeps the order of
+ * the lists, then each list's own order: never the file name, which used to put `CHANGELOG.md`, `README*` and `docs/`
+ * before `src/`. Planned search splits the result back per profile and re-fuses it with its own weights.
+ */
+function fuseByRank(lists: ReadonlyArray<SemanticResult['results']>, limit: number): SemanticResult['results'] {
+  const fused = new Map<string, { result: SemanticResult['results'][number]; list: number; rank: number }>();
+  lists.forEach((results, list) => results.forEach((result, rank) => {
+    const key = `${result.path}:${result.line}`, prior = fused.get(key);
+    fused.set(key, prior ? { ...prior, result: { ...prior.result, score: prior.result.score + 1 / (60 + rank + 1) } }
+      : { result: { ...result, score: 1 / (60 + rank + 1) }, list, rank });
+  }));
+  return [...fused.values()].sort((a, b) => b.result.score - a.result.score || a.rank - b.rank || a.list - b.list)
+    .slice(0, limit).map(item => item.result);
+}
+
 function combineProfiles(profiles: SemanticResult[], limit: number): SemanticResult {
   const first = profiles[0];
   if (!first) throw new Error('No embedding profile selected.');
   if (profiles.length === 1) return first;
-  const fused = new Map<string, SemanticResult['results'][number]>();
-  for (const profile of profiles) profile.results.forEach((result, rank) => {
-    const key = `${result.path}:${result.line}`, prior = fused.get(key);
-    fused.set(key, { ...result, score: (prior?.score ?? 0) + 1 / (60 + rank + 1) });
-  });
-  const results = [...fused.values()].sort((a, b) => b.score - a.score
-    || a.path.localeCompare(b.path) || a.line - b.line).slice(0, limit);
+  const results = fuseByRank(profiles.map(profile => profile.results), limit);
   const paths = (kind: keyof ChangeReport) => [...new Set(profiles.flatMap(profile => profile.changes[kind]))].sort();
   return { ...first, model: profiles.map(profile => profile.model).join('+'),
     version: profiles.map(profile => profile.version).join('+'),

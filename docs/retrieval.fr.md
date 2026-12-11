@@ -232,25 +232,34 @@ l'embedding de la requête.
      nom de symbole, et le passage ou le fichier qui le définit est divisé par
      deux ;
    - la **centralité** dans le graphe, `1 + 0,1 × log(1 + backlinks) / log(33)`,
-     quand un graphe de code du snapshot fournit déjà le nombre de backlinks.
+     quand un graphe de code du snapshot fournit déjà le nombre de backlinks :
+     dès qu'`aikido_graph` (ou `expand=graph`, `pack`) a construit le graphe
+     d'un snapshot, ses recherches en tiennent compte jusqu'à sa fermeture ; une
+     recherche ne construit jamais de graphe.
    Les relations du vocabulaire projet (`is_a`, `see_also`) restent dans le
    score texte avec `0,4 × poids` (0,5 à un saut, 0,25 à deux) au lieu d'être
    écartées.
 4. **Diversité (D3).** Un passage par symbole ; le n-ième passage d'un fichier
    est divisé par `1 + 0,5 n`.
 
-Chaque résultat garde sa décomposition dans `scoreDetails` (critères texte,
-`fusion`, `role`, `roleMultiplier`, `location`, `structure`, `ontology`, `usage`,
-`centrality`, `documentMultiplier`) ; les métadonnées de la recherche donnent la
-cible de la requête et le classement appliqué.
+La décomposition du score (`scoreDetails` : critères texte, `fusion`, `role`,
+`roleMultiplier`, `location`, `structure`, `ontology`, `usage`, `centrality`,
+`documentMultiplier`) apparaît avec `detail=locations`, pour le meilleur passage
+de chaque fichier, et avec `detail=excerpts`, pour chaque passage. Seuls les
+champs non nuls sont donnés, arrondis à trois décimales ; un multiplicateur
+neutre (1) est omis. Le format `compact` ne la contient pas. Les métadonnées de
+la recherche donnent la cible de la requête et le classement appliqué.
 
 Les poids ont été calibrés une fois sur le benchmark code-graph (28 cas FR/EN,
 `benchmarks/results/code-graph-k5.md`) et restent fixes à l'exécution. Ils sont
 peu nombreux et ronds : l'optimum mesuré ne bougeait que d'un ou deux cas entre
 valeurs voisines.
 
-Quand l'index sémantique n'a qu'un modèle, le vecteur de la requête est réutilisé
-d'un snapshot à l'autre (LRU du processus, clé modèle et texte, 256 entrées).
+Le vecteur de la requête est réutilisé d'un snapshot à l'autre (LRU du
+processus, clé modèle et texte, 256 entrées). Avec deux profils d'embedding
+(`auto-speed` sur un dépôt mixte), chaque profil calcule le vecteur une fois avec
+son propre modèle puis cherche par vecteur ; leurs listes sont fusionnées par rang
+seul, sans départage par nom de fichier.
 
 ## Lire les passages sélectionnés
 

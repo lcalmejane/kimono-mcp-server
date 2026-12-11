@@ -215,15 +215,20 @@ not retrieve omitted hits from an already executed query.
      imports or references it counts as a symbol name, and the passage or file
      that defines it is halved;
    - the **graph** centrality `1 + 0.1 × log(1 + backlinks) / log(33)`, when a
-     code graph of the snapshot already provides backlink counts.
+     code graph of the snapshot already provides backlink counts: once
+     `aikido_graph` (or `expand=graph`, `pack`) has built a snapshot's graph,
+     its searches use it until the snapshot closes; a search never builds one.
    Project vocabulary relations (`is_a`, `see_also`) are kept in the text score
    with `0.4 × weight` (0.5 at one hop, 0.25 at two) instead of being dropped.
 4. **Diversity (D3).** One passage per symbol; the n-th passage of a file is
    divided by `1 + 0.5 n`.
 
-Each result keeps its decomposition in `scoreDetails` (text features, `fusion`,
-`role`, `roleMultiplier`, `location`, `structure`, `ontology`, `usage`,
-`centrality`, `documentMultiplier`); the search metadata gives the query target
+The score decomposition (`scoreDetails`: text features, `fusion`, `role`,
+`roleMultiplier`, `location`, `structure`, `ontology`, `usage`, `centrality`,
+`documentMultiplier`) comes with `detail=locations`, for the best passage of
+each file, and with `detail=excerpts`, for each passage. Only non-null fields
+are given, rounded to three decimals; a neutral multiplier (1) is left out. The
+`compact` form does not carry it. The search metadata gives the query target
 and the ranking used.
 
 The weights were calibrated once on the code-graph benchmark (28 FR/EN cases,
@@ -231,8 +236,10 @@ The weights were calibrated once on the code-graph benchmark (28 FR/EN cases,
 few and round: the measured optimum moved by one or two cases between
 neighbouring values.
 
-When the semantic index has a single model, the query vector is reused across
-snapshots (process-wide LRU keyed by model and text, 256 entries).
+The query vector is reused across snapshots (process-wide LRU keyed by model
+and text, 256 entries). With two embedding profiles (`auto-speed` on a mixed
+repository), each profile embeds the query once with its own model and searches
+by vector; their lists are fused by rank alone, never broken on the file name.
 
 ## Read selected passages
 

@@ -7,6 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { corpusConfig } from '../src/corpus-config.js';
 import { AikidoKnowledgeBase } from '../src/knowledge.js';
 import { runtimeFor } from '../src/runtime-tools.js';
+import { backlinkLookup } from '../src/scoring.js';
+import { snapshotsFor } from '../src/snapshots.js';
 import { FAKE_ANALYZE, FILES } from './helpers/graph-fixture.js';
 
 const codeGraph = JSON.parse(readFileSync(path.resolve(import.meta.dirname, '../schemas/code-graph-1.schema.json'), 'utf8'));
@@ -232,5 +234,43 @@ describe.skipIf(!realBinary || !existsSync(realBinary))('aikido_graph with the n
     const outline = await call('aikido_file', { operation: 'outline', path: 'src/b.ts', detail: 'signatures' });
     expect(outline.symbols[0]).toMatchObject({ name: 'helper', kind: 'function', startLine: 1, endLine: 3 });
     expect(outline.symbols[0].signature).toContain('helper(x: number)');
+  });
+});
+
+describe('ranking centrality and score decomposition (K5b)', () => {
+  it('lends backlink counts to ranking once a snapshot graph is built, and shows the decomposition with detail=locations', async () => {
+    const { snapshotId } = await call('aikido_snapshot', { operation: 'begin' });
+    const corpus = await snapshotsFor(knowledge).withSnapshot(snapshotId, async snapshot => snapshot.knowledge);
+    const located = async (query: string) => (await call('aikido_search', { snapshotId, query, mode: 'text', detail: 'locations' }))
+      .results.find((item: { path: string }) => item.path === 'src/b.ts');
+    // No graph yet: a search never builds one, so no centrality.
+    const before = await located('helper');
+    expect(backlinkLookup(corpus)).toBeUndefined();
+    expect(before.scoreDetails).toMatchObject({ role: 'source' });
+    expect(before.scoreDetails.centrality).toBeUndefined();
+    expect(Object.values(before.scoreDetails).every(value => value !== 0 && value !== null)).toBe(true);
+
+    await graph({ operation: 'tree', snapshotId });
+    expect(backlinkLookup(corpus)?.('src/b.ts')).toBeGreaterThan(0);
+    const after = await located('helper function');
+    expect(after.scoreDetails.centrality).toBeGreaterThan(0);
+
+    // compact keeps its exact form; excerpts carry the same rounded, non-null decomposition per passage.
+    const compact = await runtimeFor(knowledge).call('aikido_search', { snapshotId, query: 'helper', mode: 'text' });
+    expect(compact).not.toContain('scoreDetails');
+    const excerpts = await call('aikido_search', { snapshotId, query: 'helper', mode: 'text', detail: 'excerpts' });
+    const details = excerpts.results[0].scoreDetails as Record<string, unknown>;
+    expect(Object.values(details).every(value => value !== 0)).toBe(true);
+    expect(Object.values(details).filter(value => typeof value === 'number')
+      .every(value => Number((value as number).toFixed(3)) === value)).toBe(true);
+
+    await call('aikido_snapshot', { operation: 'end', snapshotId });
+    expect(backlinkLookup(corpus)).toBeUndefined();
+  });
+
+  it('keeps locations within maxBytes with the decomposition', async () => {
+    const raw = await runtimeFor(knowledge).call('aikido_search', { query: 'helper', mode: 'text', detail: 'locations', maxBytes: 2048, limit: 100 });
+    expect(Buffer.byteLength(raw)).toBeLessThanOrEqual(2048);
+    expect(JSON.parse(raw).results[0].scoreDetails).toEqual(expect.any(Object));
   });
 });
