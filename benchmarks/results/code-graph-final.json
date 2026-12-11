@@ -1,0 +1,1946 @@
+{
+  "benchmark": "code-graph",
+  "label": "final",
+  "createdAt": "2026-12-11T02:18:20.824Z",
+  "note": "Summary of the final wave (plan §7.6). Raw runs: code-graph-final-official, code-graph-final-rerank, code-graph-glossary-*; references code-graph-baseline (K0), -k5, -k9. K0 ran without warm-up: its first call per mode included model loading, which only weighs on p95.",
+  "runs": {
+    "baseline": {
+      "label": "baseline",
+      "kimonoCommit": "a6f69f0",
+      "createdAt": "2026-12-10T23:26:02.390Z",
+      "rerank": false,
+      "warmup": false,
+      "enrich": true,
+      "corpus": "a6f69f00dfc7d634c9a775d408518412d204d2e2",
+      "suites": {
+        "code": {
+          "error": null,
+          "modes": {
+            "text": {
+              "n": 28,
+              "failed": 0,
+              "hitAt1": 6,
+              "hitAt3": 10,
+              "hitAt10": 19,
+              "mrr": 0.341,
+              "medianMs": 23.2,
+              "p95Ms": 81.8,
+              "slices": {
+                "code": {
+                  "n": 20,
+                  "failed": 0,
+                  "hitAt1": 4,
+                  "hitAt3": 7,
+                  "hitAt10": 13,
+                  "mrr": 0.315,
+                  "medianMs": 29.9,
+                  "p95Ms": 81.8
+                },
+                "lang:fr": {
+                  "n": 13,
+                  "failed": 0,
+                  "hitAt1": 1,
+                  "hitAt3": 2,
+                  "hitAt10": 6,
+                  "mrr": 0.18,
+                  "medianMs": 21,
+                  "p95Ms": 204.2
+                },
+                "lang:en": {
+                  "n": 15,
+                  "failed": 0,
+                  "hitAt1": 5,
+                  "hitAt3": 8,
+                  "hitAt10": 13,
+                  "mrr": 0.481,
+                  "medianMs": 25.6,
+                  "p95Ms": 81.8
+                },
+                "graph": {
+                  "n": 4,
+                  "failed": 0,
+                  "hitAt1": 0,
+                  "hitAt3": 1,
+                  "hitAt10": 3,
+                  "mrr": 0.25,
+                  "medianMs": 24.9,
+                  "p95Ms": 25.2
+                },
+                "concept": {
+                  "n": 4,
+                  "failed": 0,
+                  "hitAt1": 2,
+                  "hitAt3": 2,
+                  "hitAt10": 3,
+                  "mrr": 0.563,
+                  "medianMs": 20.3,
+                  "p95Ms": 22.9
+                }
+              }
+            },
+            "semantic": {
+              "n": 28,
+              "failed": 0,
+              "hitAt1": 0,
+              "hitAt3": 8,
+              "hitAt10": 15,
+              "mrr": 0.181,
+              "medianMs": 7.6,
+              "p95Ms": 8.5,
+              "slices": {
+                "code": {
+                  "n": 20,
+                  "failed": 0,
+                  "hitAt1": 0,
+                  "hitAt3": 7,
+                  "hitAt10": 14,
+                  "mrr": 0.228,
+                  "medianMs": 7.6,
+                  "p95Ms": 8.5
+                },
+                "lang:fr": {
+                  "n": 13,
+                  "failed": 0,
+                  "hitAt1": 0,
+                  "hitAt3": 0,
+                  "hitAt10": 5,
+                  "mrr": 0.066,
+                  "medianMs": 7.6,
+                  "p95Ms": 18
+                },
+                "lang:en": {
+                  "n": 15,
+                  "failed": 0,
+                  "hitAt1": 0,
+                  "hitAt3": 8,
+                  "hitAt10": 10,
+                  "mrr": 0.281,
+                  "medianMs": 7.4,
+                  "p95Ms": 8.2
+                },
+                "graph": {
+                  "n": 4,
+                  "failed": 0,
+                  "hitAt1": 0,
+                  "hitAt3": 0,
+                  "hitAt10": 0,
+                  "mrr": 0,
+                  "medianMs": 7.3,
+                  "p95Ms": 7.5
+                },
+                "concept": {
+                  "n": 4,
+                  "failed": 0,
+                  "hitAt1": 0,
+                  "hitAt3": 1,
+                  "hitAt10": 1,
+                  "mrr": 0.125,
+                  "medianMs": 7.7,
+                  "p95Ms": 8.5
+                }
+              }
+            },
+            "hybrid": {
+              "n": 28,
+              "failed": 0,
+              "hitAt1": 2,
+              "hitAt3": 9,
+              "hitAt10": 19,
+              "mrr": 0.251,
+              "medianMs": 21.6,
+              "p95Ms": 44.3,
+              "slices": {
+                "code": {
+                  "n": 20,
+                  "failed": 0,
+                  "hitAt1": 2,
+                  "hitAt3": 6,
+                  "hitAt10": 13,
+                  "mrr": 0.262,
+                  "medianMs": 26.7,
+                  "p95Ms": 44.3
+                },
+                "lang:fr": {
+                  "n": 13,
+                  "failed": 0,
+                  "hitAt1": 0,
+                  "hitAt3": 2,
+                  "hitAt10": 6,
+                  "mrr": 0.11,
+                  "medianMs": 19.8,
+                  "p95Ms": 42.3
+                },
+                "lang:en": {
+                  "n": 15,
+                  "failed": 0,
+                  "hitAt1": 2,
+                  "hitAt3": 7,
+                  "hitAt10": 13,
+                  "mrr": 0.373,
+                  "medianMs": 26.4,
+                  "p95Ms": 71.7
+                },
+                "graph": {
+                  "n": 4,
+                  "failed": 0,
+                  "hitAt1": 0,
+                  "hitAt3": 1,
+                  "hitAt10": 3,
+                  "mrr": 0.161,
+                  "medianMs": 17.1,
+                  "p95Ms": 26.4
+                },
+                "concept": {
+                  "n": 4,
+                  "failed": 0,
+                  "hitAt1": 0,
+                  "hitAt3": 2,
+                  "hitAt10": 3,
+                  "mrr": 0.286,
+                  "medianMs": 19.6,
+                  "p95Ms": 21.3
+                }
+              }
+            }
+          }
+        },
+        "enterprise-rag": {
+          "error": null,
+          "modes": {
+            "text": {
+              "n": 29,
+              "failed": 0,
+              "hitAt1": 0,
+              "hitAt3": 1,
+              "hitAt10": 1,
+              "mrr": 0.017,
+              "medianMs": 854.7,
+              "p95Ms": 1354.3,
+              "slices": {
+                "semantic": {
+                  "n": 29,
+                  "failed": 0,
+                  "hitAt1": 0,
+                  "hitAt3": 1,
+                  "hitAt10": 1,
+                  "mrr": 0.017,
+                  "medianMs": 854.7,
+                  "p95Ms": 1354.3
+                }
+              }
+            },
+            "semantic": {
+              "n": 29,
+              "failed": 0,
+              "hitAt1": 0,
+              "hitAt3": 1,
+              "hitAt10": 4,
+              "mrr": 0.029,
+              "medianMs": 653.1,
+              "p95Ms": 2285,
+              "slices": {
+                "semantic": {
+                  "n": 29,
+                  "failed": 0,
+                  "hitAt1": 0,
+                  "hitAt3": 1,
+                  "hitAt10": 4,
+                  "mrr": 0.029,
+                  "medianMs": 653.1,
+                  "p95Ms": 2285
+                }
+              }
+            },
+            "hybrid": {
+              "n": 29,
+              "failed": 0,
+              "hitAt1": 0,
+              "hitAt3": 1,
+              "hitAt10": 4,
+              "mrr": 0.024,
+              "medianMs": 846.5,
+              "p95Ms": 936.7,
+              "slices": {
+                "semantic": {
+                  "n": 29,
+                  "failed": 0,
+                  "hitAt1": 0,
+                  "hitAt3": 1,
+                  "hitAt10": 4,
+                  "mrr": 0.024,
+                  "medianMs": 846.5,
+                  "p95Ms": 936.7
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "k5": {
+      "label": "k5",
+      "kimonoCommit": "cf3bf62",
+      "createdAt": "2026-12-11T00:53:59.726Z",
+      "rerank": false,
+      "warmup": false,
+      "enrich": true,
+      "corpus": "a6f69f00dfc7d634c9a775d408518412d204d2e2",
+      "suites": {
+        "code": {
+          "error": null,
+          "modes": {
+            "text": {
+              "n": 28,
+              "failed": 0,
+              "hitAt1": 10,
+              "hitAt3": 20,
+              "hitAt10": 22,
+              "mrr": 0.528,
+              "medianMs": 21.3,
+              "p95Ms": 71.8,
+              "slices": {
+                "code": {
+                  "n": 20,
+                  "failed": 0,
+                  "hitAt1": 5,
+                  "hitAt3": 13,
+                  "hitAt10": 15,
+                  "mrr": 0.439,
+                  "medianMs": 27.4,
+                  "p95Ms": 71.8
+                },
+                "lang:fr": {
+                  "n": 13,
+                  "failed": 0,
+                  "hitAt1": 4,
+                  "hitAt3": 5,
+                  "hitAt10": 7,
+                  "mrr": 0.355,
+                  "medianMs": 20.3,
+                  "p95Ms": 174.6
+                },
+                "lang:en": {
+                  "n": 15,
+                  "failed": 0,
+                  "hitAt1": 6,
+                  "hitAt3": 15,
+                  "hitAt10": 15,
+                  "mrr": 0.678,
+                  "medianMs": 27.4,
+                  "p95Ms": 71.8
+                },
+                "graph": {
+                  "n": 4,
+                  "failed": 0,
+                  "hitAt1": 2,
+                  "hitAt3": 4,
+                  "hitAt10": 4,
+                  "mrr": 0.75,
+                  "medianMs": 17.9,
+                  "p95Ms": 27.5
+                },
+                "concept": {
+                  "n": 4,
+                  "failed": 0,
+                  "hitAt1": 3,
+                  "hitAt3": 3,
+                  "hitAt10": 3,
+                  "mrr": 0.75,
+                  "medianMs": 19.1,
+                  "p95Ms": 20.6
+                }
+              }
+            },
+            "semantic": {
+              "n": 28,
+              "failed": 0,
+              "hitAt1": 17,
+              "hitAt3": 18,
+              "hitAt10": 20,
+              "mrr": 0.638,
+              "medianMs": 10.3,
+              "p95Ms": 11.6,
+              "slices": {
+                "code": {
+                  "n": 20,
+                  "failed": 0,
+                  "hitAt1": 14,
+                  "hitAt3": 15,
+                  "hitAt10": 17,
+                  "mrr": 0.743,
+                  "medianMs": 10.6,
+                  "p95Ms": 11.6
+                },
+                "lang:fr": {
+                  "n": 13,
+                  "failed": 0,
+                  "hitAt1": 5,
+                  "hitAt3": 6,
+                  "hitAt10": 7,
+                  "mrr": 0.432,
+                  "medianMs": 10.5,
+                  "p95Ms": 23.7
+                },
+                "lang:en": {
+                  "n": 15,
+                  "failed": 0,
+                  "hitAt1": 12,
+                  "hitAt3": 12,
+                  "hitAt10": 13,
+                  "mrr": 0.817,
+                  "medianMs": 10.1,
+                  "p95Ms": 11.3
+                },
+                "graph": {
+                  "n": 4,
+                  "failed": 0,
+                  "hitAt1": 0,
+                  "hitAt3": 0,
+                  "hitAt10": 0,
+                  "mrr": 0,
+                  "medianMs": 10.1,
+                  "p95Ms": 10.3
+                },
+                "concept": {
+                  "n": 4,
+                  "failed": 0,
+                  "hitAt1": 3,
+                  "hitAt3": 3,
+                  "hitAt10": 3,
+                  "mrr": 0.75,
+                  "medianMs": 10,
+                  "p95Ms": 10.4
+                }
+              }
+            },
+            "hybrid": {
+              "n": 28,
+              "failed": 0,
+              "hitAt1": 15,
+              "hitAt3": 22,
+              "hitAt10": 23,
+              "mrr": 0.646,
+              "medianMs": 24.7,
+              "p95Ms": 43.9,
+              "slices": {
+                "code": {
+                  "n": 20,
+                  "failed": 0,
+                  "hitAt1": 11,
+                  "hitAt3": 16,
+                  "hitAt10": 16,
+                  "mrr": 0.658,
+                  "medianMs": 28.2,
+                  "p95Ms": 43.9
+                },
+                "lang:fr": {
+                  "n": 13,
+                  "failed": 0,
+                  "hitAt1": 4,
+                  "hitAt3": 7,
+                  "hitAt10": 8,
+                  "mrr": 0.417,
+                  "medianMs": 23.4,
+                  "p95Ms": 43.9
+                },
+                "lang:en": {
+                  "n": 15,
+                  "failed": 0,
+                  "hitAt1": 11,
+                  "hitAt3": 15,
+                  "hitAt10": 15,
+                  "mrr": 0.844,
+                  "medianMs": 28.2,
+                  "p95Ms": 68.8
+                },
+                "graph": {
+                  "n": 4,
+                  "failed": 0,
+                  "hitAt1": 1,
+                  "hitAt3": 3,
+                  "hitAt10": 4,
+                  "mrr": 0.479,
+                  "medianMs": 24,
+                  "p95Ms": 28.1
+                },
+                "concept": {
+                  "n": 4,
+                  "failed": 0,
+                  "hitAt1": 3,
+                  "hitAt3": 3,
+                  "hitAt10": 3,
+                  "mrr": 0.75,
+                  "medianMs": 21.8,
+                  "p95Ms": 25.7
+                }
+              }
+            }
+          }
+        },
+        "enterprise-rag": {
+          "error": null,
+          "modes": {
+            "text": {
+              "n": 29,
+              "failed": 0,
+              "hitAt1": 0,
+              "hitAt3": 1,
+              "hitAt10": 1,
+              "mrr": 0.017,
+              "medianMs": 691,
+              "p95Ms": 773.5,
+              "slices": {
+                "semantic": {
+                  "n": 29,
+                  "failed": 0,
+                  "hitAt1": 0,
+                  "hitAt3": 1,
+                  "hitAt10": 1,
+                  "mrr": 0.017,
+                  "medianMs": 691,
+                  "p95Ms": 773.5
+                }
+              }
+            },
+            "semantic": {
+              "n": 29,
+              "failed": 0,
+              "hitAt1": 1,
+              "hitAt3": 3,
+              "hitAt10": 4,
+              "mrr": 0.072,
+              "medianMs": 355.8,
+              "p95Ms": 433.5,
+              "slices": {
+                "semantic": {
+                  "n": 29,
+                  "failed": 0,
+                  "hitAt1": 1,
+                  "hitAt3": 3,
+                  "hitAt10": 4,
+                  "mrr": 0.072,
+                  "medianMs": 355.8,
+                  "p95Ms": 433.5
+                }
+              }
+            },
+            "hybrid": {
+              "n": 29,
+              "failed": 0,
+              "hitAt1": 1,
+              "hitAt3": 3,
+              "hitAt10": 5,
+              "mrr": 0.074,
+              "medianMs": 850.7,
+              "p95Ms": 994.9,
+              "slices": {
+                "semantic": {
+                  "n": 29,
+                  "failed": 0,
+                  "hitAt1": 1,
+                  "hitAt3": 3,
+                  "hitAt10": 5,
+                  "mrr": 0.074,
+                  "medianMs": 850.7,
+                  "p95Ms": 994.9
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "k9": {
+      "label": "k9",
+      "kimonoCommit": "c69a37b",
+      "createdAt": "2026-12-11T01:14:11.007Z",
+      "rerank": false,
+      "warmup": false,
+      "enrich": true,
+      "corpus": "a6f69f00dfc7d634c9a775d408518412d204d2e2",
+      "suites": {
+        "code": {
+          "error": null,
+          "modes": {
+            "text": {
+              "n": 28,
+              "failed": 0,
+              "hitAt1": 10,
+              "hitAt3": 20,
+              "hitAt10": 22,
+              "mrr": 0.528,
+              "medianMs": 24.6,
+              "p95Ms": 80.8,
+              "slices": {
+                "code": {
+                  "n": 20,
+                  "failed": 0,
+                  "hitAt1": 5,
+                  "hitAt3": 13,
+                  "hitAt10": 15,
+                  "mrr": 0.439,
+                  "medianMs": 30.3,
+                  "p95Ms": 80.8
+                },
+                "lang:fr": {
+                  "n": 13,
+                  "failed": 0,
+                  "hitAt1": 4,
+                  "hitAt3": 5,
+                  "hitAt10": 7,
+                  "mrr": 0.355,
+                  "medianMs": 22,
+                  "p95Ms": 258.5
+                },
+                "lang:en": {
+                  "n": 15,
+                  "failed": 0,
+                  "hitAt1": 6,
+                  "hitAt3": 15,
+                  "hitAt10": 15,
+                  "mrr": 0.678,
+                  "medianMs": 29.5,
+                  "p95Ms": 80.8
+                },
+                "graph": {
+                  "n": 4,
+                  "failed": 0,
+                  "hitAt1": 2,
+                  "hitAt3": 4,
+                  "hitAt10": 4,
+                  "mrr": 0.75,
+                  "medianMs": 17.6,
+                  "p95Ms": 29.5
+                },
+                "concept": {
+                  "n": 4,
+                  "failed": 0,
+                  "hitAt1": 3,
+                  "hitAt3": 3,
+                  "hitAt10": 3,
+                  "mrr": 0.75,
+                  "medianMs": 19.8,
+                  "p95Ms": 23.9
+                }
+              }
+            },
+            "semantic": {
+              "n": 28,
+              "failed": 0,
+              "hitAt1": 17,
+              "hitAt3": 18,
+              "hitAt10": 20,
+              "mrr": 0.638,
+              "medianMs": 13.3,
+              "p95Ms": 16.4,
+              "slices": {
+                "code": {
+                  "n": 20,
+                  "failed": 0,
+                  "hitAt1": 14,
+                  "hitAt3": 15,
+                  "hitAt10": 17,
+                  "mrr": 0.743,
+                  "medianMs": 13.4,
+                  "p95Ms": 16.4
+                },
+                "lang:fr": {
+                  "n": 13,
+                  "failed": 0,
+                  "hitAt1": 5,
+                  "hitAt3": 6,
+                  "hitAt10": 7,
+                  "mrr": 0.432,
+                  "medianMs": 13.5,
+                  "p95Ms": 27.1
+                },
+                "lang:en": {
+                  "n": 15,
+                  "failed": 0,
+                  "hitAt1": 12,
+                  "hitAt3": 12,
+                  "hitAt10": 13,
+                  "mrr": 0.817,
+                  "medianMs": 12.9,
+                  "p95Ms": 16.4
+                },
+                "graph": {
+                  "n": 4,
+                  "failed": 0,
+                  "hitAt1": 0,
+                  "hitAt3": 0,
+                  "hitAt10": 0,
+                  "mrr": 0,
+                  "medianMs": 12.8,
+                  "p95Ms": 13.6
+                },
+                "concept": {
+                  "n": 4,
+                  "failed": 0,
+                  "hitAt1": 3,
+                  "hitAt3": 3,
+                  "hitAt10": 3,
+                  "mrr": 0.75,
+                  "medianMs": 13.6,
+                  "p95Ms": 13.8
+                }
+              }
+            },
+            "hybrid": {
+              "n": 28,
+              "failed": 0,
+              "hitAt1": 15,
+              "hitAt3": 22,
+              "hitAt10": 23,
+              "mrr": 0.646,
+              "medianMs": 25.3,
+              "p95Ms": 46.8,
+              "slices": {
+                "code": {
+                  "n": 20,
+                  "failed": 0,
+                  "hitAt1": 11,
+                  "hitAt3": 16,
+                  "hitAt10": 16,
+                  "mrr": 0.658,
+                  "medianMs": 28.1,
+                  "p95Ms": 46.8
+                },
+                "lang:fr": {
+                  "n": 13,
+                  "failed": 0,
+                  "hitAt1": 4,
+                  "hitAt3": 7,
+                  "hitAt10": 8,
+                  "mrr": 0.417,
+                  "medianMs": 24,
+                  "p95Ms": 44.3
+                },
+                "lang:en": {
+                  "n": 15,
+                  "failed": 0,
+                  "hitAt1": 11,
+                  "hitAt3": 15,
+                  "hitAt10": 15,
+                  "mrr": 0.844,
+                  "medianMs": 30.6,
+                  "p95Ms": 75.8
+                },
+                "graph": {
+                  "n": 4,
+                  "failed": 0,
+                  "hitAt1": 1,
+                  "hitAt3": 3,
+                  "hitAt10": 4,
+                  "mrr": 0.479,
+                  "medianMs": 22.5,
+                  "p95Ms": 34.2
+                },
+                "concept": {
+                  "n": 4,
+                  "failed": 0,
+                  "hitAt1": 3,
+                  "hitAt3": 3,
+                  "hitAt10": 3,
+                  "mrr": 0.75,
+                  "medianMs": 21.8,
+                  "p95Ms": 25.3
+                }
+              }
+            }
+          }
+        },
+        "enterprise-rag": {
+          "error": null,
+          "modes": {
+            "text": {
+              "n": 29,
+              "failed": 0,
+              "hitAt1": 0,
+              "hitAt3": 1,
+              "hitAt10": 1,
+              "mrr": 0.017,
+              "medianMs": 696.2,
+              "p95Ms": 806.1,
+              "slices": {
+                "semantic": {
+                  "n": 29,
+                  "failed": 0,
+                  "hitAt1": 0,
+                  "hitAt3": 1,
+                  "hitAt10": 1,
+                  "mrr": 0.017,
+                  "medianMs": 696.2,
+                  "p95Ms": 806.1
+                }
+              }
+            },
+            "semantic": {
+              "n": 29,
+              "failed": 0,
+              "hitAt1": 1,
+              "hitAt3": 3,
+              "hitAt10": 4,
+              "mrr": 0.072,
+              "medianMs": 339.1,
+              "p95Ms": 734.8,
+              "slices": {
+                "semantic": {
+                  "n": 29,
+                  "failed": 0,
+                  "hitAt1": 1,
+                  "hitAt3": 3,
+                  "hitAt10": 4,
+                  "mrr": 0.072,
+                  "medianMs": 339.1,
+                  "p95Ms": 734.8
+                }
+              }
+            },
+            "hybrid": {
+              "n": 29,
+              "failed": 0,
+              "hitAt1": 1,
+              "hitAt3": 3,
+              "hitAt10": 5,
+              "mrr": 0.074,
+              "medianMs": 850.7,
+              "p95Ms": 980.7,
+              "slices": {
+                "semantic": {
+                  "n": 29,
+                  "failed": 0,
+                  "hitAt1": 1,
+                  "hitAt3": 3,
+                  "hitAt10": 5,
+                  "mrr": 0.074,
+                  "medianMs": 850.7,
+                  "p95Ms": 980.7
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "final-official": {
+      "label": "final",
+      "kimonoCommit": "a9843f5",
+      "createdAt": "2026-12-11T02:08:55.588Z",
+      "rerank": false,
+      "warmup": true,
+      "enrich": true,
+      "corpus": "a6f69f00dfc7d634c9a775d408518412d204d2e2",
+      "suites": {
+        "code": {
+          "error": null,
+          "modes": {
+            "text": {
+              "n": 28,
+              "failed": 0,
+              "hitAt1": 10,
+              "hitAt3": 20,
+              "hitAt10": 22,
+              "mrr": 0.528,
+              "medianMs": 20.9,
+              "p95Ms": 42.2,
+              "slices": {
+                "code": {
+                  "n": 20,
+                  "failed": 0,
+                  "hitAt1": 5,
+                  "hitAt3": 13,
+                  "hitAt10": 15,
+                  "mrr": 0.439,
+                  "medianMs": 23.7,
+                  "p95Ms": 42.2
+                },
+                "lang:fr": {
+                  "n": 13,
+                  "failed": 0,
+                  "hitAt1": 4,
+                  "hitAt3": 5,
+                  "hitAt10": 7,
+                  "mrr": 0.355,
+                  "medianMs": 20.2,
+                  "p95Ms": 41.7
+                },
+                "lang:en": {
+                  "n": 15,
+                  "failed": 0,
+                  "hitAt1": 6,
+                  "hitAt3": 15,
+                  "hitAt10": 15,
+                  "mrr": 0.678,
+                  "medianMs": 26.6,
+                  "p95Ms": 70.4
+                },
+                "graph": {
+                  "n": 4,
+                  "failed": 0,
+                  "hitAt1": 2,
+                  "hitAt3": 4,
+                  "hitAt10": 4,
+                  "mrr": 0.75,
+                  "medianMs": 17,
+                  "p95Ms": 26.6
+                },
+                "concept": {
+                  "n": 4,
+                  "failed": 0,
+                  "hitAt1": 3,
+                  "hitAt3": 3,
+                  "hitAt10": 3,
+                  "mrr": 0.75,
+                  "medianMs": 19.9,
+                  "p95Ms": 20.9
+                }
+              }
+            },
+            "semantic": {
+              "n": 28,
+              "failed": 0,
+              "hitAt1": 17,
+              "hitAt3": 18,
+              "hitAt10": 20,
+              "mrr": 0.638,
+              "medianMs": 11.5,
+              "p95Ms": 12.6,
+              "slices": {
+                "code": {
+                  "n": 20,
+                  "failed": 0,
+                  "hitAt1": 14,
+                  "hitAt3": 15,
+                  "hitAt10": 17,
+                  "mrr": 0.743,
+                  "medianMs": 11.7,
+                  "p95Ms": 12.6
+                },
+                "lang:fr": {
+                  "n": 13,
+                  "failed": 0,
+                  "hitAt1": 5,
+                  "hitAt3": 6,
+                  "hitAt10": 7,
+                  "mrr": 0.432,
+                  "medianMs": 11.5,
+                  "p95Ms": 21.8
+                },
+                "lang:en": {
+                  "n": 15,
+                  "failed": 0,
+                  "hitAt1": 12,
+                  "hitAt3": 12,
+                  "hitAt10": 13,
+                  "mrr": 0.817,
+                  "medianMs": 11.4,
+                  "p95Ms": 12.6
+                },
+                "graph": {
+                  "n": 4,
+                  "failed": 0,
+                  "hitAt1": 0,
+                  "hitAt3": 0,
+                  "hitAt10": 0,
+                  "mrr": 0,
+                  "medianMs": 11.1,
+                  "p95Ms": 11.5
+                },
+                "concept": {
+                  "n": 4,
+                  "failed": 0,
+                  "hitAt1": 3,
+                  "hitAt3": 3,
+                  "hitAt10": 3,
+                  "mrr": 0.75,
+                  "medianMs": 11.2,
+                  "p95Ms": 11.6
+                }
+              }
+            },
+            "hybrid": {
+              "n": 28,
+              "failed": 0,
+              "hitAt1": 15,
+              "hitAt3": 22,
+              "hitAt10": 23,
+              "mrr": 0.646,
+              "medianMs": 24.2,
+              "p95Ms": 44.7,
+              "slices": {
+                "code": {
+                  "n": 20,
+                  "failed": 0,
+                  "hitAt1": 11,
+                  "hitAt3": 16,
+                  "hitAt10": 16,
+                  "mrr": 0.658,
+                  "medianMs": 26.9,
+                  "p95Ms": 44.7
+                },
+                "lang:fr": {
+                  "n": 13,
+                  "failed": 0,
+                  "hitAt1": 4,
+                  "hitAt3": 7,
+                  "hitAt10": 8,
+                  "mrr": 0.417,
+                  "medianMs": 22.6,
+                  "p95Ms": 43.4
+                },
+                "lang:en": {
+                  "n": 15,
+                  "failed": 0,
+                  "hitAt1": 11,
+                  "hitAt3": 15,
+                  "hitAt10": 15,
+                  "mrr": 0.844,
+                  "medianMs": 29.2,
+                  "p95Ms": 68.7
+                },
+                "graph": {
+                  "n": 4,
+                  "failed": 0,
+                  "hitAt1": 1,
+                  "hitAt3": 3,
+                  "hitAt10": 4,
+                  "mrr": 0.479,
+                  "medianMs": 21.4,
+                  "p95Ms": 29.3
+                },
+                "concept": {
+                  "n": 4,
+                  "failed": 0,
+                  "hitAt1": 3,
+                  "hitAt3": 3,
+                  "hitAt10": 3,
+                  "mrr": 0.75,
+                  "medianMs": 21.5,
+                  "p95Ms": 23.9
+                }
+              }
+            }
+          }
+        },
+        "enterprise-rag": {
+          "error": null,
+          "modes": {
+            "text": {
+              "n": 29,
+              "failed": 0,
+              "hitAt1": 0,
+              "hitAt3": 1,
+              "hitAt10": 1,
+              "mrr": 0.017,
+              "medianMs": 674.4,
+              "p95Ms": 706.4,
+              "slices": {
+                "semantic": {
+                  "n": 29,
+                  "failed": 0,
+                  "hitAt1": 0,
+                  "hitAt3": 1,
+                  "hitAt10": 1,
+                  "mrr": 0.017,
+                  "medianMs": 674.4,
+                  "p95Ms": 706.4
+                }
+              }
+            },
+            "semantic": {
+              "n": 29,
+              "failed": 0,
+              "hitAt1": 1,
+              "hitAt3": 3,
+              "hitAt10": 4,
+              "mrr": 0.072,
+              "medianMs": 348.3,
+              "p95Ms": 357.7,
+              "slices": {
+                "semantic": {
+                  "n": 29,
+                  "failed": 0,
+                  "hitAt1": 1,
+                  "hitAt3": 3,
+                  "hitAt10": 4,
+                  "mrr": 0.072,
+                  "medianMs": 348.3,
+                  "p95Ms": 357.7
+                }
+              }
+            },
+            "hybrid": {
+              "n": 29,
+              "failed": 0,
+              "hitAt1": 1,
+              "hitAt3": 3,
+              "hitAt10": 5,
+              "mrr": 0.074,
+              "medianMs": 839,
+              "p95Ms": 992.3,
+              "slices": {
+                "semantic": {
+                  "n": 29,
+                  "failed": 0,
+                  "hitAt1": 1,
+                  "hitAt3": 3,
+                  "hitAt10": 5,
+                  "mrr": 0.074,
+                  "medianMs": 839,
+                  "p95Ms": 992.3
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "final-rerank": {
+      "label": "final-rerank",
+      "kimonoCommit": "a9843f5",
+      "createdAt": "2026-12-11T02:17:00.295Z",
+      "rerank": true,
+      "warmup": true,
+      "enrich": true,
+      "corpus": "a6f69f00dfc7d634c9a775d408518412d204d2e2",
+      "suites": {
+        "code": {
+          "error": null,
+          "modes": {
+            "text": {
+              "n": 28,
+              "failed": 0,
+              "hitAt1": 9,
+              "hitAt3": 16,
+              "hitAt10": 22,
+              "mrr": 0.473,
+              "medianMs": 569.4,
+              "p95Ms": 820.8,
+              "inPool": 25,
+              "rerankApplied": 28,
+              "slices": {
+                "code": {
+                  "n": 20,
+                  "failed": 0,
+                  "hitAt1": 4,
+                  "hitAt3": 9,
+                  "hitAt10": 15,
+                  "mrr": 0.37,
+                  "medianMs": 583.7,
+                  "p95Ms": 820.8,
+                  "inPool": 18,
+                  "rerankApplied": 20
+                },
+                "lang:fr": {
+                  "n": 13,
+                  "failed": 0,
+                  "hitAt1": 4,
+                  "hitAt3": 5,
+                  "hitAt10": 7,
+                  "mrr": 0.365,
+                  "medianMs": 583.7,
+                  "p95Ms": 820.8,
+                  "inPool": 10,
+                  "rerankApplied": 13
+                },
+                "lang:en": {
+                  "n": 15,
+                  "failed": 0,
+                  "hitAt1": 5,
+                  "hitAt3": 11,
+                  "hitAt10": 15,
+                  "mrr": 0.566,
+                  "medianMs": 528.7,
+                  "p95Ms": 911.6,
+                  "inPool": 15,
+                  "rerankApplied": 15
+                },
+                "graph": {
+                  "n": 4,
+                  "failed": 0,
+                  "hitAt1": 3,
+                  "hitAt3": 4,
+                  "hitAt10": 4,
+                  "mrr": 0.875,
+                  "medianMs": 413.7,
+                  "p95Ms": 708.7,
+                  "inPool": 4,
+                  "rerankApplied": 4
+                },
+                "concept": {
+                  "n": 4,
+                  "failed": 0,
+                  "hitAt1": 2,
+                  "hitAt3": 3,
+                  "hitAt10": 3,
+                  "mrr": 0.583,
+                  "medianMs": 542.3,
+                  "p95Ms": 697.6,
+                  "inPool": 3,
+                  "rerankApplied": 4
+                }
+              }
+            },
+            "semantic": {
+              "n": 28,
+              "failed": 0,
+              "hitAt1": 16,
+              "hitAt3": 18,
+              "hitAt10": 19,
+              "mrr": 0.616,
+              "medianMs": 760.4,
+              "p95Ms": 809.3,
+              "inPool": 25,
+              "rerankApplied": 28,
+              "slices": {
+                "code": {
+                  "n": 20,
+                  "failed": 0,
+                  "hitAt1": 14,
+                  "hitAt3": 16,
+                  "hitAt10": 16,
+                  "mrr": 0.75,
+                  "medianMs": 768.7,
+                  "p95Ms": 809.3,
+                  "inPool": 20,
+                  "rerankApplied": 20
+                },
+                "lang:fr": {
+                  "n": 13,
+                  "failed": 0,
+                  "hitAt1": 6,
+                  "hitAt3": 6,
+                  "hitAt10": 6,
+                  "mrr": 0.462,
+                  "medianMs": 768.7,
+                  "p95Ms": 809.3,
+                  "inPool": 11,
+                  "rerankApplied": 13
+                },
+                "lang:en": {
+                  "n": 15,
+                  "failed": 0,
+                  "hitAt1": 10,
+                  "hitAt3": 12,
+                  "hitAt10": 13,
+                  "mrr": 0.75,
+                  "medianMs": 758.7,
+                  "p95Ms": 820.2,
+                  "inPool": 14,
+                  "rerankApplied": 15
+                },
+                "graph": {
+                  "n": 4,
+                  "failed": 0,
+                  "hitAt1": 0,
+                  "hitAt3": 0,
+                  "hitAt10": 0,
+                  "mrr": 0,
+                  "medianMs": 731.6,
+                  "p95Ms": 737.6,
+                  "inPool": 1,
+                  "rerankApplied": 4
+                },
+                "concept": {
+                  "n": 4,
+                  "failed": 0,
+                  "hitAt1": 2,
+                  "hitAt3": 2,
+                  "hitAt10": 3,
+                  "mrr": 0.563,
+                  "medianMs": 755.6,
+                  "p95Ms": 776.3,
+                  "inPool": 4,
+                  "rerankApplied": 4
+                }
+              }
+            },
+            "hybrid": {
+              "n": 28,
+              "failed": 0,
+              "hitAt1": 16,
+              "hitAt3": 22,
+              "hitAt10": 25,
+              "mrr": 0.682,
+              "medianMs": 772,
+              "p95Ms": 818.4,
+              "inPool": 28,
+              "rerankApplied": 28,
+              "slices": {
+                "code": {
+                  "n": 20,
+                  "failed": 0,
+                  "hitAt1": 12,
+                  "hitAt3": 16,
+                  "hitAt10": 18,
+                  "mrr": 0.694,
+                  "medianMs": 778.2,
+                  "p95Ms": 818.4,
+                  "inPool": 20,
+                  "rerankApplied": 20
+                },
+                "lang:fr": {
+                  "n": 13,
+                  "failed": 0,
+                  "hitAt1": 7,
+                  "hitAt3": 8,
+                  "hitAt10": 10,
+                  "mrr": 0.594,
+                  "medianMs": 773.9,
+                  "p95Ms": 818.4,
+                  "inPool": 13,
+                  "rerankApplied": 13
+                },
+                "lang:en": {
+                  "n": 15,
+                  "failed": 0,
+                  "hitAt1": 9,
+                  "hitAt3": 14,
+                  "hitAt10": 15,
+                  "mrr": 0.758,
+                  "medianMs": 771,
+                  "p95Ms": 871.8,
+                  "inPool": 15,
+                  "rerankApplied": 15
+                },
+                "graph": {
+                  "n": 4,
+                  "failed": 0,
+                  "hitAt1": 2,
+                  "hitAt3": 3,
+                  "hitAt10": 4,
+                  "mrr": 0.675,
+                  "medianMs": 745.6,
+                  "p95Ms": 752.7,
+                  "inPool": 4,
+                  "rerankApplied": 4
+                },
+                "concept": {
+                  "n": 4,
+                  "failed": 0,
+                  "hitAt1": 2,
+                  "hitAt3": 3,
+                  "hitAt10": 3,
+                  "mrr": 0.625,
+                  "medianMs": 751.3,
+                  "p95Ms": 797.5,
+                  "inPool": 4,
+                  "rerankApplied": 4
+                }
+              }
+            }
+          }
+        },
+        "enterprise-rag": {
+          "error": null,
+          "modes": {
+            "text": {
+              "n": 29,
+              "failed": 0,
+              "hitAt1": 0,
+              "hitAt3": 1,
+              "hitAt10": 2,
+              "mrr": 0.026,
+              "medianMs": 1580.3,
+              "p95Ms": 1686.2,
+              "inPool": 2,
+              "rerankApplied": 29,
+              "slices": {
+                "semantic": {
+                  "n": 29,
+                  "failed": 0,
+                  "hitAt1": 0,
+                  "hitAt3": 1,
+                  "hitAt10": 2,
+                  "mrr": 0.026,
+                  "medianMs": 1580.3,
+                  "p95Ms": 1686.2,
+                  "inPool": 2,
+                  "rerankApplied": 29
+                }
+              }
+            },
+            "semantic": {
+              "n": 29,
+              "failed": 0,
+              "hitAt1": 3,
+              "hitAt3": 3,
+              "hitAt10": 5,
+              "mrr": 0.112,
+              "medianMs": 1296.2,
+              "p95Ms": 1362.4,
+              "inPool": 5,
+              "rerankApplied": 29,
+              "slices": {
+                "semantic": {
+                  "n": 29,
+                  "failed": 0,
+                  "hitAt1": 3,
+                  "hitAt3": 3,
+                  "hitAt10": 5,
+                  "mrr": 0.112,
+                  "medianMs": 1296.2,
+                  "p95Ms": 1362.4,
+                  "inPool": 5,
+                  "rerankApplied": 29
+                }
+              }
+            },
+            "hybrid": {
+              "n": 29,
+              "failed": 0,
+              "hitAt1": 2,
+              "hitAt3": 3,
+              "hitAt10": 4,
+              "mrr": 0.095,
+              "medianMs": 1755.4,
+              "p95Ms": 1837.8,
+              "inPool": 6,
+              "rerankApplied": 29,
+              "slices": {
+                "semantic": {
+                  "n": 29,
+                  "failed": 0,
+                  "hitAt1": 2,
+                  "hitAt3": 3,
+                  "hitAt10": 4,
+                  "mrr": 0.095,
+                  "medianMs": 1755.4,
+                  "p95Ms": 1837.8,
+                  "inPool": 6,
+                  "rerankApplied": 29
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "glossary-full": {
+      "label": "glossary-full",
+      "kimonoCommit": "687273c",
+      "createdAt": "2026-12-11T02:17:10.589Z",
+      "rerank": false,
+      "warmup": true,
+      "enrich": true,
+      "corpus": [
+        "benchmarks/corpora/glossary/code",
+        "benchmarks/corpora/glossary/glossary-full"
+      ],
+      "suites": {
+        "code": {
+          "error": null,
+          "modes": {
+            "text": {
+              "n": 10,
+              "failed": 0,
+              "hitAt1": 1,
+              "hitAt3": 8,
+              "hitAt10": 9,
+              "mrr": 0.475,
+              "medianMs": 13.3,
+              "p95Ms": 16,
+              "slices": {
+                "alias": {
+                  "n": 6,
+                  "failed": 0,
+                  "hitAt1": 1,
+                  "hitAt3": 4,
+                  "hitAt10": 5,
+                  "mrr": 0.458,
+                  "medianMs": 14.2,
+                  "p95Ms": 16
+                },
+                "lang:fr": {
+                  "n": 5,
+                  "failed": 0,
+                  "hitAt1": 0,
+                  "hitAt3": 4,
+                  "hitAt10": 5,
+                  "mrr": 0.45,
+                  "medianMs": 13.2,
+                  "p95Ms": 15.6
+                },
+                "lang:en": {
+                  "n": 5,
+                  "failed": 0,
+                  "hitAt1": 1,
+                  "hitAt3": 4,
+                  "hitAt10": 4,
+                  "mrr": 0.5,
+                  "medianMs": 13.3,
+                  "p95Ms": 16
+                },
+                "relation": {
+                  "n": 4,
+                  "failed": 0,
+                  "hitAt1": 0,
+                  "hitAt3": 4,
+                  "hitAt10": 4,
+                  "mrr": 0.5,
+                  "medianMs": 13.3,
+                  "p95Ms": 14.7
+                }
+              }
+            },
+            "semantic": {
+              "n": 10,
+              "failed": 0,
+              "hitAt1": 8,
+              "hitAt3": 10,
+              "hitAt10": 10,
+              "mrr": 0.9,
+              "medianMs": 5,
+              "p95Ms": 5.4,
+              "slices": {
+                "alias": {
+                  "n": 6,
+                  "failed": 0,
+                  "hitAt1": 6,
+                  "hitAt3": 6,
+                  "hitAt10": 6,
+                  "mrr": 1,
+                  "medianMs": 5,
+                  "p95Ms": 5.4
+                },
+                "lang:fr": {
+                  "n": 5,
+                  "failed": 0,
+                  "hitAt1": 4,
+                  "hitAt3": 5,
+                  "hitAt10": 5,
+                  "mrr": 0.9,
+                  "medianMs": 4.9,
+                  "p95Ms": 5.1
+                },
+                "lang:en": {
+                  "n": 5,
+                  "failed": 0,
+                  "hitAt1": 4,
+                  "hitAt3": 5,
+                  "hitAt10": 5,
+                  "mrr": 0.9,
+                  "medianMs": 5,
+                  "p95Ms": 5.4
+                },
+                "relation": {
+                  "n": 4,
+                  "failed": 0,
+                  "hitAt1": 2,
+                  "hitAt3": 4,
+                  "hitAt10": 4,
+                  "mrr": 0.75,
+                  "medianMs": 4.9,
+                  "p95Ms": 5
+                }
+              }
+            },
+            "hybrid": {
+              "n": 10,
+              "failed": 0,
+              "hitAt1": 8,
+              "hitAt3": 10,
+              "hitAt10": 10,
+              "mrr": 0.883,
+              "medianMs": 15.2,
+              "p95Ms": 17.4,
+              "slices": {
+                "alias": {
+                  "n": 6,
+                  "failed": 0,
+                  "hitAt1": 4,
+                  "hitAt3": 6,
+                  "hitAt10": 6,
+                  "mrr": 0.806,
+                  "medianMs": 15,
+                  "p95Ms": 17.4
+                },
+                "lang:fr": {
+                  "n": 5,
+                  "failed": 0,
+                  "hitAt1": 4,
+                  "hitAt3": 5,
+                  "hitAt10": 5,
+                  "mrr": 0.867,
+                  "medianMs": 14.7,
+                  "p95Ms": 15.2
+                },
+                "lang:en": {
+                  "n": 5,
+                  "failed": 0,
+                  "hitAt1": 4,
+                  "hitAt3": 5,
+                  "hitAt10": 5,
+                  "mrr": 0.9,
+                  "medianMs": 15.4,
+                  "p95Ms": 17.4
+                },
+                "relation": {
+                  "n": 4,
+                  "failed": 0,
+                  "hitAt1": 4,
+                  "hitAt3": 4,
+                  "hitAt10": 4,
+                  "mrr": 1,
+                  "medianMs": 15.4,
+                  "p95Ms": 16.5
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "glossary-full-noenrich": {
+      "label": "glossary-full-noenrich",
+      "kimonoCommit": "687273c",
+      "createdAt": "2026-12-11T02:17:15.670Z",
+      "rerank": false,
+      "warmup": true,
+      "enrich": false,
+      "corpus": [
+        "benchmarks/corpora/glossary/code",
+        "benchmarks/corpora/glossary/glossary-full"
+      ],
+      "suites": {
+        "code": {
+          "error": null,
+          "modes": {
+            "text": {
+              "n": 10,
+              "failed": 0,
+              "hitAt1": 2,
+              "hitAt3": 3,
+              "hitAt10": 3,
+              "mrr": 0.233,
+              "medianMs": 12.2,
+              "p95Ms": 13.2,
+              "slices": {
+                "alias": {
+                  "n": 6,
+                  "failed": 0,
+                  "hitAt1": 1,
+                  "hitAt3": 2,
+                  "hitAt10": 2,
+                  "mrr": 0.222,
+                  "medianMs": 12.9,
+                  "p95Ms": 13.2
+                },
+                "lang:fr": {
+                  "n": 5,
+                  "failed": 0,
+                  "hitAt1": 0,
+                  "hitAt3": 0,
+                  "hitAt10": 0,
+                  "mrr": 0,
+                  "medianMs": 12.2,
+                  "p95Ms": 13
+                },
+                "lang:en": {
+                  "n": 5,
+                  "failed": 0,
+                  "hitAt1": 2,
+                  "hitAt3": 3,
+                  "hitAt10": 3,
+                  "mrr": 0.467,
+                  "medianMs": 11.9,
+                  "p95Ms": 13.2
+                },
+                "relation": {
+                  "n": 4,
+                  "failed": 0,
+                  "hitAt1": 1,
+                  "hitAt3": 1,
+                  "hitAt10": 1,
+                  "mrr": 0.25,
+                  "medianMs": 10.8,
+                  "p95Ms": 10.8
+                }
+              }
+            },
+            "semantic": {
+              "n": 10,
+              "failed": 0,
+              "hitAt1": 5,
+              "hitAt3": 6,
+              "hitAt10": 9,
+              "mrr": 0.612,
+              "medianMs": 4.7,
+              "p95Ms": 5.3,
+              "slices": {
+                "alias": {
+                  "n": 6,
+                  "failed": 0,
+                  "hitAt1": 3,
+                  "hitAt3": 4,
+                  "hitAt10": 5,
+                  "mrr": 0.617,
+                  "medianMs": 4.8,
+                  "p95Ms": 5.3
+                },
+                "lang:fr": {
+                  "n": 5,
+                  "failed": 0,
+                  "hitAt1": 0,
+                  "hitAt3": 1,
+                  "hitAt10": 4,
+                  "mrr": 0.223,
+                  "medianMs": 5,
+                  "p95Ms": 5.3
+                },
+                "lang:en": {
+                  "n": 5,
+                  "failed": 0,
+                  "hitAt1": 5,
+                  "hitAt3": 5,
+                  "hitAt10": 5,
+                  "mrr": 1,
+                  "medianMs": 4.6,
+                  "p95Ms": 4.8
+                },
+                "relation": {
+                  "n": 4,
+                  "failed": 0,
+                  "hitAt1": 2,
+                  "hitAt3": 2,
+                  "hitAt10": 4,
+                  "mrr": 0.604,
+                  "medianMs": 4.6,
+                  "p95Ms": 5
+                }
+              }
+            },
+            "hybrid": {
+              "n": 10,
+              "failed": 0,
+              "hitAt1": 4,
+              "hitAt3": 6,
+              "hitAt10": 9,
+              "mrr": 0.534,
+              "medianMs": 13.3,
+              "p95Ms": 13.9,
+              "slices": {
+                "alias": {
+                  "n": 6,
+                  "failed": 0,
+                  "hitAt1": 2,
+                  "hitAt3": 4,
+                  "hitAt10": 5,
+                  "mrr": 0.5,
+                  "medianMs": 13.6,
+                  "p95Ms": 13.9
+                },
+                "lang:fr": {
+                  "n": 5,
+                  "failed": 0,
+                  "hitAt1": 0,
+                  "hitAt3": 1,
+                  "hitAt10": 4,
+                  "mrr": 0.169,
+                  "medianMs": 12.9,
+                  "p95Ms": 13.9
+                },
+                "lang:en": {
+                  "n": 5,
+                  "failed": 0,
+                  "hitAt1": 4,
+                  "hitAt3": 5,
+                  "hitAt10": 5,
+                  "mrr": 0.9,
+                  "medianMs": 13.3,
+                  "p95Ms": 13.8
+                },
+                "relation": {
+                  "n": 4,
+                  "failed": 0,
+                  "hitAt1": 2,
+                  "hitAt3": 2,
+                  "hitAt10": 4,
+                  "mrr": 0.586,
+                  "medianMs": 12.2,
+                  "p95Ms": 12.9
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "glossary-flat": {
+      "label": "glossary-flat",
+      "kimonoCommit": "687273c",
+      "createdAt": "2026-12-11T02:17:20.727Z",
+      "rerank": false,
+      "warmup": true,
+      "enrich": true,
+      "corpus": [
+        "benchmarks/corpora/glossary/code",
+        "benchmarks/corpora/glossary/glossary-flat"
+      ],
+      "suites": {
+        "code": {
+          "error": null,
+          "modes": {
+            "text": {
+              "n": 10,
+              "failed": 0,
+              "hitAt1": 1,
+              "hitAt3": 5,
+              "hitAt10": 6,
+              "mrr": 0.325,
+              "medianMs": 11.8,
+              "p95Ms": 14.1,
+              "slices": {
+                "alias": {
+                  "n": 6,
+                  "failed": 0,
+                  "hitAt1": 1,
+                  "hitAt3": 4,
+                  "hitAt10": 5,
+                  "mrr": 0.458,
+                  "medianMs": 12.1,
+                  "p95Ms": 14.1
+                },
+                "lang:fr": {
+                  "n": 5,
+                  "failed": 0,
+                  "hitAt1": 0,
+                  "hitAt3": 2,
+                  "hitAt10": 3,
+                  "mrr": 0.25,
+                  "medianMs": 12.1,
+                  "p95Ms": 14.1
+                },
+                "lang:en": {
+                  "n": 5,
+                  "failed": 0,
+                  "hitAt1": 1,
+                  "hitAt3": 3,
+                  "hitAt10": 3,
+                  "mrr": 0.4,
+                  "medianMs": 11.7,
+                  "p95Ms": 11.9
+                },
+                "relation": {
+                  "n": 4,
+                  "failed": 0,
+                  "hitAt1": 0,
+                  "hitAt3": 1,
+                  "hitAt10": 1,
+                  "mrr": 0.125,
+                  "medianMs": 10.8,
+                  "p95Ms": 11.2
+                }
+              }
+            },
+            "semantic": {
+              "n": 10,
+              "failed": 0,
+              "hitAt1": 8,
+              "hitAt3": 10,
+              "hitAt10": 10,
+              "mrr": 0.9,
+              "medianMs": 4.8,
+              "p95Ms": 5.5,
+              "slices": {
+                "alias": {
+                  "n": 6,
+                  "failed": 0,
+                  "hitAt1": 6,
+                  "hitAt3": 6,
+                  "hitAt10": 6,
+                  "mrr": 1,
+                  "medianMs": 4.7,
+                  "p95Ms": 5.5
+                },
+                "lang:fr": {
+                  "n": 5,
+                  "failed": 0,
+                  "hitAt1": 4,
+                  "hitAt3": 5,
+                  "hitAt10": 5,
+                  "mrr": 0.9,
+                  "medianMs": 4.7,
+                  "p95Ms": 4.8
+                },
+                "lang:en": {
+                  "n": 5,
+                  "failed": 0,
+                  "hitAt1": 4,
+                  "hitAt3": 5,
+                  "hitAt10": 5,
+                  "mrr": 0.9,
+                  "medianMs": 5.1,
+                  "p95Ms": 5.5
+                },
+                "relation": {
+                  "n": 4,
+                  "failed": 0,
+                  "hitAt1": 2,
+                  "hitAt3": 4,
+                  "hitAt10": 4,
+                  "mrr": 0.75,
+                  "medianMs": 5.1,
+                  "p95Ms": 5.2
+                }
+              }
+            },
+            "hybrid": {
+              "n": 10,
+              "failed": 0,
+              "hitAt1": 6,
+              "hitAt3": 10,
+              "hitAt10": 10,
+              "mrr": 0.767,
+              "medianMs": 13.6,
+              "p95Ms": 14.8,
+              "slices": {
+                "alias": {
+                  "n": 6,
+                  "failed": 0,
+                  "hitAt1": 4,
+                  "hitAt3": 6,
+                  "hitAt10": 6,
+                  "mrr": 0.806,
+                  "medianMs": 13.9,
+                  "p95Ms": 14.8
+                },
+                "lang:fr": {
+                  "n": 5,
+                  "failed": 0,
+                  "hitAt1": 2,
+                  "hitAt3": 5,
+                  "hitAt10": 5,
+                  "mrr": 0.633,
+                  "medianMs": 13.9,
+                  "p95Ms": 14.8
+                },
+                "lang:en": {
+                  "n": 5,
+                  "failed": 0,
+                  "hitAt1": 4,
+                  "hitAt3": 5,
+                  "hitAt10": 5,
+                  "mrr": 0.9,
+                  "medianMs": 13.3,
+                  "p95Ms": 13.9
+                },
+                "relation": {
+                  "n": 4,
+                  "failed": 0,
+                  "hitAt1": 2,
+                  "hitAt3": 4,
+                  "hitAt10": 4,
+                  "mrr": 0.708,
+                  "medianMs": 13,
+                  "p95Ms": 13.3
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
