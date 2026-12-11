@@ -82,6 +82,7 @@ function focusResult(value) {
     .sort((a, b) => Math.abs(a.rank) - Math.abs(b.rank) || a.rank - b.rank || a.path.localeCompare(b.path));
   return { focus: typeof result.focus === "string" ? result.focus : nodes.find(item => item.rank === 0)?.path ?? "",
     nodes, truncated: result.truncated === true,
+    ...(result.missing === true ? { missing: true, suggestions: Array.isArray(result.suggestions) ? searchResult(result.suggestions).slice(0, 10) : [] } : {}),
     limits: { depth: Number(result.limits?.depth) || 0, maxFiles: Number(result.limits?.maxFiles) || 0 } };
 }
 

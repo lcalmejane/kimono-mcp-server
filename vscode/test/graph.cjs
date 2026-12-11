@@ -147,3 +147,13 @@ test("impact, broken, orphans, cycles and concept are shaped for the panel, conc
   assert.equal((await runGraph(failing, { operation: "concept", query: "snapshot" })).concepts.length, 2);
   await assert.rejects(runGraph(fakeClient({ graph: () => ({ nope: true }) }), { operation: "cycles" }), /Invalid Kimono cycles/);
 });
+
+test("graph: a focus outside the corpus keeps missing and at most 10 close names", () => {
+  const { focusResult } = require("../graph.cjs");
+  const suggestions = Array.from({ length: 12 }, (_, i) => ({ path: `docs/index-${i}.md`, name: `index-${i}.md` }));
+  const value = focusResult({ focus: "index.html", nodes: [], truncated: false, limits: { depth: 2, maxFiles: 50 }, missing: true, suggestions });
+  assert.equal(value.missing, true);
+  assert.equal(value.suggestions.length, 10);
+  assert.deepEqual(value.suggestions[0], { path: "docs/index-0.md", name: "index-0.md" });
+  assert.equal(focusResult({ focus: "a.md", nodes: [], truncated: false, limits: { depth: 2, maxFiles: 50 } }).missing, undefined);
+});

@@ -44,7 +44,7 @@
       graphCounts: "Outgoing: {links} · incoming: {backlinks} · broken: {broken}",
       graphIncoming: "Incoming", graphIncomingHint: "files that point to this one", graphOutgoing: "Outgoing", graphOutgoingHint: "files this one cites",
       graphReciprocal: "reciprocal", graphBroken: "Broken links", graphLevel: "level {rank}", graphNone: "None.",
-      graphMatches: "Files matching “{query}” ({count})", graphNoMatch: "No file matches.", graphRaw: "Raw MCP response (aikido_graph)",
+      graphMatches: "Files matching “{query}” ({count})", graphNoMatch: "No file matches.", graphMissing: "“{path}” is not in Kimono’s corpus for this folder (missing, excluded or not indexed yet).", graphMissingSuggestions: "Files with a close name:", graphRaw: "Raw MCP response (aikido_graph)",
       searchOptions: "Graph options",
       optionExpand: "Graph neighbours (expand)", optionExpandHint: "Lists the files linked to each result.",
       optionSnap: "Widen to the enclosing symbol (snap)", optionSnapHint: "Each hit covers the function, class or section that contains it.",
@@ -125,7 +125,7 @@
       graphCounts: "Suivants : {links} · précédences : {backlinks} · cassés : {broken}",
       graphIncoming: "Précédences", graphIncomingHint: "fichiers qui pointent vers celui-ci", graphOutgoing: "Suivants", graphOutgoingHint: "fichiers cités par celui-ci",
       graphReciprocal: "réciproque", graphBroken: "Liens cassés", graphLevel: "niveau {rank}", graphNone: "Aucun.",
-      graphMatches: "Fichiers correspondant à « {query} » ({count})", graphNoMatch: "Aucun fichier ne correspond.", graphRaw: "Réponse MCP brute (aikido_graph)",
+      graphMatches: "Fichiers correspondant à « {query} » ({count})", graphNoMatch: "Aucun fichier ne correspond.", graphMissing: "« {path} » n’est pas dans le corpus Kimono de ce dossier (absent, exclu ou pas encore indexé).", graphMissingSuggestions: "Fichiers au nom proche :", graphRaw: "Réponse MCP brute (aikido_graph)",
       searchOptions: "Options du graphe",
       optionExpand: "Voisins dans le graphe (expand)", optionExpandHint: "Liste les fichiers liés à chaque résultat.",
       optionSnap: "Élargir au symbole englobant (snap)", optionSnapHint: "Chaque passage couvre la fonction, la classe ou la section qui le contient.",
@@ -933,6 +933,15 @@
     function showFocus(value) {
       const pivot = value.nodes.find(item => item.rank === 0);
       node("span", value.focus, node("h3", `${t("graphFocusTitle")} `, graphOutput), "kv-path");
+      if (value.missing) {
+        node("p", t("graphMissing", { path: value.focus }), graphOutput);
+        if (value.suggestions?.length) {
+          node("p", t("graphMissingSuggestions"), graphOutput, "kv-muted");
+          const list = node("ol", undefined, graphOutput);
+          for (const entry of value.suggestions) graphFile(list, entry.path, entry.name !== entry.path.split("/").pop() ? entry.name : "");
+        }
+        return;
+      }
       node("p", t("graphSummary", { count: value.nodes.length, depth: value.limits.depth, maxFiles: value.limits.maxFiles }), graphOutput, "kv-muted");
       if (value.truncated) node("p", t("graphTruncated"), graphOutput, "kv-muted");
       if (pivot) {

@@ -25,6 +25,13 @@ import type { VocabularyData } from './query-plan.js';
 /** K7 audits (B4) and the `since` differential (E3) postdate K4: budgeted on their own in tests/server.test.ts. */
 export const GRAPH_AUDIT_OPERATIONS = ['orphans', 'cycles'] as const;
 export const GRAPH_SINCE_PROPERTIES = { since: { type: 'string', description: 'impact: earlier snapshotId or git rev.' } } as const;
+/** Focus pivot: the file itself, else the home page of a folder (index.md, index.html), else the corpus default. */
+function focusPivot(graph: CodeGraph, target: string | undefined): string {
+  if (target === undefined || !target.replace(/\/+$/, '')) return graph.defaultFocus('') ?? '';
+  if (graph.has(target)) return target;
+  return graph.defaultFocus(target.replace(/\/+$/, '')) ?? target;
+}
+
 export const GRAPH_OPERATIONS = ['tree', 'links', 'backlinks', 'broken', 'focus', 'find', 'impact', 'concept', ...GRAPH_AUDIT_OPERATIONS] as const;
 export type GraphOperation = typeof GRAPH_OPERATIONS[number];
 const EDGE_TYPES: readonly EdgeType[] = ['imports', 'includes', 'links_to', 'contains', 'defines', 'calls', 'mentions', 'is_a', 'see_also'];
@@ -334,7 +341,17 @@ export class GraphTools {
     if (operation === 'tree' || operation === 'focus') {
       const result = operation === 'tree'
         ? graph.tree(target ?? '', clampLimits({ depth, maxFiles }, defaultLimits))
-        : graph.focus(target ?? graph.defaultFocus('') ?? '', clampLimits({ depth, maxFiles }, defaultFocusLimits));
+        : graph.focus(focusPivot(graph, target), clampLimits({ depth, maxFiles }, defaultFocusLimits));
+      // A pivot absent from the corpus: say so and offer files with a close name instead of an empty sub-graph.
+      if (operation === 'focus' && !result.nodes.length) {
+        const name = ('focus' in result ? result.focus : '').split('/').pop() ?? '';
+        // Same name first, then the same stem (index.html → index.md, index.ts…).
+        const stem = name.replace(/\.[^.]+$/, '');
+        const seen = new Set<string>();
+        const suggestions = [...(name ? graph.find(name, 100) : []), ...(stem && stem !== name ? graph.find(stem, 100) : [])]
+          .filter(entry => typed(entry.path) && !seen.has(entry.path) && seen.add(entry.path)).slice(0, 10);
+        return JSON.stringify({ ...result, missing: true, suggestions });
+      }
       // Unresolved links whose target exists but is out of the corpus leave `broken` for `excluded`.
       const split = await withExclusions(graph, result.nodes as GraphNode[], this.probeFor(snapshot));
       if (typeFilter === undefined && !edges) return JSON.stringify({ ...result, nodes: split });

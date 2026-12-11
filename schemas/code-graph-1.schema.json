@@ -542,6 +542,32 @@
         },
         "limits": {
           "$ref": "#/$defs/focusLimits"
+        },
+        "missing": {
+          "type": "boolean",
+          "description": "Kimono: the pivot is not in the corpus; nodes is empty."
+        },
+        "suggestions": {
+          "description": "Kimono: files with a close name when the pivot is missing (at most 10).",
+          "type": "array",
+          "maxItems": 10,
+          "items": {
+            "type": "object",
+            "required": [
+              "path",
+              "name"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "path": {
+                "$ref": "#/$defs/path"
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
         }
       }
     },

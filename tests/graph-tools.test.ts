@@ -80,6 +80,17 @@ describe('aikido_graph', () => {
     await expect(graph({ operation: 'tree', limit: 3 })).rejects.toThrow('limit is for find');
   });
 
+  it('focus on a file outside the corpus says so with close names; a folder centres on its home page', async () => {
+    const missing = await graph({ operation: 'focus', path: 'index.html' });
+    expect(valid('focusResult', withoutId(missing))).toBe('');
+    expect(missing).toMatchObject({ focus: 'index.html', nodes: [], missing: true });
+    expect(missing.suggestions.map((entry: { path: string }) => entry.path)).toContain('docs/index.md');
+    const folder = await graph({ operation: 'focus', path: 'docs/' });
+    expect(folder.focus).toBe('docs/index.md');
+    expect(folder.missing).toBeUndefined();
+    expect(folder.nodes.length).toBeGreaterThan(0);
+  });
+
   it('keeps the explicit snapshotId and serves the graph of that snapshot', async () => {
     const begun = await call('aikido_snapshot', { operation: 'begin' });
     await write('src/e.ts', "import { helper } from './b'\n");
