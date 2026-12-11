@@ -2,6 +2,7 @@ import type { Tool } from '@modelcontextprotocol/sdk/types.js';
 import { createHash } from 'node:crypto';
 import type { AikidoKnowledgeBase } from './knowledge.js';
 import { DEFAULT_ONTOLOGY } from './ontology.js';
+import { setBacklinkLookup, type BacklinkLookup } from './scoring.js';
 import { declaredRepositories } from './repositories.js';
 import type { CodeContext } from './retrieval.js';
 import { analyzeFiles } from './semantic.js';
@@ -148,6 +149,21 @@ interface CorpusGraphSnapshot extends GraphSnapshot { readonly knowledge: Aikido
 
 const conceptIndexes = new WeakMap<VocabularyData, ConceptIndex>();
 
+/** Backlink counts of a built graph, computed once per file on demand (ranking centrality, D0); never builds a graph. */
+const backlinkCounts = new WeakMap<CodeGraph, BacklinkLookup>();
+function backlinkCountsOf(graph: CodeGraph): BacklinkLookup {
+  let lookup = backlinkCounts.get(graph);
+  if (!lookup) {
+    const counts = new Map<string, number | undefined>();
+    lookup = file => {
+      if (!counts.has(file)) counts.set(file, graph.has(file) ? graph.node(file).backlinks.length : undefined);
+      return counts.get(file);
+    };
+    backlinkCounts.set(graph, lookup);
+  }
+  return lookup;
+}
+
 /** Typed edges as returned to clients: a `name` edge is never presented as sure. */
 const shown = (edge: TypedEdge): TypedEdge => edge.confidence === 'name' && !edge.weak ? { ...edge, weak: true } : edge;
 
@@ -157,6 +173,8 @@ export class GraphTools {
   private lastListing?: Set<string>;
   /** KIMONO_WATCH: changed files of the live ROOT advance the shared graph (only the changed files are re-read). */
   private watcher?: Watcher;
+  /** Corpus of each snapshot whose graph feeds the ranking centrality (setBacklinkLookup), to clear it on release. */
+  private readonly rankedCorpora = new Map<string, AikidoKnowledgeBase>();
 
   constructor(private readonly knowledge: AikidoKnowledgeBase) {
     this.graphs = new SnapshotGraphs({
@@ -193,8 +211,13 @@ export class GraphTools {
   /** True while the watcher runs. */
   get watching(): boolean { return !!this.watcher; }
 
-  /** Forgets the graph of a closed snapshot (src/snapshots.ts dispose). */
-  release(snapshotId: string): void { this.graphs.release(snapshotId); }
+  /** Forgets the graph of a closed snapshot (src/snapshots.ts dispose), and its backlink counts once no snapshot shares them. */
+  release(snapshotId: string): void {
+    this.graphs.release(snapshotId);
+    const corpus = this.rankedCorpora.get(snapshotId);
+    this.rankedCorpora.delete(snapshotId);
+    if (corpus && ![...this.rankedCorpora.values()].includes(corpus)) setBacklinkLookup(corpus, undefined);
+  }
 
   /** Stops the watcher (server shutdown, tests); a later startWatch may start it again. */
   close(): void { this.watcher?.close(); this.watcher = undefined; }
@@ -210,7 +233,11 @@ export class GraphTools {
       provenance: snapshot.provenance, knowledge: snapshot.knowledge,
     };
     if (!view.workRoot && !snapshot.provenance.overlay && !snapshot.provenance.work) this.lastListing = new Set(snapshot.structure.map(file => file.path));
-    return (await this.graphs.graphFor(view)).graph;
+    const { graph } = await this.graphs.graphFor(view);
+    // Once built, the graph lends its backlink counts to the ranking of this corpus; a search never builds one.
+    setBacklinkLookup(snapshot.knowledge, backlinkCountsOf(graph));
+    this.rankedCorpora.set(snapshot.snapshotId, snapshot.knowledge);
+    return graph;
   }
 
   /**
