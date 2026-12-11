@@ -61,6 +61,15 @@ chaque réponse indique le `snapshotId` utilisé. Un orchestrateur ouvre une foi
 la session de la tâche et y lie les connexions de ses agents, qui n'appellent
 alors jamais `begin` ni `end`.
 
+Options liées au code : `aikido_search` avec `snap: "symbol"` élargit chaque
+résultat à la fonction, la classe ou la section qui le contient (200 lignes au
+plus) et la nomme dans `symbols` ; `expand: "graph"` ajoute jusqu'à 5 voisins
+directs du graphe (`neighbors`) par fichier. `outline` d'`aikido_file` liste les
+symboles d'un fichier de code (`detail: "signatures"` ajoute leurs signatures).
+`aikido_graph` répond aux questions de structure (arbre, liens, rétroliens, liens
+cassés, focus, recherche, impact, « où est implémenté X ») ; voir la
+[référence de recherche](retrieval.fr.md#graphe-du-code).
+
 ## Structure du projet
 
 `aikido_structure` renvoie l'arbre des fichiers d'un snapshot en quelques centaines
@@ -84,7 +93,8 @@ et reflète le snapshot de l'appelant, overlay en attente compris.
   `{"v":"…","unchanged":true}`. Le changement d'un autre utilisateur apparaît au prochain
   `begin` de `aikido_snapshot`, et `v` change avec lui.
 
-Les types viennent d'une table intégrée couvrant tout ce que Kimono sait indexer, plus les
+Les types viennent du registre `ontology/1` (hiérarchique : `ts` est un `code`, une
+`function` est un `symbol`) couvrant tout ce que Kimono sait indexer, plus les
 fichiers courants non indexés (images, polices, archives, binaires…), chacun avec un libellé
 et un groupe (`code`, `doc`, `config`, `data`, `media`, `binary`…) utilisable pour
 l'affichage. `KIMONO_TYPES_FILE` (chemin JSON absolu) place vos propres règles en premier :

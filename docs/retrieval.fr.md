@@ -94,8 +94,8 @@ une session déjà ouverte).
 `KIMONO_TOOLS=agent|full` (défaut `full`) fixe les outils listés ; l'en-tête
 `x-kimono-tools` peut seulement le restreindre (`agent` sur un serveur `full`).
 Le profil `agent` liste `aikido_snapshot` (write, checkpoint et close de la
-session liée), `aikido_search`, `aikido_structure` et `aikido_file` (et
-`aikido_graph` quand il existera). Les outils masqués restent appelables,
+session liée), `aikido_search`, `aikido_structure`, `aikido_file` et
+`aikido_graph`. Les outils masqués restent appelables,
 comme avec `KIMONO_GENERAL_TOOL=false`.
 
 ### Journal d'appels
@@ -215,13 +215,45 @@ suivant de même niveau ou de niveau supérieur. La lecture complète d'un fichi
 est explicite ; elle n'est jamais un repli automatique de la recherche. En cas
 de troncature, suivre `nextLine` et `remaining`.
 
+## Graphe du code
+
+`aikido_graph` répond à partir du graphe du code d'un snapshot : un graphe par
+snapshot (`snapshotId` explicite, sinon la session liée, sinon votre snapshot
+vivant), construit par la commande native `analyze` (symboles, imports, liens et
+appels) et tenu à jour par `aikido_index update`. Les exclusions de Kimono
+s'appliquent : fichiers cachés, secrets et ignorés ne sont jamais des nœuds, des
+liens ni des rétroliens.
+
+| Opération | Entrée | Réponse |
+|---|---|---|
+| `tree` | `path` (dossier, ROOT par défaut), `depth`, `maxFiles` | `graphResult` de tatami-views + `snapshotId` |
+| `focus` | `path` (fichier pivot), `depth`, `maxFiles` (plafonds 2/50) | `focusResult` de tatami-views + `snapshotId` |
+| `find` | `query`, `limit` (ou `maxFiles`, 20 par défaut) | `searchResult` de tatami-views : un tableau nu `[{path,name}]` |
+| `links` | `path` : fichier, `dossier/` ou `fichier#Symbole` | `{path, edges, truncated}` : arêtes sortantes typées |
+| `backlinks` | `path` | `{path, edges, truncated}` : arêtes entrantes typées (un fichier inclut ses symboles) |
+| `broken` | `path` (dossier) | `{root, nodes, truncated}` : fichiers aux références cassées |
+| `impact` | `path`, `depth`, `maxFiles` | `{target, nodes:[{id,depth,edge,weak?}], sure, truncated, limits}` : qui en dépend |
+| `concept` | `query` (terme du glossaire) | concepts, symboles et fichiers classés qui l'implémentent |
+
+Les limites sont plafonnées à une profondeur de 2 et 100 fichiers (`focus` : 50) ;
+une valeur plus grande est ramenée au plafond, pas refusée. `type` garde les nœuds
+d'un type de l'ontologie et de ses sous-types (`code`, `documents`, `function`,
+`class`…) ; `edge` garde des types d'arêtes (`imports`, `includes`, `links_to`,
+`contains`, `defines`, `calls`, `mentions`). Chaque arête typée porte sa
+`confidence` (`explicit`, `import`, `local`, `name`) ; une arête `name` (appel
+reconnu par son seul nom, mention) porte toujours `weak: true` et ne compte jamais
+comme sûre : `impact` marque `weak` les nœuds atteints par l'une d'elles et compte
+les autres dans `sure`. Les réponses `concept` sont des indices tirés des noms,
+pas des preuves.
+
 ## Filtres et limites du corpus
 
 Les filtres sont appliqués avant la limite de résultats. `pathPrefix` sélectionne
 un fichier relatif ou un sous-arbre de répertoire ; ce n'est pas un motif glob.
 En mode AI-KIDO, `scope=memory` sélectionne la base de connaissances et
 `scope=code` son complément. Les filtres `kind`, `type` et extension restreignent
-les documents éligibles. Les opérations de liste `aikido` acceptent des filtres
+les documents éligibles ; `type` prend un type du registre `ontology/1` et
+inclut ses sous-types. Les opérations de liste `aikido` acceptent des filtres
 et une pagination ; suivre `nextOffset`.
 
 Les `.gitignore` racine et imbriqués et les exclusions intégrées s'appliquent à

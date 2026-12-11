@@ -89,8 +89,8 @@ it (`begin` with the same `session`), names it in the header or uses its id gets
 `KIMONO_TOOLS=agent|full` (default `full`) sets the listed tools; the
 `x-kimono-tools` header can only restrict it (`agent` on a `full` server). The
 `agent` profile lists `aikido_snapshot` (write, checkpoint and close of the
-bound session), `aikido_search`, `aikido_structure` and `aikido_file` (and
-`aikido_graph` once it exists). Hidden tools stay callable, as with
+bound session), `aikido_search`, `aikido_structure`, `aikido_file` and
+`aikido_graph`. Hidden tools stay callable, as with
 `KIMONO_GENERAL_TOOL=false`.
 
 ### Call journal
@@ -203,12 +203,42 @@ higher level. Full-file reads are explicit; they are not used as an automatic
 search fallback. Follow `nextLine` and `remaining` fields when a read is
 truncated.
 
+## Code graph
+
+`aikido_graph` answers from the code graph of a snapshot: one graph per
+snapshot (explicit `snapshotId`, else the bound session, else your live
+snapshot), built from the native `analyze` command (symbols, imports, links and
+calls) and kept up to date by `aikido_index update`. Kimono exclusions apply:
+hidden, secret and ignored files are never nodes, links or backlinks.
+
+| Operation | Input | Answer |
+|---|---|---|
+| `tree` | `path` (folder, default ROOT), `depth`, `maxFiles` | tatami-views `graphResult` + `snapshotId` |
+| `focus` | `path` (pivot file), `depth`, `maxFiles` (caps 2/50) | tatami-views `focusResult` + `snapshotId` |
+| `find` | `query`, `limit` (or `maxFiles`, default 20) | tatami-views `searchResult`: a bare `[{path,name}]` array |
+| `links` | `path`: file, `dir/` or `file#Symbol` | `{path, edges, truncated}`: typed outgoing edges |
+| `backlinks` | `path` | `{path, edges, truncated}`: typed incoming edges (a file includes its symbols) |
+| `broken` | `path` (folder) | `{root, nodes, truncated}`: files with broken references |
+| `impact` | `path`, `depth`, `maxFiles` | `{target, nodes:[{id,depth,edge,weak?}], sure, truncated, limits}`: who depends on it |
+| `concept` | `query` (glossary term) | concepts, ranked symbols and files that implement it |
+
+Limits are capped at depth 2 and 100 files (`focus`: 50); larger values are
+capped, not refused. `type` keeps nodes of an ontology type and its subtypes
+(`code`, `documents`, `function`, `class`…); `edge` keeps edge types (`imports`,
+`includes`, `links_to`, `contains`, `defines`, `calls`, `mentions`). Every typed
+edge carries its `confidence` (`explicit`, `import`, `local`, `name`); a `name`
+edge (a call matched by name only, a mention) always carries `weak: true` and is
+never counted as sure: `impact` flags the nodes reached through one with `weak`
+and counts the others in `sure`. Concept answers are hints from name matching,
+not proof.
+
 ## Filters and corpus boundaries
 
 Search filters apply before result limits. `pathPrefix` selects a relative file
 or directory subtree; it is not a glob. AI-KIDO `scope=memory` selects its
 knowledge area, while `scope=code` selects the complement. `kind`, `type` and
-extension filters restrict eligible documents. `aikido` list operations support
+extension filters restrict eligible documents; `type` takes a type of the
+`ontology/1` registry and includes its subtypes. `aikido` list operations support
 filters and pagination; follow `nextOffset`.
 
 Root and nested `.gitignore` rules and built-in exclusions apply to discovery,
