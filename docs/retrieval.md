@@ -105,7 +105,9 @@ characters at most, call arguments and paths masked), `session` (label) and
 path read or any content.
 
 `aikido_root` lists these features in `capabilities`: `work-session`,
-`bound-session`, `tool-profiles`, `call-journal`.
+`bound-session`, `tool-profiles`, `call-journal`, then `code-graph`
+(`aikido_graph`), `pack` (`aikido_search pack`) and `graph-impact` (`impact`
+with `tests` and `since`, `orphans`, `cycles`).
 
 ## Search
 
@@ -219,7 +221,9 @@ hidden, secret and ignored files are never nodes, links or backlinks.
 | `links` | `path`: file, `dir/` or `file#Symbol` | `{path, edges, truncated}`: typed outgoing edges |
 | `backlinks` | `path` | `{path, edges, truncated}`: typed incoming edges (a file includes its symbols) |
 | `broken` | `path` (folder) | `{root, nodes, truncated}`: files with broken references |
-| `impact` | `path`, `depth`, `maxFiles` | `{target, nodes:[{id,depth,edge,weak?}], sure, truncated, limits}`: who depends on it |
+| `impact` | `path`, `depth`, `maxFiles`; `since` | `{target, nodes:[{id,depth,edge,weak?}], tests:[{path,depth,weak?}], sure, truncated, limits}`: who depends on it, and the test files reached |
+| `orphans` | `path` (folder), `type`, `maxFiles` | `{root, nodes, total, truncated, limits}`: document files nothing references, entry points excepted |
+| `cycles` | `path` (folder), `edge` (default `imports`), `maxFiles` | `{root, cycles:[{size,files,path}], total, truncated, limits}`: dependency cycles between files |
 | `concept` | `query` (glossary term) | concepts, ranked symbols and files that implement it |
 
 Limits are capped at depth 2 and 100 files (`focus`: 50); larger values are
@@ -231,6 +235,57 @@ edge (a call matched by name only, a mention) always carries `weak: true` and is
 never counted as sure: `impact` flags the nodes reached through one with `weak`
 and counts the others in `sure`. Concept answers are hints from name matching,
 not proof.
+
+`impact` with `since` (an earlier `snapshotId` still open or cached, or a git
+revision: branch, tag, commit, `HEAD~n`) reports what changed and its impact:
+`changes` lists added, removed and modified files and symbols (`path#Name`) and
+added and removed edges, each list capped by `maxFiles` (`changes.truncated`).
+With a revision, the repository holding `path` (default ROOT) is compared blob
+by blob with the snapshot contents, earlier versions are analysed again and
+`revision` gives the commit; `path` also narrows the differential. A modified
+symbol seeds the impact as sure, a modified file as weak (importers that may not
+use the change); users of removed files and symbols come from the references
+that no longer resolve. `tests` lists the test files reached, sure ones first:
+what to run after the change. Without `KIMONO_WATCH`, the shared graph follows
+`aikido_index update`; with `KIMONO_WATCH=true`, changed files of ROOT advance it
+as they are saved. A snapshot's graph is released when the snapshot closes.
+
+`orphans` skips entry points by convention (tests, `index.*`, `main.*`, `cli.*`,
+README and CHANGELOG, configs, `scripts/`, `bin/`, examples, benchmarks,
+fixtures). `cycles` follows sure edges only; each cycle gives its files and one
+concrete loop.
+
+## One-call context: `pack`
+
+`aikido_search` with `pack: true` and one `query` returns, within `maxBytes`
+(default 16384), what an agent otherwise gathers with a search, an outline and
+one or two ranges reads:
+
+```json
+{"query":"helper","via":"symbol","items":[{"path":"src/b.ts","lines":[1,3],
+ "symbol":"helper","kind":"function","signature":"function helper(x: number)",
+ "calledBy":[{"id":"src/a.ts#run"},{"id":"src/d.ts#loose","weak":true}],
+ "text":"export function helper(x: number) {\n  return x;\n}"}],
+ "others":[{"path":"docs/b.md","ranges":[[4,4]]}],
+ "neighbors":{"src/b.ts":{"backlinks":["docs/index.md","src/a.ts"]}},
+ "more":[{"path":"src/big.ts","startLine":122,"endLine":303}],
+ "truncated":false,"snapshotId":"…"}
+```
+
+- `via`: `symbol` (the query is `path#Name` or an identifier naming indexed
+  symbols), `file` (a file path: its top-level symbols) or `search` (a question,
+  searched in `mode`, default `text`, with the usual filters).
+- `items` (default 6, `limit`): one hit per file first, then second hits. A hit
+  gets its enclosing symbol when it has at most 30 lines, otherwise a window
+  around it (`symbolLines` gives the symbol). `calls` and `calledBy` list up to 8
+  symbols; name-only edges are `weak`. `textLines` is set when only part of
+  `lines` fits.
+- `others`: the further hits, ranked, without text; `neighbors`: direct links
+  and backlinks of the item files; `more`: ranges that did not fit, ready for
+  one `aikido_file` ranges call.
+- Budget order: neighbours, call lists, `others`, then trailing items are shed
+  before any text; texts are cut by halves. `pack` refuses `queries`, `vector`,
+  `detail`, `contextLines`, `snap` and `expand`.
 
 ## Filters and corpus boundaries
 

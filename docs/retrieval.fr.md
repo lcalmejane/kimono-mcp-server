@@ -110,7 +110,9 @@ et `principal` (empreinte SHA-256 tronquée). Le journal ne contient jamais de
 requête, de chemin lu ni de contenu.
 
 `aikido_root` liste ces fonctions dans `capabilities` : `work-session`,
-`bound-session`, `tool-profiles`, `call-journal`.
+`bound-session`, `tool-profiles`, `call-journal`, puis `code-graph`
+(`aikido_graph`), `pack` (`aikido_search pack`) et `graph-impact` (`impact`
+avec `tests` et `since`, `orphans`, `cycles`).
 
 ## Rechercher
 
@@ -232,7 +234,9 @@ liens ni des rétroliens.
 | `links` | `path` : fichier, `dossier/` ou `fichier#Symbole` | `{path, edges, truncated}` : arêtes sortantes typées |
 | `backlinks` | `path` | `{path, edges, truncated}` : arêtes entrantes typées (un fichier inclut ses symboles) |
 | `broken` | `path` (dossier) | `{root, nodes, truncated}` : fichiers aux références cassées |
-| `impact` | `path`, `depth`, `maxFiles` | `{target, nodes:[{id,depth,edge,weak?}], sure, truncated, limits}` : qui en dépend |
+| `impact` | `path`, `depth`, `maxFiles` ; `since` | `{target, nodes:[{id,depth,edge,weak?}], tests:[{path,depth,weak?}], sure, truncated, limits}` : qui en dépend, et les fichiers de test atteints |
+| `orphans` | `path` (dossier), `type`, `maxFiles` | `{root, nodes, total, truncated, limits}` : documents que rien ne référence, points d'entrée exceptés |
+| `cycles` | `path` (dossier), `edge` (défaut `imports`), `maxFiles` | `{root, cycles:[{size,files,path}], total, truncated, limits}` : cycles de dépendances entre fichiers |
 | `concept` | `query` (terme du glossaire) | concepts, symboles et fichiers classés qui l'implémentent |
 
 Les limites sont plafonnées à une profondeur de 2 et 100 fichiers (`focus` : 50) ;
@@ -245,6 +249,60 @@ reconnu par son seul nom, mention) porte toujours `weak: true` et ne compte jama
 comme sûre : `impact` marque `weak` les nœuds atteints par l'une d'elles et compte
 les autres dans `sure`. Les réponses `concept` sont des indices tirés des noms,
 pas des preuves.
+
+`impact` avec `since` (un `snapshotId` antérieur encore ouvert ou en cache, ou
+une révision git : branche, tag, commit, `HEAD~n`) dit ce qui a changé et ce que
+cela touche : `changes` liste les fichiers et symboles (`chemin#Nom`) ajoutés,
+supprimés et modifiés, et les arêtes ajoutées et supprimées, chaque liste bornée
+par `maxFiles` (`changes.truncated`). Avec une révision, le dépôt qui contient
+`path` (ROOT par défaut) est comparé blob par blob au contenu du snapshot, les
+versions antérieures sont analysées à nouveau et `revision` donne le commit ;
+`path` restreint aussi le différentiel. Un symbole modifié amorce l'impact comme
+sûr, un fichier modifié comme faible (ses importateurs n'utilisent peut-être pas
+le changement) ; les utilisateurs de fichiers et symboles supprimés viennent des
+références qui ne se résolvent plus. `tests` liste les fichiers de test atteints,
+sûrs d'abord : ce qu'il faut relancer. Sans `KIMONO_WATCH`, le graphe partagé suit
+`aikido_index update` ; avec `KIMONO_WATCH=true`, les fichiers modifiés de ROOT le
+font avancer dès leur enregistrement. Le graphe d'un snapshot est libéré à sa
+fermeture.
+
+`orphans` écarte les points d'entrée usuels (tests, `index.*`, `main.*`, `cli.*`,
+README et CHANGELOG, configurations, `scripts/`, `bin/`, exemples, benchmarks,
+fixtures). `cycles` ne suit que les arêtes sûres ; chaque cycle donne ses fichiers
+et une boucle concrète.
+
+## Contexte en un appel : `pack`
+
+`aikido_search` avec `pack: true` et une seule `query` rend, dans `maxBytes`
+(16384 par défaut), ce qu'un agent rassemble sinon avec une recherche, un
+`outline` et une ou deux lectures de plages :
+
+```json
+{"query":"helper","via":"symbol","items":[{"path":"src/b.ts","lines":[1,3],
+ "symbol":"helper","kind":"function","signature":"function helper(x: number)",
+ "calledBy":[{"id":"src/a.ts#run"},{"id":"src/d.ts#loose","weak":true}],
+ "text":"export function helper(x: number) {\n  return x;\n}"}],
+ "others":[{"path":"docs/b.md","ranges":[[4,4]]}],
+ "neighbors":{"src/b.ts":{"backlinks":["docs/index.md","src/a.ts"]}},
+ "more":[{"path":"src/big.ts","startLine":122,"endLine":303}],
+ "truncated":false,"snapshotId":"…"}
+```
+
+- `via` : `symbol` (la requête est `chemin#Nom` ou un identifiant de symboles
+  indexés), `file` (un chemin de fichier : ses symboles de premier niveau) ou
+  `search` (une question, cherchée en `mode`, `text` par défaut, avec les filtres
+  habituels).
+- `items` (6 par défaut, `limit`) : un résultat par fichier d'abord, puis les
+  suivants. Un résultat reçoit son symbole englobant s'il fait au plus 30 lignes,
+  sinon une fenêtre autour (`symbolLines` donne le symbole). `calls` et
+  `calledBy` listent jusqu'à 8 symboles ; les arêtes par nom seul sont `weak`.
+  `textLines` est présent quand seule une partie de `lines` tient.
+- `others` : les résultats suivants, classés, sans texte ; `neighbors` : liens et
+  rétroliens directs des fichiers des items ; `more` : plages qui n'ont pas tenu,
+  prêtes pour un appel `aikido_file` ranges.
+- Ordre du budget : voisins, listes d'appels, `others`, puis items de fin sont
+  retirés avant tout texte ; les textes sont coupés par moitiés. `pack` refuse
+  `queries`, `vector`, `detail`, `contextLines`, `snap` et `expand`.
 
 ## Filtres et limites du corpus
 

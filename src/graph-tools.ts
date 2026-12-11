@@ -7,10 +7,12 @@ import type { CodeContext } from './retrieval.js';
 import { analyzeFiles } from './semantic.js';
 import type { KnowledgeSnapshot } from './snapshots.js';
 import {
-  clampLimits, CodeGraph, ConceptIndex, defaultFocusLimits, defaultLimits, documentPredicate, loadLinkRules, SnapshotGraphs,
-  trimSlashes, type CodeSymbol, type EdgeType, type FileAnalysis, type FileAnalysisSource, type GraphChange, type GraphNode,
-  type GraphSnapshot, type TypedEdge,
+  clampLimits, CodeGraph, ConceptIndex, cycles, defaultFocusLimits, defaultLimits, documentPredicate, fileOf, impactOf, loadLinkRules,
+  members, orphans, reverseIndex, SnapshotGraphs, trimSlashes, type CodeSymbol, type EdgeType, type FileAnalysis, type FileAnalysisSource,
+  type GraphChange, type GraphNode, type GraphSnapshot, type TypedEdge,
 } from './graph/index.js';
+import { changesSince } from './graph/since.js';
+import { startWatch, type Watcher } from './watch.js';
 import type { VocabularyData } from './query-plan.js';
 
 /**
@@ -19,7 +21,10 @@ import type { VocabularyData } from './query-plan.js';
  * exactly those of tatami-views (`graphResult`, `focusResult`, `searchResult`), plus the `snapshotId` used.
  */
 
-export const GRAPH_OPERATIONS = ['tree', 'links', 'backlinks', 'broken', 'focus', 'find', 'impact', 'concept'] as const;
+/** K7 audits (B4) and the `since` differential (E3) postdate K4: budgeted on their own in tests/server.test.ts. */
+export const GRAPH_AUDIT_OPERATIONS = ['orphans', 'cycles'] as const;
+export const GRAPH_SINCE_PROPERTIES = { since: { type: 'string', description: 'impact: earlier snapshotId or git rev.' } } as const;
+export const GRAPH_OPERATIONS = ['tree', 'links', 'backlinks', 'broken', 'focus', 'find', 'impact', 'concept', ...GRAPH_AUDIT_OPERATIONS] as const;
 export type GraphOperation = typeof GRAPH_OPERATIONS[number];
 const EDGE_TYPES: readonly EdgeType[] = ['imports', 'includes', 'links_to', 'contains', 'defines', 'calls', 'mentions', 'is_a', 'see_also'];
 
@@ -37,12 +42,15 @@ export const GRAPH_TOOL: Tool = {
       limit: { type: 'integer', minimum: 1 },
       type: { type: 'string', description: 'With subtypes.' },
       edge: { type: 'array', items: { enum: [...EDGE_TYPES] } },
+      ...GRAPH_SINCE_PROPERTIES,
       snapshotId: { type: 'string' },
     },
   },
   annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
 };
 
+/** Snapshot ids are UUIDs (src/snapshots.ts); any other `since` is a git revision. */
+export const SNAPSHOT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const GRAPH_KEYS = new Set(Object.keys(GRAPH_TOOL.inputSchema.properties!));
 
 // ---- analysis cache (content fingerprint) ----
@@ -139,34 +147,18 @@ export async function fileSymbols(file: string, content: string, cwd: string): P
 interface CorpusGraphSnapshot extends GraphSnapshot { readonly knowledge: AikidoKnowledgeBase }
 
 const conceptIndexes = new WeakMap<VocabularyData, ConceptIndex>();
-const reverseIndexes = new WeakMap<CodeGraph, Map<string, TypedEdge[]>>();
 
 /** Typed edges as returned to clients: a `name` edge is never presented as sure. */
 const shown = (edge: TypedEdge): TypedEdge => edge.confidence === 'name' && !edge.weak ? { ...edge, weak: true } : edge;
-const fileOf = (id: string) => { const hash = id.indexOf('#'); return hash > 0 ? id.slice(0, hash) : id.replace(/\/$/, ''); };
-
-/** Incoming typed edges of every node id (files, directories, symbols) of an immutable snapshot graph. */
-function reverseIndex(graph: CodeGraph): Map<string, TypedEdge[]> {
-  let index = reverseIndexes.get(graph);
-  if (!index) {
-    index = new Map();
-    for (const file of graph.files()) for (const edge of graph.outgoing(file)) {
-      if (edge.type === 'defines') continue;
-      const list = index.get(edge.to) ?? [];
-      list.push(edge);
-      index.set(edge.to, list);
-    }
-    reverseIndexes.set(graph, index);
-  }
-  return index;
-}
 
 export class GraphTools {
   private readonly graphs: SnapshotGraphs;
   /** Files of the last shared (non-derived) listing, to tell deletions on `aikido_index update`. */
   private lastListing?: Set<string>;
+  /** KIMONO_WATCH: changed files of the live ROOT advance the shared graph (only the changed files are re-read). */
+  private readonly watcher?: Watcher;
 
-  constructor(private readonly knowledge: AikidoKnowledgeBase) {
+  constructor(private readonly knowledge: AikidoKnowledgeBase, watch = !knowledge.immutable) {
     this.graphs = new SnapshotGraphs({
       isDocument: documentPredicate(loadLinkRules().extensions),
       repositories: declaredRepositories(knowledge.config),
@@ -176,7 +168,28 @@ export class GraphTools {
         return new KnowledgeAnalysisSource(corpus, () => snapshot.structure.map(file => file.path));
       },
     });
+    if (watch) {
+      try {
+        this.watcher = startWatch({
+          root: knowledge.root,
+          filter: file => knowledge.acceptsFile(file),
+          onChange: changes => this.advance(changes.map(change => change.path)),
+          onError: error => console.error(`Kimono watcher: ${error instanceof Error ? error.message : String(error)}`),
+        });
+      } catch (error) {
+        console.error(`Kimono watcher disabled: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
   }
+
+  /** Forgets the graph of a closed snapshot (src/snapshots.ts dispose). */
+  release(snapshotId: string): void { this.graphs.release(snapshotId); }
+
+  /** Stops the watcher (server shutdown, tests). */
+  close(): void { this.watcher?.close(); }
+
+  /** Delivers pending watcher changes now (tests). */
+  async flushWatch(): Promise<void> { await this.watcher?.flush(); }
 
   /** Graph of a Kimono snapshot. A snapshot narrowed by `paths` is a private variant, like an overlay or a work view. */
   async graphFor(snapshot: KnowledgeSnapshot): Promise<CodeGraph> {
@@ -219,7 +232,11 @@ export class GraphTools {
     };
   }
 
-  async call(snapshot: KnowledgeSnapshot, input: Record<string, unknown>): Promise<string> {
+  /**
+   * One aikido_graph call on a snapshot. `older`: the earlier snapshot named by `since`, when it is still open (its
+   * texts tell modified symbols exactly); otherwise its graph is used while cached, or `since` is a git revision.
+   */
+  async call(snapshot: KnowledgeSnapshot, input: Record<string, unknown>, olderSnapshot?: KnowledgeSnapshot): Promise<string> {
     const unknown = Object.keys(input).filter(key => !GRAPH_KEYS.has(key));
     if (unknown.length) throw new Error(`Unknown aikido_graph parameter: ${unknown[0]}`);
     const operation = input.operation as GraphOperation;
@@ -238,6 +255,7 @@ export class GraphTools {
     };
     const target = text('path');
     const query = text('query');
+    if (input.since !== undefined && operation !== 'impact') throw new Error('since is for impact');
     const depth = integer('depth', 0, 2);
     const maxFiles = integer('maxFiles', 1, 100) ?? (operation === 'find' ? integer('limit', 1, 100) : undefined);
     if (operation !== 'find' && input.limit !== undefined) throw new Error('limit is for find; use maxFiles');
@@ -249,6 +267,15 @@ export class GraphTools {
       edges = new Set(input.edge as EdgeType[]);
     }
     const graph = await this.graphFor(snapshot);
+    let older: { graph: CodeGraph; read?: (file: string) => Promise<string | undefined> } | undefined;
+    if (operation === 'impact' && typeof input.since === 'string' && SNAPSHOT_ID.test(input.since)) {
+      if (olderSnapshot) older = { graph: await this.graphFor(olderSnapshot), read: file => readText(olderSnapshot.knowledge, file) };
+      else {
+        const cached = this.graphs.peek(input.since);
+        if (!cached) throw new Error(`since: snapshot ${input.since} is unknown or closed; give a git revision`);
+        older = { graph: (await cached).graph };
+      }
+    }
     const typeOfId = (id: string) => graph.typedNode(id)?.type ?? (id.endsWith('/') ? 'directory' : DEFAULT_ONTOLOGY.typeOf(fileOf(id)));
     const typed = (id: string) => typeFilter === undefined || DEFAULT_ONTOLOGY.isA(typeOfId(id), typeFilter);
     const edgeKept = (edge: TypedEdge) => !edges || edges.has(edge.type);
@@ -289,55 +316,77 @@ export class GraphTools {
       return JSON.stringify(typeFilter === undefined ? found : { ...found, symbols: found.symbols.filter(item => typed(item.id)) });
     }
 
+    const limit = maxFiles ?? defaultLimits.maxFiles;
+    const since = text('since');
+
+    if (operation === 'orphans' || operation === 'cycles') {
+      const root = trimSlashes(target ?? '');
+      if (root && !graph.has(root) && !graph.typedNode(`${root}/`)) throw new Error(`Not in the snapshot graph: ${target}`);
+      if (operation === 'orphans') {
+        const found = orphans(graph, root, file => typed(file));
+        return JSON.stringify({ root, nodes: found.slice(0, limit), total: found.length, truncated: found.length > limit, limits: { maxFiles: limit } });
+      }
+      const found = cycles(graph, root, edges ?? new Set<EdgeType>(['imports']), limit);
+      let budget = limit;
+      const shownCycles = [];
+      for (const cycle of found) {
+        if (budget <= 0) break;
+        const files = cycle.files.slice(0, budget);
+        budget -= files.length;
+        shownCycles.push({ ...cycle, files });
+      }
+      return JSON.stringify({ root, cycles: shownCycles, total: found.length,
+        truncated: shownCycles.length < found.length || shownCycles.some((cycle, index) => cycle.files.length < found[index].size),
+        limits: { maxFiles: limit } });
+    }
+
+    const maxDepth = depth ?? defaultLimits.depth;
+    if (operation === 'impact' && since !== undefined) {
+      const scope = target === undefined ? '' : target.endsWith('/') ? `${trimSlashes(target)}/` : trimSlashes(target);
+      if (scope && scope !== '/' && !graph.typedNode(scope)) throw new Error(`Not in the snapshot graph: ${target}`);
+      const changes = await changesSince({
+        graph, since, scope: trimSlashes(scope), limit,
+        before: older?.graph, readBefore: older?.read,
+        readAfter: file => readText(snapshot.knowledge, file),
+        gitRoot: snapshot.workRoot ?? this.knowledge.root,
+        accepts: file => snapshot.knowledge.acceptsFile(file),
+        analyze: async documents => await analyzeFiles(documents, { cwd: snapshot.knowledge.root,
+          files: snapshot.structure.map(file => file.path) }) as FileAnalysis[],
+      });
+      const impact = impactOf(graph, changes.seeds, { depth: maxDepth, maxFiles: limit, edges, users: changes.users });
+      const nodes = impact.nodes.filter(node => typed(node.id));
+      return JSON.stringify({ ...(scope ? { target: scope } : {}), since, ...(changes.revision ? { revision: changes.revision } : {}),
+        changes: changes.changes, nodes, tests: impact.tests, sure: nodes.filter(node => !node.weak).length,
+        truncated: impact.truncated, limits: { depth: maxDepth, maxFiles: limit } });
+    }
+
     if (!target) throw new Error(`${operation} requires path`);
     const id = target.endsWith('/') ? `${trimSlashes(target)}/` : target.includes('#') ? target : trimSlashes(target);
     const known = id === '/' || graph.typedNode(id) !== undefined;
     if (!known) throw new Error(`Not in the snapshot graph: ${target}`);
-    const limit = maxFiles ?? defaultLimits.maxFiles;
     const reverse = reverseIndex(graph);
-    /** A file stands for itself and its symbols; a symbol or a directory for itself. */
-    const members = (node: string) => node.includes('#') || node.endsWith('/') ? [node] : [node, ...graph.symbols(node).map(symbol => symbol.id)];
 
     if (operation === 'links' || operation === 'backlinks') {
       let list: TypedEdge[];
       if (operation === 'links') {
         list = id.endsWith('/') ? graph.contains(id) : id.includes('#')
           ? graph.outgoing(fileOf(id)).filter(edge => edge.from === id) : graph.outgoing(id);
-      } else list = members(id).flatMap(node => reverse.get(node) ?? []);
+      } else list = members(graph, id).flatMap(node => reverse.get(node) ?? []);
       const selected = list.filter(edgeKept).filter(edge => typed(operation === 'links' ? edge.to : edge.from)).map(shown);
       return JSON.stringify({ path: id, edges: selected.slice(0, limit), truncated: selected.length > limit });
     }
 
-    // impact: bounded reverse closure (who depends on this file or symbol). Structural edges are not dependencies.
-    const maxDepth = depth ?? defaultLimits.depth;
-    const reached = new Map<string, { id: string; depth: number; edge: EdgeType; weak?: true }>();
-    let frontier: Array<{ id: string; weak: boolean }> = [{ id, weak: false }];
-    let truncated = false;
-    for (let level = 1; level <= maxDepth && frontier.length && !truncated; level++) {
-      const next: Array<{ id: string; weak: boolean }> = [];
-      for (const item of frontier) {
-        for (const edge of members(item.id).flatMap(node => reverse.get(node) ?? [])) {
-          if (edge.type === 'contains' || edge.type === 'defines' || !edgeKept(edge)) continue;
-          const source = edge.from;
-          if (source === id || fileOf(source) === fileOf(id) && !id.includes('#')) continue;
-          const weak = item.weak || !!edge.weak || edge.confidence === 'name';
-          const seen = reached.get(source);
-          if (seen) { if (seen.weak && !weak && seen.depth === level) delete seen.weak; continue; }
-          if (reached.size >= limit) { truncated = true; break; }
-          reached.set(source, { id: source, depth: level, edge: edge.type, ...(weak ? { weak: true as const } : {}) });
-          next.push({ id: source, weak });
-        }
-        if (truncated) break;
-      }
-      frontier = next;
-    }
-    const nodes = [...reached.values()].filter(node => typed(node.id));
-    return JSON.stringify({ target: id, nodes, sure: nodes.filter(node => !node.weak).length, truncated,
-      limits: { depth: maxDepth, maxFiles: limit } });
+    // impact (B2): bounded reverse closure (who depends on this file or symbol) and the test files reached.
+    const impact = impactOf(graph, [{ id }], { depth: maxDepth, maxFiles: limit, edges });
+    const nodes = impact.nodes.filter(node => typed(node.id));
+    return JSON.stringify({ target: id, nodes, tests: impact.tests, sure: nodes.filter(node => !node.weak).length,
+      truncated: impact.truncated, limits: { depth: maxDepth, maxFiles: limit } });
   }
 }
 
 const tools = new WeakMap<AikidoKnowledgeBase, GraphTools>();
+/** Releases the graph of a closed snapshot, without creating a graph manager (src/snapshots.ts). */
+export function releaseSnapshotGraph(knowledge: AikidoKnowledgeBase, snapshotId: string): void { tools.get(knowledge)?.release(snapshotId); }
 /** One graph manager per shared knowledge base (ROOT). */
 export function graphToolsFor(knowledge: AikidoKnowledgeBase): GraphTools {
   let value = tools.get(knowledge);

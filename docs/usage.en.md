@@ -59,8 +59,12 @@ enclosing function, class or section (up to 200 lines) and names it in
 `symbols`; `expand: "graph"` adds up to 5 direct graph `neighbors` per result
 file. `aikido_file` `outline` lists the symbols of a code file (`detail:
 "signatures"` adds their signatures). `aikido_graph` answers structure questions
-(tree, links, backlinks, broken links, focus, find, impact, « where is X
-implemented »); see the [retrieval reference](retrieval.md#code-graph).
+(tree, links, backlinks, broken links, focus, find, impact with the tests
+reached, changes `since` a snapshot or a git revision, orphans, import cycles,
+« where is X implemented »); see the [retrieval reference](retrieval.md#code-graph).
+To get context in one call, `aikido_search` with `pack: true` returns the
+relevant symbols, their signatures and text, callers and callees and file
+neighbours within `maxBytes` ([pack](retrieval.md#one-call-context-pack)).
 
 ## Project structure
 
