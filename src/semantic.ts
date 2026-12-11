@@ -998,6 +998,100 @@ export class SemanticIndex {
 
 const runtimeSelections = new Map<string, Promise<SemanticRuntime | undefined>>();
 
+/** One symbol of a code-graph/1 file analysis (schemas/code-graph-1.schema.json `symbol`). */
+export interface CodeSymbol {
+  name: string;
+  kind: string;
+  range: { start: number; end: number };
+  parent?: string;
+  signature?: string;
+}
+
+/** One outgoing reference of a code-graph/1 file analysis (schemas/code-graph-1.schema.json `reference`). */
+export interface CodeReference {
+  to: string[];
+  kind: string;
+  weak?: true;
+  confidence: 'explicit' | 'import' | 'local' | 'name';
+  line: number;
+  from?: string;
+}
+
+/** Raw per-file analysis (code-graph/1 `fileAnalysis`): symbols, link references and calls, unresolved against the graph. */
+export interface FileAnalysis {
+  path: string;
+  language: string;
+  symbols: CodeSymbol[];
+  references: CodeReference[];
+}
+
+export interface AnalyzeOptions {
+  /** Working directory of the native process (defaults to the current directory). */
+  cwd?: string;
+  /** Model directory: when set and the persistent worker is enabled, the request reuses that worker. */
+  model?: string;
+  /** Repository paths used to check call and link targets; defaults to the analysed documents. */
+  files?: string[];
+  /** Symbols of files outside the request, for call resolution (incremental analysis). */
+  context?: Array<{ path: string; symbols: CodeSymbol[] }>;
+  signal?: AbortSignal;
+  timeout?: number;
+  /** Content bytes per native request (keeps one-shot output under its 4 MiB cap). */
+  batchBytes?: number;
+}
+
+/**
+ * Analyses repository files with the native worker (`operation: analyze`). Paths are repository-relative.
+ * Files without a grammar or under a hidden path get no analysis. When the documents need several native requests,
+ * a second pass gives each batch the symbols of the others, so calls resolve as in a single request.
+ */
+export async function analyzeFiles(
+  documents: ReadonlyArray<{ path: string; content: string }>, options: AnalyzeOptions = {},
+): Promise<FileAnalysis[]> {
+  const budget = options.batchBytes ?? 1024 * 1024;
+  const batches: Array<Array<{ path: string; content: string }>> = [];
+  let size = 0;
+  for (const document of documents) {
+    const bytes = Buffer.byteLength(document.content);
+    if (!batches.length || size + bytes > budget && batches.at(-1)!.length) { batches.push([]); size = 0; }
+    batches.at(-1)!.push({ path: document.path, content: document.content });
+    size += bytes;
+  }
+  const files = options.files ?? documents.map(document => document.path);
+  const run = async (batch: Array<{ path: string; content: string }>, context: AnalyzeOptions['context']) => {
+    const raw = await invokeSemantic({ operation: 'analyze', ...(options.model ? { model: options.model } : {}),
+      files, context: context ?? [], documents: batch }, options.cwd ?? process.cwd(), undefined, undefined,
+    options.timeout, undefined, options.signal);
+    return readAnalyses(raw);
+  };
+  // Sequential: one native process (or one worker queue slot) at a time.
+  const first: FileAnalysis[][] = [];
+  for (const batch of batches) first.push(await run(batch, options.context));
+  if (batches.length < 2) return first.flat();
+  const symbols = first.flat().map(analysis => ({ path: analysis.path, symbols: analysis.symbols }));
+  const second: FileAnalysis[] = [];
+  for (const batch of batches) {
+    const inside = new Set(batch.map(document => document.path));
+    second.push(...await run(batch, [...options.context ?? [], ...symbols.filter(file => !inside.has(file.path))]));
+  }
+  return second;
+}
+
+function readAnalyses(raw: unknown): FileAnalysis[] {
+  if (!record(raw) || !Array.isArray(raw.analyses)) throw new Error('Invalid semantic analyze response');
+  return raw.analyses.map((value: unknown) => {
+    if (!record(value) || typeof value.path !== 'string' || typeof value.language !== 'string'
+      || !Array.isArray(value.symbols) || !Array.isArray(value.references)
+      || !value.symbols.every(symbol => record(symbol) && typeof symbol.name === 'string' && typeof symbol.kind === 'string'
+        && record(symbol.range) && Number.isSafeInteger(symbol.range.start) && Number.isSafeInteger(symbol.range.end))
+      || !value.references.every(reference => record(reference) && Array.isArray(reference.to) && reference.to.length > 0
+        && reference.to.every(target => typeof target === 'string') && typeof reference.kind === 'string'
+        && ['explicit', 'import', 'local', 'name'].includes(String(reference.confidence))
+        && Number.isSafeInteger(reference.line))) throw new Error('Invalid semantic file analysis');
+    return value as unknown as FileAnalysis;
+  });
+}
+
 async function invokeSemantic(
   payload: Record<string, unknown>, cwd: string,
   onWorkerStatus?: (status: SemanticWorkerStatus) => void,
@@ -1017,7 +1111,8 @@ async function invokeSemantic(
   const workingDirectory = workingDirectoryExists ? cwd : process.cwd();
   const temporary = await mkdtemp(path.join(tmpdir(), 'kimono-semantic-request-'));
   let finishSelection: ((value: SemanticRuntime | undefined) => void) | undefined;
-  const useWorker = semanticWorkerEnabled();
+  // `analyze` needs no model: without one it runs one-shot instead of requiring the persistent worker.
+  const useWorker = semanticWorkerEnabled() && (payload.operation !== 'analyze' || typeof payload.model === 'string');
   const workerModel = typeof payload.model === 'string' ? path.resolve(cwd, payload.model) : undefined;
   const requestPayload = (useWorker || !workingDirectoryExists) && workerModel
     ? { ...payload, model: workerModel } : payload;

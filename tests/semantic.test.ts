@@ -651,7 +651,7 @@ describe.skipIf(!process.env.KIMONO_MODEL_DIR)('real multilingual ONNX semantic 
     const migrated = await knowledge.semanticIndex.run('update');
     expect(migrated.embedded).toBe(4);
     expect(JSON.parse(await readFile(stateFile, 'utf8'))).toMatchObject({
-      index_version: 'kimono-semantic-v2',
+      index_version: 'kimono-semantic-v3',
     });
     expect((await knowledge.semanticIndex.run('update')).embedded).toBe(0);
     const result = await knowledge.semanticIndex.run('search', { query: 'Protect passwords and credentials', limit: 1 });
