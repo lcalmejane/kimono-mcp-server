@@ -505,19 +505,14 @@ mod tests {
         let lines = (0..8)
             .map(|index| request(&format!("q{index}"), "/sleep/60", Some("query")))
             .collect();
-        let started = Instant::now();
         let replies = run(lines, Duration::ZERO, 3, Arc::clone(&fake));
         assert_eq!(replies.len(), 8);
         assert!(replies
             .iter()
             .all(|reply| reply["ok"] == true && reply["result"]["lane"] == "Query"));
+        // Concurrency proven by the in-flight peak, never by wall-clock time (slow CI runners): the bound of three is
+        // reached with eight 60 ms requests and never exceeded.
         assert_eq!(fake.max_in_flight.load(Ordering::SeqCst), 3);
-        // Eight 60 ms requests three at a time: three waves, far below the serial 480 ms.
-        assert!(
-            started.elapsed() < Duration::from_millis(400),
-            "{:?}",
-            started.elapsed()
-        );
     }
 
     #[test]
