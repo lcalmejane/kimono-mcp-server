@@ -155,6 +155,11 @@ describe('pack (E1)', () => {
     const packed = await search({ query: 'return x', pack: true, mode: 'literal' });
     expect(packed.via).toBe('search');
     expect(packed.items[0]).toMatchObject({ path: 'src/b.ts', lines: [1, 3], symbol: 'helper' });
+    // Breadth first: one hit per file, the remaining hits listed in others with their ranges.
+    const broad = await search({ query: 'function', pack: true, mode: 'literal', limit: 2 });
+    expect(new Set(broad.items.map((item: { path: string }) => item.path)).size).toBe(2);
+    expect(broad.others[0]).toEqual({ path: expect.any(String), ranges: [expect.any(Array)] });
+    expect(broad.truncated).toBe(true);
     const file = await search({ query: 'src/a.ts', pack: true });
     expect(file.via).toBe('file');
     expect(file.items.map((item: { symbol: string }) => item.symbol)).toEqual(['run', 'local']);

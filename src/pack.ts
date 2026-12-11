@@ -6,17 +6,20 @@ import { qualifiedName, reverseIndex, type CodeGraph, type CodeSymbol } from './
  * of their line ranges, their callers and callees, and the direct graph neighbours of their files. Ranges that do not
  * fit are listed in `more`, ready for one `aikido_file` ranges call.
  *
- * The query is a question (searched with snap=symbol), or a symbol (`path#Name`, or a bare identifier that names
+ * The query is a question (searched, each hit given its symbol, or a window of it when the symbol is long), or a symbol (`path#Name`, or a bare identifier that names
  * indexed symbols), or a file path: the latter two are taken from the graph without searching.
  */
 
-export const PACK_HITS = 8;
-/** Lines of text given for one item, at most (a longer symbol keeps its full range in `lines`, the rest goes to `more`). */
+export const PACK_HITS = 6;
+/** Lines of text given for one item, at most (a longer range keeps its full extent in `lines`, the rest goes to `more`). */
 export const PACK_ITEM_LINES = 120;
-/** A hit outside any symbol of at most this many lines is widened by PACK_CONTEXT lines each side. */
-const PACK_CONTEXT = 3;
-const PACK_RANGES_PER_FILE = 3;
-const PACK_NEIGHBORS = 5;
+/** A hit inside a symbol of at most this many lines gives the whole symbol; in a longer one, a window around the hit. */
+export const PACK_SYMBOL_LINES = 30;
+/** Lines kept each side of a hit when it is not given its whole symbol. */
+const PACK_CONTEXT = 6;
+const PACK_RANGES_PER_FILE = 2;
+const PACK_NEIGHBORS = 8;
+const PACK_OTHERS = 10;
 /** Bytes kept for the snapshotId added around the response. */
 const ENVELOPE = 64;
 
@@ -38,6 +41,8 @@ interface PackItem {
   calls?: Link[];
   calledBy?: Link[];
   text?: string;
+  /** Extent of the enclosing symbol when `lines` is only a window around the hit. */
+  symbolLines?: [number, number];
   /** Lines actually given in `text` when they are fewer than `lines`. */
   textLines?: [number, number];
 }
@@ -77,6 +82,8 @@ export async function pack(input: Record<string, unknown>, context: PackContext)
   let via: 'symbol' | 'file' | 'search' = 'search';
   let warnings: Record<string, unknown> = {};
   let searchTruncated = false;
+  /** Further search hits, ranked, without text (as a compact search gives them): where else to look. */
+  const others: Array<{ path: string; ranges: Array<[number, number]> }> = [];
   const pivot = graph.typedNode(query.replace(/^\/+/, ''));
   if (pivot?.kind === 'symbol' && pivot.path && pivot.range) {
     via = 'symbol';
@@ -100,14 +107,25 @@ export async function pack(input: Record<string, unknown>, context: PackContext)
   }
   if (via === 'search' && !seeds.length) {
     const forwarded = Object.fromEntries(SEARCH_KEYS.filter(key => input[key] !== undefined).map(key => [key, input[key]]));
-    const result = JSON.parse(await context.search({ mode: 'text', ...forwarded, limit: Math.min(100, hits * 2), snap: 'symbol',
+    const result = JSON.parse(await context.search({ mode: 'text', ...forwarded, limit: Math.min(100, Math.max(25, hits * 3)),
       detail: 'compact', maxBytes: 262144 })) as { results?: Array<{ path: string; ranges: Array<[number, number]> }>; truncated?: boolean } & Record<string, unknown>;
     const { results = [], truncated, snapshotId: _id, ...rest } = result;
     warnings = rest;
     searchTruncated = !!truncated;
-    for (const file of results) for (const [start, end] of file.ranges.slice(0, PACK_RANGES_PER_FILE)) {
-      if (seeds.length >= hits) { searchTruncated = true; break; }
-      seeds.push({ path: file.path, start, end });
+    // Breadth first: the best range of each file in rank order, then the next ranges while hits remain.
+    for (let round = 0; round < PACK_RANGES_PER_FILE && seeds.length < hits; round++) {
+      for (const file of results) {
+        const range = file.ranges[round];
+        if (!range) continue;
+        if (seeds.length >= hits) { searchTruncated = true; break; }
+        seeds.push({ path: file.path, start: range[0], end: range[1] });
+      }
+    }
+    const taken = new Set(seeds.map(seed => `${seed.path}:${seed.start}`));
+    for (const file of results) {
+      if (others.length >= PACK_OTHERS) break;
+      const ranges = file.ranges.filter(([start]) => !taken.has(`${file.path}:${start}`));
+      if (ranges.length) others.push({ path: file.path, ranges });
     }
   }
 
@@ -119,12 +137,18 @@ export async function pack(input: Record<string, unknown>, context: PackContext)
     if (content === undefined) continue;
     const total = content.split('\n').length;
     const symbols = await outline(seed.path);
-    const symbol = symbols.filter(item => item.range.start <= seed.start && item.range.end >= seed.end)
+    // A one- or two-line symbol (constant, field, heading) says too little: its enclosing one, or a window, is given.
+    const symbol = symbols.filter(item => item.range.start <= seed.start && item.range.end >= seed.end
+      && (via !== 'search' || item.range.end - item.range.start >= 2))
       .sort((a, b) => (a.range.end - a.range.start) - (b.range.end - b.range.start))[0];
-    const lines: [number, number] = symbol ? [symbol.range.start, symbol.range.end]
-      : [Math.max(1, seed.start - PACK_CONTEXT), Math.min(total, seed.end + PACK_CONTEXT)];
+    const whole = symbol && (via !== 'search' || symbol.range.end - symbol.range.start < PACK_SYMBOL_LINES);
+    const lines: [number, number] = whole ? [symbol.range.start, symbol.range.end]
+      : [Math.max(symbol?.range.start ?? 1, seed.start - PACK_CONTEXT), Math.min(symbol?.range.end ?? total, seed.end + PACK_CONTEXT)];
     if (items.some(item => item.path === seed.path && item.lines[0] <= lines[0] && item.lines[1] >= lines[1])) continue;
-    const item: PackItem = { path: seed.path, lines };
+    const overlapping = items.find(item => item.path === seed.path && item.lines[0] <= lines[1] + 1 && item.lines[1] >= lines[0] - 1
+      && item.symbol === (symbol ? qualifiedName(symbol) : undefined));
+    if (overlapping) { overlapping.lines = [Math.min(overlapping.lines[0], lines[0]), Math.max(overlapping.lines[1], lines[1])]; continue; }
+    const item: PackItem = { path: seed.path, lines, ...(symbol && !whole ? { symbolLines: [symbol.range.start, symbol.range.end] as [number, number] } : {}) };
     if (symbol) {
       const id = `${seed.path}#${qualifiedName(symbol)}`;
       item.symbol = qualifiedName(symbol);
@@ -155,11 +179,13 @@ export async function pack(input: Record<string, unknown>, context: PackContext)
   // 4. Budget: skeleton first (shed neighbours, call lists, then trailing items), then texts in rank order.
   const more: Range[] = [];
   let truncated = searchTruncated;
-  const response = () => ({ query, via, ...warnings, items, ...(Object.keys(neighbors).length ? { neighbors } : {}),
+  const response = () => ({ query, via, ...warnings, items, ...(others.length ? { others } : {}),
+    ...(Object.keys(neighbors).length ? { neighbors } : {}),
     ...(more.length ? { more } : {}), truncated });
   const size = () => Buffer.byteLength(JSON.stringify(response())) + ENVELOPE;
   if (size() > maxBytes) { for (const key of Object.keys(neighbors)) delete neighbors[key]; truncated = true; }
   if (size() > maxBytes) for (const item of items) { delete item.calls; delete item.calledBy; }
+  if (size() > maxBytes) others.length = 0;
   while (size() > maxBytes && items.length) {
     const dropped = items.pop()!;
     more.unshift({ path: dropped.path, startLine: dropped.lines[0], endLine: dropped.lines[1] });
