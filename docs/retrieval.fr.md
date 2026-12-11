@@ -110,7 +110,9 @@ et `principal` (empreinte SHA-256 tronquée). Le journal ne contient jamais de
 requête, de chemin lu ni de contenu.
 
 `aikido_root` liste ces fonctions dans `capabilities` : `work-session`,
-`bound-session`, `tool-profiles`, `call-journal`.
+`bound-session`, `tool-profiles`, `call-journal`, puis `code-graph`
+(`aikido_graph`), `pack` (`aikido_search pack`) et `graph-impact` (`impact`
+avec `tests` et `since`, `orphans`, `cycles`).
 
 ## Rechercher
 

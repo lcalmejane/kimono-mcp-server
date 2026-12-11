@@ -160,7 +160,7 @@ it('the agent profile lists retrieval tools only; hidden tools stay callable; a 
   const agent = await connect({ 'x-kimono-tools': 'agent' });
   expect((await agent.listTools()).tools.map(tool => tool.name)).toEqual(['aikido_snapshot', 'aikido_search', 'aikido_structure', 'aikido_file', 'aikido_graph']);
   const root = json(await agent.callTool({ name: 'aikido_root', arguments: { operation: 'status' } }));
-  expect(root.capabilities).toEqual(['work-session', 'bound-session', 'tool-profiles', 'call-journal', 'code-graph']);
+  expect(root.capabilities).toEqual(['work-session', 'bound-session', 'tool-profiles', 'call-journal', 'code-graph', 'pack', 'graph-impact']);
 }, 60_000);
 
 it('journals one line per call without query, path or content', async () => {

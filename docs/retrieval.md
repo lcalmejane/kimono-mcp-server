@@ -105,7 +105,9 @@ characters at most, call arguments and paths masked), `session` (label) and
 path read or any content.
 
 `aikido_root` lists these features in `capabilities`: `work-session`,
-`bound-session`, `tool-profiles`, `call-journal`.
+`bound-session`, `tool-profiles`, `call-journal`, then `code-graph`
+(`aikido_graph`), `pack` (`aikido_search pack`) and `graph-impact` (`impact`
+with `tests` and `since`, `orphans`, `cycles`).
 
 ## Search
 

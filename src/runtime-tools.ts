@@ -68,7 +68,7 @@ export const WORK_SESSION_PROPERTIES = {
 } as const;
 
 /** K0b: features a host checks before relying on them (the Core Agent binds sessions only with bound-session). */
-export const CAPABILITIES = ['work-session', 'bound-session', 'tool-profiles', 'call-journal', 'code-graph'] as const;
+export const CAPABILITIES = ['work-session', 'bound-session', 'tool-profiles', 'call-journal', 'code-graph', 'pack', 'graph-impact'] as const;
 /**
  * K0b: tools listed in the `agent` profile (KIMONO_TOOLS / x-kimono-tools); aikido_snapshot stays for write, checkpoint
  * and close of the bound session; aikido_graph joins when it exists.
