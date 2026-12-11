@@ -261,6 +261,49 @@ processus, clé modèle et texte, 256 entrées). Avec deux profils d'embedding
 son propre modèle puis cherche par vecteur ; leurs listes sont fusionnées par rang
 seul, sans départage par nom de fichier.
 
+### Reranker optionnel (D2)
+
+Un cross-encoder peut réordonner la tête du classement D0. Il est **désactivé
+par défaut** et Kimono n'inclut aucun modèle de reranking.
+
+- **Modèle.** `bge-reranker-v2-m3` (politique `rerank`) : l'export ONNX int8
+  `onnx-community/bge-reranker-v2-m3-ONNX` à une révision figée (571 Mo, environ
+  1,5 Go de RAM pendant le calcul), issu de
+  [BAAI/bge-reranker-v2-m3](https://huggingface.co/BAAI/bge-reranker-v2-m3),
+  licence Apache-2.0. Vous le téléchargez, sous votre responsabilité, avec
+  `aikido_models install` (`model: "rerank"` ou `"bge-reranker-v2-m3"`,
+  `confirmed: true`) ; les fichiers sont vérifiés par taille et SHA-256 figés.
+  Un reranker n'est pas un modèle d'embedding : il n'apparaît jamais dans les
+  politiques d'embedding.
+- **Activation.** `KIMONO_SEMANTIC_RERANK=true` pour toutes les recherches
+  `text`, `semantic` et `hybrid` du serveur (`false` ou absente : désactivé).
+- **Garde-fous.** Seuls les 20 premiers passages D0 sont évalués
+  (`KIMONO_SEMANTIC_RERANK_CANDIDATES`, 1 à 20) ; chaque passage est son chemin
+  et son extrait coupés à 128 tokens (`KIMONO_SEMANTIC_RERANK_TOKENS`, 16 à
+  256), la requête à 64 ; l'étape entière a un budget de 2 500 ms
+  (`KIMONO_SEMANTIC_RERANK_BUDGET_MS`). Le calcul tourne dans
+  `kimono-semantic --rerank` sur CPU (`KIMONO_SEMANTIC_RERANK_DEVICE=coreml` ou
+  `cuda` pour essayer un autre fournisseur), un processus persistant par modèle,
+  chargé à la première recherche.
+- **Ordre.** Le lot est classé par `1 / (10 + rang D0) + 1 / (10 + rang
+  cross-encoder)`, égalités dans l'ordre D0, puis la diversité (D3) est
+  réappliquée. Le cross-encoder seul classait le code moins bien que D0. Avec
+  `detail=locations`, `scoreDetails` donne `rerank` (score du cross-encoder, 0
+  à 1), `rerankRank`, `d0` et `d0Rank`.
+- **Jamais d'échec.** Modèle absent, erreur du processus ou budget dépassé :
+  l'ordre D0 est renvoyé tel quel et les avertissements de la requête le disent
+  (`Reranker model-missing: D0 order kept (install: …)`, `Reranker timeout`…).
+  La première recherche après le démarrage charge aussi le modèle et dépasse
+  en général le budget.
+- **Valeur mesurée.** Sur le benchmark code-graph (`benchmarks/results/code-graph-k9.md`),
+  aucun gain réel au rang 1 sur le code : hit@1 10 → 9 (text), 17 → 16
+  (semantic), 15 → 16 (hybrid) sur 28, l'anglais perdant 1 à 3 cas par mode.
+  Le français et la prose gagnent : hit@1 hybrid en français 4 → 7,
+  EnterpriseRAG semantic 1 → 3 sur 29. Coût : +550 à 750 ms médians par
+  recherche sur CPU (p95 0,8 s sur le code, 1,9 s sur de longs documents),
+  environ 1,5 Go de RAM. À activer pour un corpus en français ou de prose, pas
+  pour du code.
+
 ## Lire les passages sélectionnés
 
 Regrouper les plages pertinentes obtenues par recherche dans un seul appel

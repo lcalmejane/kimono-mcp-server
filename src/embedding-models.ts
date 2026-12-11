@@ -94,6 +94,57 @@ export const EMBEDDING_CATALOGUE: readonly CatalogueModel[] = [
   }, [22972370, 'afdb6f1a0e45b715d0bb9b11772f032c399babd23bfc31fed1c170afc848bdb1'],
   [711661, 'da0e79933b9ed51798a3ae27893d3c5fa4a201126cef75586296df9b4d2c62a0']),
 ];
+/**
+ * D2 rerankers (cross-encoders), never embedding models: they score (query, passage) pairs after D0. None is bundled;
+ * each is offered for download under the user's responsibility (`aikido_models install` with `confirmed`), from a
+ * pinned Hugging Face revision, with its licence and model card shown. A restrictive licence would set
+ * `requiresLicenseAcceptance`. Chosen for technical reasons only (code-graph plan, section 5.2).
+ */
+export const RERANK_POLICIES = ['rerank'] as const;
+export type RerankPolicy = typeof RERANK_POLICIES[number];
+export const RERANK_MODEL_IDS = ['bge-reranker-v2-m3'] as const;
+export type RerankModelId = typeof RERANK_MODEL_IDS[number];
+export interface RerankCatalogueModel {
+  id: RerankModelId; policy: RerankPolicy; kind: 'reranker'; repository: string; revision: string;
+  /** Model the ONNX export was converted from, and its card (licence source). */
+  baseModel: string; card: string; license: string; requiresLicenseAcceptance: boolean;
+  backend: 'onnx'; label: string; languages: 'multilingual' | 'english';
+  /** Longest passage the reranker accepts, in tokens (the server default is 128). */
+  maxTokens: number; downloadBytes: number; estimatedMemoryBytes: number; files: DownloadFile[];
+}
+const rerankOnnx: [number, string] = [570727094, '912fc1215c2dbff6499700534bd8d31253af01573861abbfc43afd1fab6cce5d'];
+const rerankTokenizer: [number, string] = [17082900, '8bf8afbfd11306bd872018c53bfdf2e160a56f8edbcf49933324404791c148d3'];
+export const RERANK_CATALOGUE: readonly RerankCatalogueModel[] = [
+  { id: 'bge-reranker-v2-m3', policy: 'rerank', kind: 'reranker',
+    // transformers.js export of BAAI/bge-reranker-v2-m3 (XLM-RoBERTa sequence classifier, one logit), int8 single file.
+    repository: 'onnx-community/bge-reranker-v2-m3-ONNX', revision: '6f5ff65298512715a1e669753bc754d2bc8f367b',
+    baseModel: 'BAAI/bge-reranker-v2-m3', card: 'https://huggingface.co/BAAI/bge-reranker-v2-m3',
+    license: 'Apache-2.0', requiresLicenseAcceptance: false, backend: 'onnx',
+    label: 'BGE reranker v2 M3 (568M cross-encoder, 100+ languages, int8)', languages: 'multilingual', maxTokens: 256,
+    files: [file('model.onnx', rerankOnnx[0], rerankOnnx[1], 'onnx/model_int8.onnx'), file('tokenizer.json', rerankTokenizer[0], rerankTokenizer[1])],
+    downloadBytes: rerankOnnx[0] + rerankTokenizer[0],
+    // Measured peak footprint of `kimono-semantic --rerank`, 20 passages of 128 tokens, CPU, darwin-arm64: 1.51 GB.
+    estimatedMemoryBytes: 1_600_000_000 },
+];
+export const isRerankModel = (value: unknown): value is RerankModelId | RerankPolicy =>
+  RERANK_MODEL_IDS.some(id => id === value) || RERANK_POLICIES.some(policy => policy === value);
+/** A reranker by id, or the recommended one of a policy (`rerank`). */
+export function rerankModel(value: unknown): RerankCatalogueModel {
+  const model = RERANK_CATALOGUE.find(item => item.id === value || item.policy === value);
+  if (!model) throw new Error('Unknown reranker; only the pinned catalogue is allowed.');
+  return model;
+}
+export function rerankModelDirectory(root: string, id: RerankModelId): string {
+  return path.join(modelsDirectory(root), `${id}-${rerankModel(id).revision}`);
+}
+export function rerankDescriptor(model: RerankCatalogueModel) {
+  return { name: `${model.baseModel.split('/')[1]}@${model.revision}`, kind: model.kind, backend: model.backend,
+    repository: model.repository, license: model.license, max_tokens: model.maxTokens };
+}
+export async function rerankModelInstalled(root: string, id: RerankModelId): Promise<boolean> {
+  const model = rerankModel(id);
+  return installedFiles(rerankModelDirectory(root, model.id), id, rerankDescriptor(model), model.files);
+}
 /** Models chosen by the `custom` policy: one for code files, one for documents. */
 export interface CustomEmbedding { code: ModelId; documents: ModelId }
 export function customEmbedding(value: unknown): CustomEmbedding {
@@ -169,12 +220,16 @@ export async function modelInstalled(root: string, id: ModelId): Promise<boolean
   if (id === 'e5') return Boolean(process.env.KIMONO_MODEL_DIR)
     && await exists(path.join(modelDirectory(root, id), 'model.json'))
     && await exists(path.join(modelDirectory(root, id), 'model.onnx'));
-  const model = catalogueModel(id), directory = modelDirectory(root, id);
+  const model = catalogueModel(id);
+  return installedFiles(modelDirectory(root, id), id, modelDescriptor(model), model.files);
+}
+/** True when the directory holds the pinned descriptor and every file at its pinned size. */
+async function installedFiles(directory: string, id: string, descriptor: object, files: readonly DownloadFile[]): Promise<boolean> {
   try {
     if (!(await lstat(directory)).isDirectory()) throw new Error('Model cache must be a regular directory.');
-    const descriptor: unknown = JSON.parse(await readFile(path.join(directory, 'model.json'), 'utf8'));
-    if (JSON.stringify(descriptor) !== JSON.stringify(modelDescriptor(model))) throw new Error(`Invalid installed descriptor for ${id}; reinstall the model.`);
-    for (const item of model.files) {
+    const installed: unknown = JSON.parse(await readFile(path.join(directory, 'model.json'), 'utf8'));
+    if (JSON.stringify(installed) !== JSON.stringify(descriptor)) throw new Error(`Invalid installed descriptor for ${id}; reinstall the model.`);
+    for (const item of files) {
       const info = await lstat(path.join(directory, item.name));
       if (!info.isFile() || info.size !== item.bytes) throw new Error(`Invalid installed file ${id}/${item.name}; reinstall the model.`);
     }
@@ -273,11 +328,11 @@ async function digest(file: string): Promise<string> {
 }
 /** Live state of a model download, published in `aikido_index status` and `aikido_models status` (in-process). */
 export interface ModelDownload {
-  model: ModelId; state: 'downloading' | 'verifying' | 'done' | 'error';
+  model: ModelId | RerankModelId; state: 'downloading' | 'verifying' | 'done' | 'error';
   file?: string; fileIndex: number; fileCount: number; bytes: number; totalBytes: number;
   startedAt: string; updatedAt: string; error?: string;
 }
-const downloads = new Map<ModelId, ModelDownload>();
+const downloads = new Map<ModelId | RerankModelId, ModelDownload>();
 const FINISHED_DOWNLOAD_VISIBLE_MS = 60_000;
 /** Running downloads, plus finished or failed ones for one minute so a panel can show the outcome. */
 export function downloadProgress(): ModelDownload[] {
@@ -287,12 +342,29 @@ export function downloadProgress(): ModelDownload[] {
   }
   return [...downloads.values()].map(item => ({ ...item }));
 }
-export async function installEmbeddingModel(root: string, id: unknown, confirmed: unknown): Promise<void> {
+/**
+ * Downloads a pinned catalogue model (embedding model, or reranker: `aikido_models install` takes both). Rerankers
+ * with a restrictive licence also need `acceptLicense: true`.
+ */
+export async function installEmbeddingModel(root: string, id: unknown, confirmed: unknown, acceptLicense?: unknown): Promise<void> {
   if (confirmed !== true) throw new Error('Explicit confirmation is required before downloading an embedding model.');
+  if (isRerankModel(id)) {
+    const reranker = rerankModel(id);
+    if (reranker.requiresLicenseAcceptance && acceptLicense !== true) {
+      throw new Error(`${reranker.id} is licensed ${reranker.license} (${reranker.card}); explicit licence acceptance is required.`);
+    }
+    if (await rerankModelInstalled(root, reranker.id)) return;
+    return download(root, reranker, rerankModelDirectory(root, reranker.id), rerankDescriptor(reranker),
+      () => rerankModelInstalled(root, reranker.id));
+  }
   const model = catalogueModel(id);
   if (model.id === 'e5') throw new Error('E5 is supplied by the host bundle; it is not downloaded by this operation.');
   if (await modelInstalled(root, model.id)) return;
-  const directory = modelDirectory(root, model.id), parent = modelsDirectory(root);
+  return download(root, model, modelDirectory(root, model.id), modelDescriptor(model), () => modelInstalled(root, model.id));
+}
+async function download(root: string, model: { id: ModelId | RerankModelId; repository: string; revision: string; files: readonly DownloadFile[] },
+  directory: string, descriptor: object, installed: () => Promise<boolean>): Promise<void> {
+  const parent = modelsDirectory(root);
   await mkdir(parent, { recursive: true, mode: 0o700 });
   const lockPath = `${directory}.lock`;
   const lock = await open(lockPath, 'wx', 0o600).catch(error => {
@@ -308,7 +380,7 @@ export async function installEmbeddingModel(root: string, id: unknown, confirmed
     downloads.set(model.id, progress);
   };
   try {
-    if (await modelInstalled(root, model.id)) return;
+    if (await installed()) return;
     await mkdir(pending, { mode: 0o700 });
     publish({});
     let completed = 0;
@@ -334,7 +406,7 @@ export async function installEmbeddingModel(root: string, id: unknown, confirmed
       completed += item.bytes;
       publish({ bytes: completed, state: 'downloading' });
     }
-    await writeFile(path.join(pending, 'model.json'), JSON.stringify(modelDescriptor(model)), { flag: 'wx', mode: 0o600 });
+    await writeFile(path.join(pending, 'model.json'), JSON.stringify(descriptor), { flag: 'wx', mode: 0o600 });
     await rename(pending, directory);
     publish({ state: 'done', bytes: progress.totalBytes });
   } catch (error) {

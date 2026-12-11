@@ -2,9 +2,10 @@ import { performance } from 'node:perf_hooks';
 import path from 'node:path';
 import { isCodeSource } from './embedding-models.js';
 import { queryVectors } from './search-cache.js';
+import { rerankHits, rerankSettings, type RerankOutcome } from './rerank.js';
 import type { AikidoKnowledgeBase, KnowledgeEntry, KnowledgeKind, SearchMatch } from './knowledge.js';
 import { identifierTerms, lexicalPattern, normalize, type QueryPlan } from './query-plan.js';
-import { backlinkLookup, ontologyScore, queryTarget, rankPassages, usageTargets, usedIn, SCORING_WEIGHTS, type ListName, type ScoreDetails } from './scoring.js';
+import { backlinkLookup, diversify, ontologyScore, queryTarget, rankPassages, usageTargets, usedIn, SCORING_WEIGHTS, type ListName, type ScoreDetails } from './scoring.js';
 
 type RankedHit = SearchMatch & { score: number; matchedTerms?: string[]; sources?: string[];
   ranks?: Record<string, number>; sourceScores?: Record<string, number>; scoreDetails?: ScoreDetails; symbol?: string };
@@ -128,8 +129,9 @@ async function textBranch(knowledge: AikidoKnowledgeBase, plan: QueryPlan, kind:
 }
 
 /**
- * Model of a single-model semantic index, or undefined. A query vector is only reused there: with several embedding
- * profiles (code and documents), each profile embeds the query with its own model inside the native search.
+ * Model of a single-model semantic index, or undefined. Only that case embeds the query here: with several embedding
+ * profiles (code and documents), src/semantic.ts embeds the query once per profile through the same queryVectors cache
+ * and then searches each profile by vector.
  */
 function singleModel(knowledge: AikidoKnowledgeBase): string | undefined {
   const status = knowledge.semanticIndex.status();
@@ -166,9 +168,34 @@ function semanticLists(results: RankedHit[], model: string | undefined): Array<{
   ];
 }
 
+/**
+ * D2 (optional): the first D0 candidates are reordered by the cross-encoder, then diversity is applied again on the
+ * new order (one passage per symbol was already kept; files stay varied). Any failure keeps the D0 order.
+ */
+async function rerankStage(knowledge: AikidoKnowledgeBase, plan: QueryPlan, ranked: RankedHit[], limit: number,
+  option: boolean | undefined): Promise<{ results: RankedHit[]; rerank?: RerankOutcome }> {
+  let settings;
+  try { settings = rerankSettings(process.env, option); }
+  catch (error) {
+    return { results: ranked.slice(0, limit), rerank: { status: 'error', model: '', candidates: 0, tokens: 0, budgetMs: 0, ms: 0,
+      error: error instanceof Error ? error.message : String(error) } };
+  }
+  if (!settings.enabled) return { results: ranked.slice(0, limit) };
+  const { results, outcome } = await rerankHits(knowledge.root, plan.original, ranked, settings);
+  if (outcome.status !== 'applied') return { results: ranked.slice(0, limit), rerank: outcome };
+  const pool = results.slice(0, outcome.candidates);
+  const varied = diversify(pool, pool.length).map(({ fileMultiplier, ...hit }) => ({ ...hit,
+    scoreDetails: { ...hit.scoreDetails, documentMultiplier: fileMultiplier } as ScoreDetails }));
+  return { results: [...varied, ...results.slice(outcome.candidates)].slice(0, limit), rerank: outcome };
+}
+
+const rerankWarning = (outcome: RerankOutcome): string => `Reranker ${outcome.status}: D0 order kept${
+  outcome.status === 'timeout' ? ` (budget ${outcome.budgetMs} ms exceeded; the first search also loads the model)`
+  : outcome.status === 'model-missing' ? ` (install: ${outcome.install})` : outcome.error ? ` (${outcome.error})` : ''}.`;
+
 export async function plannedSearch(knowledge: AikidoKnowledgeBase, plan: QueryPlan, mode: 'text' | 'semantic' | 'hybrid',
   kind: KnowledgeKind | undefined, filter: (entry: KnowledgeEntry) => boolean, limit: number,
-  semanticAvailability?: { error: string; index: unknown }) {
+  semanticAvailability?: { error: string; index: unknown }, options: { rerank?: boolean } = {}) {
   const depth = depthFor(limit);
   const target = queryTarget(plan);
   const timed = async (branch: 'text' | 'semantic'): Promise<Branch> => {
@@ -198,15 +225,22 @@ export async function plannedSearch(knowledge: AikidoKnowledgeBase, plan: QueryP
   const lists = successful.flatMap(branch => branch.mode === 'text' ? [{ name: 'text' as const, hits: branch.results }]
     : semanticLists(branch.results, branch.model));
   const rankingMode = mode === 'hybrid' && successful.length === 1 && successful[0]!.mode === 'text' ? 'text' : mode;
-  const results: RankedHit[] = rankPassages(plan, rankingMode, lists, limit, { backlinks: backlinkLookup(knowledge) });
+  // The reranker pool is the D0 head: ranking is prefix-stable, so asking for more never changes the first `limit`.
+  const ranked: RankedHit[] = rankPassages(plan, rankingMode, lists, Math.max(limit, 20), { backlinks: backlinkLookup(knowledge) });
+  const { results, rerank } = await rerankStage(knowledge, plan, ranked, limit, options.rerank);
   return { results, metadata: {
     engine: mode === 'hybrid' ? 'hybrid' : branches[0].engine, model: branches.find(branch => branch.model)?.model,
     ...(mode === 'semantic' ? { chunks: branches[0].chunks, embedded: branches[0].embedded, changes: branches[0].changes } : {}),
     status: successful.length === branches.length ? 'ok' : 'partial',
-    queryPlan: plan, queryIntent: plan.intent, queryTarget: target,
+    // Until retrieval lists `rerank` in its response metadata, a reranker that was asked for and not applied is said
+    // in the plan warnings, which every detail level shows.
+    queryPlan: rerank && rerank.status !== 'applied' && rerank.status !== 'skipped'
+      ? { ...plan, warnings: [...plan.warnings, rerankWarning(rerank)] } : plan,
+    queryIntent: plan.intent, queryTarget: target,
     ranking: `D0 structural (file role for a ${target} query, term location, ontology, graph centrality) × ${mode === 'text'
       ? 'text score (document-frequency weighted whole-term coverage, phrase, title, heading, path, identifiers)'
       : `weighted reciprocal-rank fusion k=${SCORING_WEIGHTS.rrfK} of ${lists.map(list => list.name).join(', ')}`}; diversity: one passage per symbol, file decay ${SCORING_WEIGHTS.fileDecay}`,
     branches: branches.map(({ results: hits, ...branch }) => ({ ...branch, count: hits.length })),
+    ...(rerank ? { rerank } : {}),
   } };
 }
