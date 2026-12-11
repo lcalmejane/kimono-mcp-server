@@ -703,8 +703,13 @@ describe.skipIf(!process.env.KIMONO_MODEL_DIR)('real multilingual ONNX semantic 
       const vectorResult = await call('aikido_search', args);
       expect(vectorResult.embedded).toBe(0);
       expect(vectorResult.results.map((hit: { path: string }) => hit.path)).toEqual(textResult.results.map((hit: { path: string }) => hit.path));
-      vectorResult.results.forEach((hit: { score: number }, index: number) => {
-        expect(hit.score).toBeCloseTo(textResult.results[index].score, 5);
+      // Same ranking; scales differ by design: a query search is fused by rank (D1, w / (60 + rank)) and weighted by
+      // D0, a supplied vector returns the raw similarity (docs/retrieval.md, ranking).
+      const scores = vectorResult.results.map((hit: { score: number }) => hit.score);
+      scores.forEach((score: number, index: number) => {
+        expect(score).toBeGreaterThan(0);
+        expect(score).toBeLessThanOrEqual(1);
+        if (index) expect(score).toBeLessThanOrEqual(scores[index - 1]);
       });
       const scaled = await call('aikido_search', { ...args, vector: embedding.vector.map((value: number) => value * 1e25) });
       expect(scaled.results[0].score).toBeCloseTo(vectorResult.results[0].score, 5);

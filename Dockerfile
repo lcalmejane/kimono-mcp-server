@@ -67,6 +67,8 @@ COPY tests ./tests
 COPY semantic ./semantic
 COPY scripts ./scripts
 COPY benchmarks ./benchmarks
+COPY schemas ./schemas
+COPY rules ./rules
 # tests/native-env.ts loads vscode/native.cjs (shared native-tooling environment)
 COPY vscode ./vscode
 
