@@ -7,6 +7,9 @@ import {
   EMBEDDING_CATALOGUE, RERANK_CATALOGUE, catalogueModel, installEmbeddingModel, rerankDescriptor, rerankModel,
   rerankModelDirectory, rerankModelInstalled,
 } from '../src/embedding-models.js';
+import { AikidoKnowledgeBase } from '../src/knowledge.js';
+import { corpusConfig } from '../src/corpus-config.js';
+import { runtimeFor } from '../src/runtime-tools.js';
 import { rerankHits, rerankPassage, rerankSettings, type RerankScorer, type RerankSettings } from '../src/rerank.js';
 
 const directories: string[] = [];
@@ -179,5 +182,25 @@ describe('rerankHits', () => {
   it('cuts long passages before they reach the process', () => {
     expect(rerankPassage({ path: 'a.md', excerpt: 'x'.repeat(10_000) })).toHaveLength(4096);
     expect(rerankPassage({ path: 'src/a.ts', excerpt: 'export const a = 1;' })).toBe('src/a.ts\nexport const a = 1;');
+  });
+});
+
+describe('search with the reranker asked for', () => {
+  it('never fails: without the model the D0 order is kept and the response says so', async () => {
+    const at = await root();
+    await writeFile(path.join(at, 'auth.ts'), 'export function rotateCredentials() {\n  return "database credentials rotated";\n}\n');
+    await writeFile(path.join(at, 'notes.md'), '# Notes\n\nCredentials of the database are rotated monthly.\n');
+    vi.stubEnv('KIMONO_CACHE_DIR', path.join(path.dirname(at), 'cache'));
+    const knowledge = new AikidoKnowledgeBase(at, false, corpusConfig({ mode: 'rag' }));
+    await knowledge.initialize();
+    // Snapshot searches are cached by query, not by reranker setting: two spellings of one query.
+    const search = async (query: string) => JSON.parse(await runtimeFor(knowledge).call('aikido_search',
+      { query, mode: 'text', detail: 'locations' }));
+    const off = await search('database credentials rotated');
+    vi.stubEnv('KIMONO_SEMANTIC_RERANK', 'true');
+    const asked = await search('database  credentials rotated');
+    expect(asked.results.map((item: { path: string }) => item.path)).toEqual(off.results.map((item: { path: string }) => item.path));
+    expect(JSON.stringify(asked)).toContain('Reranker model-missing: D0 order kept');
+    expect(JSON.stringify(off)).not.toContain('Reranker');
   });
 });

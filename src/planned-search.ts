@@ -129,8 +129,9 @@ async function textBranch(knowledge: AikidoKnowledgeBase, plan: QueryPlan, kind:
 }
 
 /**
- * Model of a single-model semantic index, or undefined. A query vector is only reused there: with several embedding
- * profiles (code and documents), each profile embeds the query with its own model inside the native search.
+ * Model of a single-model semantic index, or undefined. Only that case embeds the query here: with several embedding
+ * profiles (code and documents), src/semantic.ts embeds the query once per profile through the same queryVectors cache
+ * and then searches each profile by vector.
  */
 function singleModel(knowledge: AikidoKnowledgeBase): string | undefined {
   const status = knowledge.semanticIndex.status();
@@ -188,6 +189,10 @@ async function rerankStage(knowledge: AikidoKnowledgeBase, plan: QueryPlan, rank
   return { results: [...varied, ...results.slice(outcome.candidates)].slice(0, limit), rerank: outcome };
 }
 
+const rerankWarning = (outcome: RerankOutcome): string => `Reranker ${outcome.status}: D0 order kept${
+  outcome.status === 'timeout' ? ` (budget ${outcome.budgetMs} ms exceeded; the first search also loads the model)`
+  : outcome.status === 'model-missing' ? ` (install: ${outcome.install})` : outcome.error ? ` (${outcome.error})` : ''}.`;
+
 export async function plannedSearch(knowledge: AikidoKnowledgeBase, plan: QueryPlan, mode: 'text' | 'semantic' | 'hybrid',
   kind: KnowledgeKind | undefined, filter: (entry: KnowledgeEntry) => boolean, limit: number,
   semanticAvailability?: { error: string; index: unknown }, options: { rerank?: boolean } = {}) {
@@ -227,7 +232,11 @@ export async function plannedSearch(knowledge: AikidoKnowledgeBase, plan: QueryP
     engine: mode === 'hybrid' ? 'hybrid' : branches[0].engine, model: branches.find(branch => branch.model)?.model,
     ...(mode === 'semantic' ? { chunks: branches[0].chunks, embedded: branches[0].embedded, changes: branches[0].changes } : {}),
     status: successful.length === branches.length ? 'ok' : 'partial',
-    queryPlan: plan, queryIntent: plan.intent, queryTarget: target,
+    // Until retrieval lists `rerank` in its response metadata, a reranker that was asked for and not applied is said
+    // in the plan warnings, which every detail level shows.
+    queryPlan: rerank && rerank.status !== 'applied' && rerank.status !== 'skipped'
+      ? { ...plan, warnings: [...plan.warnings, rerankWarning(rerank)] } : plan,
+    queryIntent: plan.intent, queryTarget: target,
     ranking: `D0 structural (file role for a ${target} query, term location, ontology, graph centrality) × ${mode === 'text'
       ? 'text score (document-frequency weighted whole-term coverage, phrase, title, heading, path, identifiers)'
       : `weighted reciprocal-rank fusion k=${SCORING_WEIGHTS.rrfK} of ${lists.map(list => list.name).join(', ')}`}; diversity: one passage per symbol, file decay ${SCORING_WEIGHTS.fileDecay}`,
