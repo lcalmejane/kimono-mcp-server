@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.10.0 - 2026-12-11
 
 - Node.js 26 (Docker images `node:26-trixie-slim`, CI, `engines >=26`, `@types/node` 26). `ignore` 7.0.17, Vitest 5.1.2.
 - Rust: 24 Tree-sitter grammars updated (among them `tree-sitter-postgres` 19.0.0, `tree-sitter-objectscript` 2.0.3, `tree-sitter-t32` 10.0.0, `tree-sitter-c-sharp` 0.24.0, `tree-sitter-erlang` 0.23.0; licences unchanged), `sysinfo` 0.40.5, `sha2` 0.11.3, `safetensors` 0.8.0, `memmap2` 0.9.12. `ort` (2.0.0-rc.15 published), `ndarray` 0.17 and `tokenizers` 0.23 stay on the versions `embsearch-core` 0.3.4 requires.
@@ -10,7 +10,7 @@
 - Ontology (`ontology/1`): one type registry for structure, `kind` and the search `type` filter; glossary concepts become nodes with `is_a` and `see_also` (optional *Parent* and *See also* columns) and `mentions` edges to code. Markdown under `workflows/` is typed `workflow`.
 - Index `kimono-semantic-v3`: passages follow symbols and embed a context header (path, enclosing symbols or headings). **A reindex is required.**
 - Ranking (D0): file role per query target, term location (symbol name > signature > docstring > body > comment), usage queries, ontology hops, graph centrality, weighted reciprocal-rank fusion per embedding profile and diversity (one passage per symbol). Ties are no longer broken by file name. Code benchmark MRR: text 0.341 → 0.528, semantic 0.181 → 0.638, hybrid 0.251 → 0.646. The score breakdown is shown with `detail: "locations"` or `"excerpts"`. Query vectors are cached per model, with one or two embedding profiles.
-- Optional reranker: `bge-reranker-v2-m3` (Apache-2.0, int8 ONNX, about 571 MB) offered for download through `aikido_models install` with `confirmed`, never bundled; off by default (`KIMONO_SEMANTIC_RERANK`), first 20 candidates, 128 tokens, 2.5 s budget, D0 order kept on any failure, final order fused with D0. It helps French queries and prose and is not recommended for code (latency about 0.8 s on CPU).
+- Optional reranker: `bge-reranker-v2-m3` (Apache-2.0, int8 ONNX, about 571 MB) offered for download through `aikido_models install` with `confirmed`, never bundled; off by default (`KIMONO_SEMANTIC_RERANK`), first 20 candidates, 128 tokens, 2.5 s budget, D0 order kept on any failure, final order fused with D0. It helps French queries and prose and is not recommended for code (latency about 0.8 s on CPU). Asked per search with `rerank: true` (also passed on by `pack`) or by the variable; the response carries a `rerank` field (applied or not, reason, time), a degraded result is never cached, and `aikido_models status` lists the rerankers with licence, card, size and installed state.
 - Sessions: `close` and `status` limited to the caller's sessions (`otherSessions` counts the rest); optional `KIMONO_WORK_ROOT_TEMPLATE` ties a `workRoot` to the caller's folder (`{principal}`, `{project}`).
 - VS Code: `kimono.tools` (default `agent`), `kimono.watch` (default on) and a graph section in the panel.
 - Licence: the graph engine and link rules ported from tatami-views are republished under MIT (see `THIRD_PARTY_NOTICES.md`).
