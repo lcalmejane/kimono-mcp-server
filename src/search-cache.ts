@@ -82,3 +82,47 @@ export function clearSearchCache(knowledge: AikidoKnowledgeBase): void {
   caches.get(knowledge)?.clear();
   caches.delete(knowledge);
 }
+
+/** A query embedding: the vector and the model identifier the native engine checks before a vector search. */
+export interface QueryVector { model: string; vector: number[] }
+
+/**
+ * LRU of query embeddings, shared by every snapshot of the process: the same query on another snapshot (or after the
+ * per-snapshot search cache was dropped) skips the embedding. Keyed by model and exact text; a vector is only reused
+ * for the model that produced it, and the native engine refuses any other model identifier.
+ */
+export class QueryVectorCache {
+  private readonly entries = new Map<string, Promise<QueryVector>>();
+
+  constructor(private readonly maxEntries = 256) {}
+
+  get size(): number { return this.entries.size; }
+
+  /** The cached vector of (model, text), or the one `compute` returns; concurrent identical requests share one call. */
+  async get(model: string, text: string, compute: () => Promise<QueryVector>): Promise<QueryVector> {
+    const key = JSON.stringify([model, text]);
+    const existing = this.entries.get(key);
+    if (existing) {
+      this.entries.delete(key);
+      this.entries.set(key, existing);
+      return existing;
+    }
+    const pending = compute();
+    this.entries.set(key, pending);
+    while (this.entries.size > this.maxEntries) this.entries.delete(this.entries.keys().next().value!);
+    try {
+      return await pending;
+    } catch (error) {
+      if (this.entries.get(key) === pending) this.entries.delete(key);
+      throw error;
+    }
+  }
+
+  /** Forgets a vector the engine refused (model changed under the same name). */
+  delete(model: string, text: string): void { this.entries.delete(JSON.stringify([model, text])); }
+
+  clear(): void { this.entries.clear(); }
+}
+
+/** Process-wide query vector cache (across snapshots and corpora: the key holds the model). */
+export const queryVectors = new QueryVectorCache();
