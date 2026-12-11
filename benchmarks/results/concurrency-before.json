@@ -1,0 +1,320 @@
+{
+  "label": "before",
+  "engine": "f8e61d3",
+  "corpus": {
+    "repo": "tatami-core",
+    "rev": "af5c23b",
+    "files": 222
+  },
+  "policy": "auto-speed",
+  "seconds": 20,
+  "indexMs": 3133,
+  "pools": {},
+  "cpus": 14,
+  "results": [
+    {
+      "agents": 1,
+      "maintenance": false,
+      "calls": 412,
+      "errors": 0,
+      "firstErrors": [],
+      "callsPerSecond": 20.6,
+      "p50": 29.9,
+      "p95": 142.7,
+      "byKind": {
+        "text": {
+          "n": 111,
+          "p50": 29.8,
+          "p95": 80.1,
+          "max": 103.3
+        },
+        "semantic": {
+          "n": 109,
+          "p50": 15.8,
+          "p95": 18.2,
+          "max": 27
+        },
+        "hybrid": {
+          "n": 110,
+          "p50": 32.8,
+          "p95": 83.8,
+          "max": 99
+        },
+        "batch3": {
+          "n": 82,
+          "p50": 113.8,
+          "p95": 163.2,
+          "max": 201.6
+        }
+      },
+      "peakRssMb": 3289,
+      "maintenanceUpdates": 0
+    },
+    {
+      "agents": 2,
+      "maintenance": false,
+      "calls": 440,
+      "errors": 0,
+      "firstErrors": [],
+      "callsPerSecond": 22,
+      "p50": 58.9,
+      "p95": 257.2,
+      "byKind": {
+        "text": {
+          "n": 118,
+          "p50": 26.3,
+          "p95": 79.6,
+          "max": 82.4
+        },
+        "semantic": {
+          "n": 117,
+          "p50": 39.9,
+          "p95": 95.3,
+          "max": 102.4
+        },
+        "hybrid": {
+          "n": 117,
+          "p50": 77.3,
+          "p95": 117.1,
+          "max": 124.7
+        },
+        "batch3": {
+          "n": 88,
+          "p50": 244,
+          "p95": 301.7,
+          "max": 312.7
+        }
+      },
+      "peakRssMb": 3287,
+      "maintenanceUpdates": 0
+    },
+    {
+      "agents": 4,
+      "maintenance": false,
+      "calls": 434,
+      "errors": 0,
+      "firstErrors": [],
+      "callsPerSecond": 21.7,
+      "p50": 129.2,
+      "p95": 515.2,
+      "byKind": {
+        "text": {
+          "n": 116,
+          "p50": 29.9,
+          "p95": 79.5,
+          "max": 108.4
+        },
+        "semantic": {
+          "n": 117,
+          "p50": 109.4,
+          "p95": 220.4,
+          "max": 230.3
+        },
+        "hybrid": {
+          "n": 117,
+          "p50": 171.6,
+          "p95": 228.4,
+          "max": 244.1
+        },
+        "batch3": {
+          "n": 84,
+          "p50": 482.3,
+          "p95": 559.4,
+          "max": 581.4
+        }
+      },
+      "peakRssMb": 3301,
+      "maintenanceUpdates": 0
+    },
+    {
+      "agents": 8,
+      "maintenance": false,
+      "calls": 439,
+      "errors": 0,
+      "firstErrors": [],
+      "callsPerSecond": 21.95,
+      "p50": 302,
+      "p95": 1018.9,
+      "byKind": {
+        "text": {
+          "n": 118,
+          "p50": 35.2,
+          "p95": 81.2,
+          "max": 124.2
+        },
+        "semantic": {
+          "n": 117,
+          "p50": 301.2,
+          "p95": 439.9,
+          "max": 465.1
+        },
+        "hybrid": {
+          "n": 117,
+          "p50": 340,
+          "p95": 464.5,
+          "max": 473
+        },
+        "batch3": {
+          "n": 87,
+          "p50": 1003.7,
+          "p95": 1064.9,
+          "max": 1089.1
+        }
+      },
+      "peakRssMb": 3273,
+      "maintenanceUpdates": 0
+    },
+    {
+      "agents": 1,
+      "maintenance": true,
+      "calls": 399,
+      "errors": 0,
+      "firstErrors": [],
+      "callsPerSecond": 19.95,
+      "p50": 29.5,
+      "p95": 144.9,
+      "byKind": {
+        "text": {
+          "n": 107,
+          "p50": 28,
+          "p95": 78.9,
+          "max": 83.4
+        },
+        "semantic": {
+          "n": 106,
+          "p50": 15.9,
+          "p95": 22,
+          "max": 61.1
+        },
+        "hybrid": {
+          "n": 107,
+          "p50": 32.7,
+          "p95": 86.3,
+          "max": 88.4
+        },
+        "batch3": {
+          "n": 79,
+          "p50": 130.7,
+          "p95": 185.6,
+          "max": 213.5
+        }
+      },
+      "peakRssMb": 3268,
+      "maintenanceUpdates": 6
+    },
+    {
+      "agents": 2,
+      "maintenance": true,
+      "calls": 430,
+      "errors": 0,
+      "firstErrors": [],
+      "callsPerSecond": 21.5,
+      "p50": 73.6,
+      "p95": 252.1,
+      "byKind": {
+        "text": {
+          "n": 115,
+          "p50": 30.4,
+          "p95": 80.4,
+          "max": 339.1
+        },
+        "semantic": {
+          "n": 115,
+          "p50": 41,
+          "p95": 98.5,
+          "max": 108.2
+        },
+        "hybrid": {
+          "n": 114,
+          "p50": 76.9,
+          "p95": 120.4,
+          "max": 304
+        },
+        "batch3": {
+          "n": 86,
+          "p50": 235.4,
+          "p95": 307.2,
+          "max": 333.8
+        }
+      },
+      "peakRssMb": 3288,
+      "maintenanceUpdates": 6
+    },
+    {
+      "agents": 4,
+      "maintenance": true,
+      "calls": 421,
+      "errors": 0,
+      "firstErrors": [],
+      "callsPerSecond": 21.05,
+      "p50": 129.7,
+      "p95": 524.8,
+      "byKind": {
+        "text": {
+          "n": 112,
+          "p50": 30.1,
+          "p95": 82.5,
+          "max": 408.3
+        },
+        "semantic": {
+          "n": 113,
+          "p50": 115.1,
+          "p95": 179.7,
+          "max": 273.6
+        },
+        "hybrid": {
+          "n": 112,
+          "p50": 172.7,
+          "p95": 251,
+          "max": 405.4
+        },
+        "batch3": {
+          "n": 84,
+          "p50": 498.5,
+          "p95": 606.2,
+          "max": 680.6
+        }
+      },
+      "peakRssMb": 3319,
+      "maintenanceUpdates": 6
+    },
+    {
+      "agents": 8,
+      "maintenance": true,
+      "calls": 435,
+      "errors": 0,
+      "firstErrors": [],
+      "callsPerSecond": 21.75,
+      "p50": 289.8,
+      "p95": 1032.5,
+      "byKind": {
+        "text": {
+          "n": 118,
+          "p50": 33.5,
+          "p95": 138.6,
+          "max": 552.9
+        },
+        "semantic": {
+          "n": 117,
+          "p50": 261.7,
+          "p95": 411.3,
+          "max": 528
+        },
+        "hybrid": {
+          "n": 117,
+          "p50": 362,
+          "p95": 516.1,
+          "max": 553
+        },
+        "batch3": {
+          "n": 83,
+          "p50": 975.1,
+          "p95": 1149.1,
+          "max": 1159.8
+        }
+      },
+      "peakRssMb": 3341,
+      "maintenanceUpdates": 6
+    }
+  ]
+}
