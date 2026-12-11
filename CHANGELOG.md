@@ -15,6 +15,7 @@
 - Sessions: `close` and `status` limited to the caller's sessions (`otherSessions` counts the rest); optional `KIMONO_WORK_ROOT_TEMPLATE` ties a `workRoot` to the caller's folder (`{principal}`, `{project}`).
 - VS Code: `kimono.tools` (default `agent`), `kimono.watch` (default on) and a graph section in the panel.
 - Licence: the graph engine and link rules ported from tatami-views are republished under MIT (see `THIRD_PARTY_NOTICES.md`).
+- Concurrency for several agents on one server: the native worker serves a query lane (`KIMONO_SEMANTIC_QUERY_CONCURRENCY`, default 4, with `KIMONO_SEMANTIC_QUERY_SESSIONS` model sessions, default 2) beside a one-at-a-time maintenance lane, so searches, stats and embeddings no longer wait behind index updates or code analysis; the queue bound is configurable (`KIMONO_SEMANTIC_QUEUE_LIMIT`, default 64 per lane, was 8) and cancelling one request no longer restarts the worker. `aikido_search` batches run concurrently (`KIMONO_SEARCH_BATCH_CONCURRENCY`, default 4) with a fair share of `maxBytes` per query and their query vectors computed in one model call; all `fgr` processes share one pool (`KIMONO_GREP_CONCURRENCY`, default CPU count) and literal searches of a fresh index run together; `expand: "graph"` fetches neighbours concurrently (`KIMONO_EXPAND_CONCURRENCY`, default 8). The loaded model and its memory are kept for the life of the worker.
 
 ## 0.9.19 - 2026-12-09
 

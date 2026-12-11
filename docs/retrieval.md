@@ -158,9 +158,12 @@ Or batch independent queries:
 
 `queries` accepts 1–20 strings, each at most 8192 UTF-8 bytes. All queries in a
 batch share the snapshot, mode, filters, result limit and response-byte budget.
-The server runs them sequentially. A batch response includes a `searches` entry
-for each completed query: an empty `results` array means no match, while a query
-error is reported separately and does not stop other queries.
+The server runs them concurrently, at most `KIMONO_SEARCH_BATCH_CONCURRENCY`
+(default 4) at once, and returns them in input order. With `mode: "semantic"`
+or `"hybrid"`, the batch's query vectors are computed in one model call. A batch
+response includes a `searches` entry for each returned query: an empty `results`
+array means no match, while a query error is reported separately and does not
+stop other queries.
 
 Default `detail=compact` returns file paths, inclusive 1-based line ranges and
 the snapshot ID:
@@ -179,7 +182,9 @@ diagnostics; `detail=excerpts` explicitly includes text for diagnostics.
 
 Search responses default to 16 KiB of serialized JSON. The limit is
 configurable from 2048 bytes to 256 KiB for a single query; batches require at
-least 4096 bytes. If a batch is truncated before all queries run, it returns
+least 4096 bytes. Each query of a batch gets the same share of the budget (at
+least 2048 bytes), so a large first result no longer crowds out the others. If
+the results do not all fit, the batch returns the first ones in input order and
 `nextQuery`, the zero-based index to resume with using the same snapshot and
 options. If an individual search omits hits, its `truncated` flag applies to
 that query; narrow the search or adjust its budget. A batch continuation does

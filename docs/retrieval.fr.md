@@ -166,10 +166,13 @@ Ou plusieurs requêtes indépendantes regroupées :
 
 `queries` accepte de 1 à 20 chaînes, chacune limitée à 8192 octets UTF-8. Les
 requêtes d'un lot partagent le snapshot, le mode, les filtres, la limite de
-résultats et le budget d'octets. Le serveur les exécute séquentiellement. La
-réponse `searches` contient une entrée par requête terminée : `results: []`
-signifie qu'aucun résultat ne correspond ; une erreur est indiquée séparément
-et n'interrompt pas les autres requêtes.
+résultats et le budget d'octets. Le serveur les exécute en parallèle, au plus
+`KIMONO_SEARCH_BATCH_CONCURRENCY` à la fois (4 par défaut), et les renvoie dans
+l'ordre d'entrée. En `mode: "semantic"` ou `"hybrid"`, les vecteurs des requêtes
+du lot sont calculés en un seul appel du modèle. La réponse `searches` contient
+une entrée par requête renvoyée : `results: []` signifie qu'aucun résultat ne
+correspond ; une erreur est indiquée séparément et n'interrompt pas les autres
+requêtes.
 
 Par défaut, `detail=compact` renvoie les chemins, les plages de lignes inclusives
 et le `snapshotId` :
@@ -189,10 +192,12 @@ des extraits pour le diagnostic.
 
 Par défaut, une réponse de recherche est limitée à 16 Kio de JSON sérialisé.
 Pour une recherche unique, le budget est configurable de 2048 octets à 256 Kio ;
-un lot exige au moins 4096 octets. Si un lot est tronqué avant l'exécution de
-toutes ses requêtes, la réponse contient `nextQuery`, l'index de la prochaine
-requête à reprendre (indexation à partir de zéro) avec le même snapshot et les
-mêmes options. Si une recherche individuelle omet des résultats, son indicateur
+un lot exige au moins 4096 octets. Chaque requête d'un lot reçoit la même part
+du budget (au moins 2048 octets) : un premier résultat volumineux ne prive plus
+les suivants. Si tous les résultats ne tiennent pas, le lot renvoie les premiers
+dans l'ordre d'entrée et `nextQuery`, l'index de la prochaine requête à
+reprendre (indexation à partir de zéro) avec le même snapshot et les mêmes
+options. Si une recherche individuelle omet des résultats, son indicateur
 `truncated` s'applique à cette requête ; affiner la recherche ou ajuster son
 budget. La reprise d'un lot ne récupère pas les résultats omis d'une requête
 déjà exécutée.

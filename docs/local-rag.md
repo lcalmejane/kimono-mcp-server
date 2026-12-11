@@ -234,6 +234,42 @@ settings. The management panel displays the selected provider and timings.
 | `KIMONO_SEMANTIC_BATCH` | `auto` | Passages per batch (1–256), sized from memory remaining after model-session estimates. |
 | `KIMONO_CODE_PROFILE_ENABLED` | `false` | Explicit opt-in for the paused experimental code model profile. Leave disabled to avoid a second index/model and extra embedding/search work. |
 | `KIMONO_CODE_MODEL_DIR` | unset | Local code-only ONNX model directory; ignored unless `KIMONO_CODE_PROFILE_ENABLED=true`. The code model is not downloaded implicitly. |
+| `KIMONO_SEMANTIC_QUERY_CONCURRENCY` | `4` | Query requests (search, stats, embed, info, profile) served at once by one worker, 1–64. Queries never wait behind index maintenance, which runs one request at a time. |
+| `KIMONO_SEMANTIC_QUERY_SESSIONS` | `2` (`1` on an accelerator) | ONNX sessions reserved for embedding query text, 1–64, at most the query concurrency. Each adds one model session in memory; static (Model2Vec) models share their weights and ignore it. |
+| `KIMONO_SEMANTIC_QUEUE_LIMIT` | `64` | Requests accepted per worker lane (query, maintenance), waiting or running, 1–4096; beyond it a request fails with "queue is full". |
+| `KIMONO_SEARCH_BATCH_CONCURRENCY` | `4` | Queries of one `aikido_search` `queries: [...]` batch run at once, 1–20. |
+| `KIMONO_GREP_CONCURRENCY` | CPU count (at least 2) | `fgr` processes running at once for the whole server, shared by every client, session and batch, 1–256. |
+| `KIMONO_FGR_CONCURRENCY` | `4` | `fgr` batches one literal query runs at once, 1–16 (within `KIMONO_GREP_CONCURRENCY`). |
+| `KIMONO_EXPAND_CONCURRENCY` | `8` | Graph neighbour lookups in flight for `expand: "graph"`, 1–64. |
+
+### Several agents on one server
+
+One Kimono server is meant to be queried by several agents and users at once
+(for example the parallel sub-agents of one bound session). Each pool above is
+shared by every client of the server and has a bounded default:
+
+- each model has one persistent native worker. Its **query lane** serves up to
+  `KIMONO_SEMANTIC_QUERY_CONCURRENCY` reads at once on their own threads and
+  query sessions, reading hot indexes without copying them; its **maintenance
+  lane** runs updates, rebuilds, compaction and code analysis one at a time. A
+  search started during an index update answers from the published generation
+  without waiting for the update;
+- all sessions share the ONNX Runtime global thread pool
+  (`KIMONO_SEMANTIC_THREADS`), so concurrent queries do not multiply inference
+  threads; the loaded model, its memory arena and the hot indexes stay resident
+  for the life of the worker;
+- cancelling one request (index cancel, client abort) stops it at its next
+  checkpoint without restarting the worker: other requests and the loaded model
+  are kept. A timeout still restarts the worker;
+- literal searches of an up-to-date index run together; an index update holds
+  the literal index alone, and every `fgr` process goes through
+  `KIMONO_GREP_CONCURRENCY`.
+
+Docker Compose passes each of these variables through (default `auto`). The VS Code
+extension exposes them as `kimono.semanticQueryConcurrency`,
+`kimono.semanticQuerySessions`, `kimono.semanticQueueLimit`,
+`kimono.searchBatchConcurrency`, `kimono.grepConcurrency` and
+`kimono.expandConcurrency`, where `0` keeps the default.
 
 The code-specialized profile is paused pending relevance and performance
 evaluation. A configured model directory alone does not load it, create a
