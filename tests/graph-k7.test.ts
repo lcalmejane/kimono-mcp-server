@@ -9,6 +9,7 @@ import { corpusConfig } from '../src/corpus-config.js';
 import { GraphTools, graphToolsFor } from '../src/graph-tools.js';
 import { AikidoKnowledgeBase } from '../src/knowledge.js';
 import { runtimeFor } from '../src/runtime-tools.js';
+import { startHttpServer } from '../src/server.js';
 import { FAKE_ANALYZE, FILES } from './helpers/graph-fixture.js';
 
 const run = promisify(execFile);
@@ -203,6 +204,9 @@ describe('server wiring', () => {
     const local = new AikidoKnowledgeBase(root, false, corpusConfig({ mode: 'rag' }));
     await local.initialize();
     const tools = graphToolsFor(local);
+    // Constructing the graph manager never watches: the server lifecycle starts the watcher.
+    expect(tools.watching).toBe(false);
+    expect(tools.startWatch()).toBe(true);
     try {
       await new Promise(resolve => setTimeout(resolve, 100));
       await write('src/f.ts', "import { helper } from './b'\n");
@@ -211,8 +215,34 @@ describe('server wiring', () => {
         expect(advance.mock.calls.flat(2)).toContain('src/f.ts');
       }, { timeout: 5000, interval: 100 });
     } finally { tools.close(); }
+    expect(tools.watching).toBe(false);
     vi.stubEnv('KIMONO_WATCH', 'false');
     const idle = new GraphTools(local);
-    expect((idle as unknown as { watcher?: unknown }).watcher).toBeUndefined();
+    expect(idle.startWatch()).toBe(false);
+    expect(idle.watching).toBe(false);
   });
+
+  it('starts the watcher with the HTTP server and closes it at shutdown', async () => {
+    vi.stubEnv('KIMONO_WATCH', 'true');
+    const local = new AikidoKnowledgeBase(root, false, corpusConfig({ mode: 'rag' }));
+    const instance = await startHttpServer(local, { host: '127.0.0.1', port: 0, authToken: 'watch-secret' });
+    const tools = graphToolsFor(local);
+    const advance = vi.spyOn(tools, 'advance');
+    try {
+      expect(tools.watching).toBe(true);
+    } finally { await instance.close(); }
+    expect(tools.watching).toBe(false);
+    // Closed: a change after shutdown advances nothing.
+    await write('src/after-stop.ts', 'export const late = 1;\n');
+    await new Promise(resolve => setTimeout(resolve, 600));
+    await tools.flushWatch();
+    expect(advance).not.toHaveBeenCalled();
+  }, 60_000);
+
+  it('never watches without KIMONO_WATCH, even through the server', async () => {
+    vi.stubEnv('KIMONO_WATCH', 'false');
+    const local = new AikidoKnowledgeBase(root, false, corpusConfig({ mode: 'rag' }));
+    const instance = await startHttpServer(local, { host: '127.0.0.1', port: 0, authToken: 'watch-secret' });
+    try { expect(graphToolsFor(local).watching).toBe(false); } finally { await instance.close(); }
+  }, 60_000);
 });
