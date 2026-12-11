@@ -54,6 +54,14 @@ budgets and continuation.
 names the `snapshotId` used. An orchestrator opens the task session once and
 binds its agents' connections to it, so agents never call `begin` or `end`.
 
+Code-aware options: `aikido_search` with `snap: "symbol"` widens each hit to its
+enclosing function, class or section (up to 200 lines) and names it in
+`symbols`; `expand: "graph"` adds up to 5 direct graph `neighbors` per result
+file. `aikido_file` `outline` lists the symbols of a code file (`detail:
+"signatures"` adds their signatures). `aikido_graph` answers structure questions
+(tree, links, backlinks, broken links, focus, find, impact, « where is X
+implemented »); see the [retrieval reference](retrieval.md#code-graph).
+
 ## Project structure
 
 `aikido_structure` returns the file tree of a snapshot in a few hundred tokens,
@@ -75,7 +83,8 @@ caller's own snapshot, including its staged overlay.
   `{"v":"…","unchanged":true}`. Another user's change appears at your next
   `aikido_snapshot` begin, and `v` changes with it.
 
-Types come from a built-in table covering everything Kimono can index plus common
+Types come from the `ontology/1` registry (hierarchical: `ts` is a `code`, a
+`function` is a `symbol`) covering everything Kimono can index plus common
 non-indexed files (images, fonts, archives, binaries…), each with a label and a group
 (`code`, `doc`, `config`, `data`, `media`, `binary`…) usable for display. Set
 `KIMONO_TYPES_FILE` to an absolute JSON path to put your own rules first:

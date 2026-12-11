@@ -22,12 +22,17 @@ import { searchCacheFor, type SearchResult } from './search-cache.js';
 import { EMBEDDING_POLICIES } from './embedding-models.js';
 import { buildStructure } from './structure.js';
 import { loadTypeResolver } from './structure-types.js';
+import { GRAPH_TOOL, graphToolsFor } from './graph-tools.js';
 
 export interface RuntimeRequestContext {
   gitProfile?: GitReadProfile | null;
   resolveGitProfile?: GitCredentialResolver;
   allowLocalGitProfile?: boolean;
 }
+
+/** K4 additions to aikido_search and aikido_file (budgeted on their own in tests/server.test.ts). */
+export const CODE_SEARCH_PROPERTIES = { snap: { enum: ['symbol'] }, expand: { enum: ['graph'] } } as const;
+export const CODE_FILE_PROPERTIES = { detail: { enum: ['signatures'] } } as const;
 
 export const SEARCH_PROPERTIES = {
   ...RETRIEVAL_PROPERTIES,
@@ -43,6 +48,7 @@ export const SEARCH_PROPERTIES = {
   enrich: { type: 'boolean', default: true, description: 'Declared vocabulary aliases only; no translation/LLM.' },
   kind: { type: 'string', enum: ['command', 'agent', 'skill', 'workflow', 'knowledge'] },
   limit: { type: 'integer', minimum: 1, maximum: 100, default: 25, description: 'Hits per query.' },
+  ...CODE_SEARCH_PROPERTIES,
 };
 
 /** PIL-43 work session additions to aikido_snapshot; budgeted on their own (they postdate the v0.6.0 baseline). */
@@ -55,7 +61,7 @@ export const WORK_SESSION_PROPERTIES = {
 } as const;
 
 /** K0b: features a host checks before relying on them (the Core Agent binds sessions only with bound-session). */
-export const CAPABILITIES = ['work-session', 'bound-session', 'tool-profiles', 'call-journal'] as const;
+export const CAPABILITIES = ['work-session', 'bound-session', 'tool-profiles', 'call-journal', 'code-graph'] as const;
 /**
  * K0b: tools listed in the `agent` profile (KIMONO_TOOLS / x-kimono-tools); aikido_snapshot stays for write, checkpoint
  * and close of the bound session; aikido_graph joins when it exists.
@@ -242,10 +248,12 @@ export const RUNTIME_TOOLS: Tool[] = [
           properties: { path: { type: 'string' }, startLine: { type: 'integer', minimum: 1 }, endLine: { type: 'integer', minimum: 1 } } } },
         contextLines: { type: 'integer', minimum: 0, maximum: 20, default: 0, description: 'ranges only; context before merging.' },
         snapshotId: { type: 'string' },
+        ...CODE_FILE_PROPERTIES,
       },
     },
     annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
   },
+  GRAPH_TOOL,
 ];
 
 const runtimes = new WeakMap<AikidoKnowledgeBase, RuntimeTools>();
@@ -279,8 +287,18 @@ class RuntimeTools {
           corpusRoot: snapshot.knowledge.root, sourceRoot: this.knowledge.root,
         }, input, await loadTypeResolver())), used, source));
     }
+    if (name === 'aikido_graph') {
+      return snapshotsFor(this.knowledge).withResolvedSnapshot(text(input, 'snapshotId'), async (snapshot, used, source) =>
+      {
+        const result = await graphToolsFor(this.knowledge).call(snapshot, input);
+        // find answers the bare tatami-views searchResult array (no envelope); objects carry the snapshotId used.
+        return input.operation === 'find' ? result : withSnapshotId(result, used, source);
+      });
+    }
     if (name === 'aikido_search' || name === 'aikido_file') {
       return snapshotsFor(this.knowledge).withResolvedSnapshot(text(input, 'snapshotId'), async (snapshot, used, source) => withSnapshotId(await (async () => {
+        const runtime = runtimeFor(snapshot.knowledge, snapshotMetadata(snapshot));
+        runtime.retrieval.code ??= graphToolsFor(this.knowledge).codeContext(snapshot);
         const mode = input.mode;
         const semantic = name === 'aikido_search' && (mode === 'semantic' || mode === 'hybrid');
         let availability: { error: string; index: unknown } | undefined;
@@ -295,7 +313,7 @@ class RuntimeTools {
             }
           }
         }
-        const result = await runtimeFor(snapshot.knowledge, snapshotMetadata(snapshot)).execute(name, input, {}, availability);
+        const result = await runtime.execute(name, input, {}, availability);
         const compact = name === 'aikido_search' && (input.queries !== undefined || input.detail === 'compact'
           || input.detail === undefined && input.contextLines === undefined);
         // KM5: reads and ranges are tied to the snapshotId; version and provenance come with begin and metadata.
@@ -467,6 +485,11 @@ class RuntimeTools {
       }
       await this.knowledge.refresh(paths);
       await this.knowledge.vocabulary.refresh();
+      // K4: the shared code graph follows the index (the next snapshot derives from it). Never fails the update.
+      if (operation === 'update') {
+        await graphToolsFor(this.knowledge).advance(paths).catch((error: unknown) =>
+          console.error(`Code graph update failed: ${error instanceof Error ? error.message : String(error)}`));
+      }
       const indexes: Record<string, unknown> = {};
       if (mode !== 'semantic') indexes.literal = await this.knowledge.searchIndex.maintain(operation, paths);
       if (mode !== 'literal') {
