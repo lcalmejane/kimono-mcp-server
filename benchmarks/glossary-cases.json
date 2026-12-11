@@ -1,0 +1,16 @@
+{
+  "description": "Glossary cases (final wave of the code-graph plan): the query names a concept by a glossary term or alias that the code never uses; the expected file is the code that implements it. alias = the concept itself is implemented; relation = only a concept reached through Parent (is_a) or See also (see_also) is implemented. Corpus: benchmarks/corpora/glossary/code plus one glossary variant (glossary-full with Parent and See also columns, glossary-flat without them).",
+  "corpusDirs": ["benchmarks/corpora/glossary/code", "benchmarks/corpora/glossary/glossary-full"],
+  "cases": [
+    { "id": "alias-fr-markdown", "category": "alias", "lang": "fr", "query": "où planifie-t-on la démarque des articles ?", "expected": ["src/pricing/markdown-schedule.ts"] },
+    { "id": "alias-en-credit-note", "category": "alias", "lang": "en", "query": "how do we issue a credit note to a buyer?", "expected": ["src/billing/credit-memo.ts"] },
+    { "id": "alias-fr-sku", "category": "alias", "lang": "fr", "query": "comment attribuer un code article à un nouveau produit ?", "expected": ["src/catalog/sku-registry.ts"] },
+    { "id": "alias-en-chargeback", "category": "alias", "lang": "en", "query": "what happens when a cardholder raises a chargeback?", "expected": ["src/payments/dispute-desk.ts"] },
+    { "id": "alias-fr-rma", "category": "alias", "lang": "fr", "query": "validation d'un retour produit par l'entrepôt", "expected": ["src/returns/rma-handler.ts"] },
+    { "id": "alias-en-reward-points", "category": "alias", "lang": "en", "query": "how many reward points does a customer earn?", "expected": ["src/customers/loyalty-ledger.ts"] },
+    { "id": "relation-fr-delivery-note", "category": "relation", "lang": "fr", "query": "où imprime-t-on le bon de livraison ?", "expected": ["src/fulfillment/shipment-dispatcher.ts"] },
+    { "id": "relation-en-packing-slip", "category": "relation", "lang": "en", "query": "which module produces the packing slip?", "expected": ["src/fulfillment/shipment-dispatcher.ts"] },
+    { "id": "relation-en-refund", "category": "relation", "lang": "en", "query": "where is a customer refund recorded?", "expected": ["src/billing/credit-memo.ts", "src/payments/dispute-desk.ts"] },
+    { "id": "relation-fr-promotion", "category": "relation", "lang": "fr", "query": "comment est appliquée une promotion ?", "expected": ["src/pricing/markdown-schedule.ts"] }
+  ]
+}

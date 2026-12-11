@@ -1,11 +1,14 @@
 // Code-graph reference benchmark (lot K0 of the code-graph plan), replayed unchanged at K2, K5, K6, K7 and K9.
 //   npx tsx scripts/bench-code-graph.mjs --models DIR [--out benchmarks/results] [--label k0] [--runs 3] [--limit 10]
 //     [--modes text,semantic,hybrid] [--policy auto-speed] [--cases benchmarks/code-graph-cases.json]
-//     [--erag-questions FILE --erag-corpus DIR [--erag-types semantic]] [--rerank] [--warmup]
+//     [--erag-questions FILE --erag-corpus DIR [--erag-types semantic]] [--rerank] [--warmup] [--no-enrich] [--corpus-dirs A,B]
 //   --rerank asks every search for the optional reranker (D2, `rerank: true`; the model must be installed in --models)
 //   and records whether an expected file was in the reranked pool (first KIMONO_SEMANTIC_RERANK_CANDIDATES passages, 20
 //   by default), through one extra untimed search per case. --warmup runs one untimed search per mode first, so the
-//   first measured call does not pay for loading the models.
+//   first measured call does not pay for loading the models. --no-enrich sends `enrich: false` (no glossary
+//   expansion). A cases file with `corpusDirs` (directories relative to the repository, copied in order into one corpus)
+//   is used as is instead of a frozen git archive; --corpus-dirs overrides that list, for example to swap a glossary
+//   variant (benchmarks/glossary-cases.json: glossary-full with Parent and See also columns, glossary-flat without).
 // No LLM is called. The engine under test is this working tree (src/ run through tsx, stdio MCP), so every lot measures
 // its own code. The corpus is frozen: Kimono's sources at the cases file's corpusRef, extracted with git archive, so
 // expected files and line ranges stay valid whatever the lot changes. Optional second suite: the EnterpriseRAG-Bench
@@ -16,7 +19,7 @@
 // `npm run bench:db -- import-embedding`) and <out>/code-graph-<label>.md. With --label baseline the Markdown is
 // code-graph-baseline.md, the K0 reference.
 import { execFile } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { performance } from 'node:perf_hooks';
@@ -30,7 +33,8 @@ const repository = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '.
 const args = process.argv.slice(2);
 const flag = name => { const index = args.indexOf(name); return index < 0 ? undefined : args.splice(index, 2)[1]; };
 const toggle = name => { const index = args.indexOf(name); if (index >= 0) args.splice(index, 1); return index >= 0; };
-const rerank = toggle('--rerank'), warmup = toggle('--warmup');
+const rerank = toggle('--rerank'), warmup = toggle('--warmup'), enrich = !toggle('--no-enrich');
+const corpusDirs = flag('--corpus-dirs')?.split(',').filter(Boolean);
 const rerankPool = Number(process.env.KIMONO_SEMANTIC_RERANK_CANDIDATES || 20);
 const models = flag('--models'), out = path.resolve(flag('--out') ?? path.join(repository, 'benchmarks', 'results'));
 const label = flag('--label') ?? 'baseline';
@@ -44,7 +48,7 @@ const eragModes = (flag('--erag-modes') ?? 'semantic').split(',');
 if (!models || !Number.isInteger(runs) || runs < 1 || !(limit > 0) || Boolean(eragQuestions) !== Boolean(eragCorpus)
   || [...modes, ...eragModes].some(mode => !['text', 'semantic', 'hybrid'].includes(mode)) || !/^[a-z0-9-]+$/.test(label)) {
   console.error('Usage: npx tsx scripts/bench-code-graph.mjs --models DIR [--out DIR] [--label NAME] [--runs N] [--limit N] '
-    + '[--modes text,semantic,hybrid] [--policy auto-speed] [--cases FILE] [--erag-questions FILE --erag-corpus DIR [--erag-types semantic] [--erag-modes semantic]] [--rerank] [--warmup]');
+    + '[--modes text,semantic,hybrid] [--policy auto-speed] [--cases FILE] [--erag-questions FILE --erag-corpus DIR [--erag-types semantic] [--erag-modes semantic]] [--rerank] [--warmup] [--no-enrich] [--corpus-dirs A,B]');
   process.exit(2);
 }
 
@@ -160,7 +164,7 @@ async function runSuite(name, corpus, cases, suiteModes) {
       if (warmup) {
         // Untimed: loads the embedding model (and the reranker) before the first measured call.
         const result = await call('aikido_search', { snapshotId: await snapshotId(), query: 'warm-up search of the benchmark', mode,
-          detail: 'compact', limit, ...(rerank ? { rerank: true } : {}) });
+          detail: 'compact', limit, ...(rerank ? { rerank: true } : {}), ...(enrich ? {} : { enrich: false }) });
         if (result.isError) throw new Error(`warm-up failed: ${errorOf(result)}`);
       }
       const rows = [];
@@ -173,7 +177,7 @@ async function runSuite(name, corpus, cases, suiteModes) {
           const id = await snapshotId();
           const t = performance.now();
           const result = await call('aikido_search', { snapshotId: id, query: item.query, mode, detail: 'compact', limit, maxBytes: 131072,
-            ...(rerank ? { rerank: true } : {}) });
+            ...(rerank ? { rerank: true } : {}), ...(enrich ? {} : { enrich: false }) });
           const ms = performance.now() - t;
           if (result.isError) error = errorOf(result);
           else { value = payloadOf(result); if (run === 0) coldMs = ms; else warm.push(ms); }
@@ -183,7 +187,7 @@ async function runSuite(name, corpus, cases, suiteModes) {
         if (rerank && !error) {
           // Untimed: the files of the first `rerankPool` passages are the reranker's pool, whatever its order.
           const pooled = await call('aikido_search', { snapshotId: await snapshotId(), query: item.query, mode, detail: 'compact',
-            limit: rerankPool, maxBytes: 131072, rerank: true });
+            limit: rerankPool, maxBytes: 131072, rerank: true, ...(enrich ? {} : { enrich: false }) });
           if (!pooled.isError) inPool = score(documentsOf(payloadOf(pooled)), expected).firstRelevantRank !== null;
         }
         rows.push({ ...(rerank ? { rerank: value?.rerank?.status ?? null, rerankMs: value?.rerank?.ms ?? null, inPool,
@@ -210,6 +214,12 @@ async function runSuite(name, corpus, cases, suiteModes) {
 /** Extracts the frozen corpus (git archive of corpusRef, minus excluded prefixes) into a temporary directory. */
 async function frozenCorpus(definition) {
   const directory = await mkdtemp(path.join(tmpdir(), 'kimono-code-corpus-'));
+  if (localDirs) {
+    // Bench-only corpus kept in the repository (no git ref): directories merged in order.
+    for (const dir of localDirs) await cp(path.resolve(repository, dir), directory, { recursive: true });
+    const { stdout } = await exec('find', [directory, '-type', 'f']);
+    return { directory, files: stdout.split('\n').filter(Boolean).length };
+  }
   const archive = path.join(directory, '..', `${path.basename(directory)}.tar`);
   await exec('git', ['-C', repository, 'archive', '--format=tar', '-o', archive, definition.corpusRef, '--',
     '.', ...(definition.corpusExclude ?? []).map(prefix => `:(exclude)${prefix}`)]);
@@ -230,11 +240,13 @@ function byCategory(rows) {
 }
 
 const definition = JSON.parse(await readFile(casesFile, 'utf8'));
+const localDirs = corpusDirs ?? definition.corpusDirs ?? null;
+const corpusName = localDirs ? localDirs.join(' + ') : definition.corpusRef.slice(0, 7);
 const commit = (await exec('git', ['-C', repository, 'rev-parse', '--short', 'HEAD'])).stdout.trim();
 const dirty = (await exec('git', ['-C', repository, 'status', '--porcelain', '--', 'src', 'semantic'])).stdout.trim() !== '';
 const corpus = await frozenCorpus(definition);
 const results = [];
-console.error(`== code (${definition.cases.length} cases, corpus ${definition.corpusRef.slice(0, 7)}, ${corpus.files} files)`);
+console.error(`== code (${definition.cases.length} cases, corpus ${corpusName}, ${corpus.files} files)`);
 try {
   const code = await runSuite('code', corpus.directory, definition.cases, modes);
   code.categories = Object.fromEntries(Object.entries(code.rows).map(([mode, rows]) => [mode, byCategory(rows)]));
@@ -260,8 +272,8 @@ if (eragQuestions) {
 }
 
 const output = { benchmark: 'code-graph', label, createdAt: new Date().toISOString(), kimonoCommit: commit, kimonoDirty: dirty,
-  node: process.version, platform: `${process.platform}-${process.arch}`, policy, runs, limit, rerank, warmup,
-  corpusRef: definition.corpusRef, corpusFiles: corpus.files, cases: definition.cases.length, enterpriseRag: eragInfo, results };
+  node: process.version, platform: `${process.platform}-${process.arch}`, policy, runs, limit, rerank, warmup, enrich,
+  corpusRef: definition.corpusRef ?? null, corpusDirs: localDirs, corpusFiles: corpus.files, cases: definition.cases.length, enterpriseRag: eragInfo, results };
 await mkdir(out, { recursive: true });
 const jsonFile = path.join(out, `code-graph-${label}.json`);
 await writeFile(jsonFile, `${JSON.stringify(output, null, 2)}\n`);
@@ -270,8 +282,8 @@ const fmt = (value, digits = 1) => value === null || value === undefined ? 'n/a'
 const pct = (count, total) => total ? `${count}/${total} (${Math.round(count / total * 100)} %)` : 'n/a';
 const lines = [`# Code-graph benchmark — ${label}`, '',
   `Kimono \`${commit}\`${dirty ? ' (modified working tree)' : ''} · Node ${process.version} · ${output.platform} · policy \`${policy}\` · `
-  + `${runs} runs per query (first = cold) · limit ${limit}${rerank ? ` · reranker asked (pool ${rerankPool})` : ''}${warmup ? ' · warm-up search' : ''} · corpus: Kimono sources at \`${definition.corpusRef.slice(0, 7)}\` (${corpus.files} files, without ${(definition.corpusExclude ?? []).join(', ') || 'nothing'})`, '',
-  `Replay: \`npx tsx scripts/bench-code-graph.mjs --models <KIMONO_MODELS_DIR> --label <lot>${rerank ? ' --rerank' : ''}${warmup ? ' --warmup' : ''}${eragQuestions ? ' --erag-questions <questions.jsonl> --erag-corpus <corpus>' : ''}\` (see the script header).`, ''];
+  + `${runs} runs per query (first = cold) · limit ${limit}${rerank ? ` · reranker asked (pool ${rerankPool})` : ''}${warmup ? ' · warm-up search' : ''}${enrich ? '' : ' · enrich off'} · corpus: ${localDirs ? `\`${corpusName}\` (${corpus.files} files)` : `Kimono sources at \`${definition.corpusRef.slice(0, 7)}\` (${corpus.files} files, without ${(definition.corpusExclude ?? []).join(', ') || 'nothing'})`}`, '',
+  `Replay: \`npx tsx scripts/bench-code-graph.mjs --models <KIMONO_MODELS_DIR> --label <lot>${rerank ? ' --rerank' : ''}${warmup ? ' --warmup' : ''}${enrich ? '' : ' --no-enrich'}${corpusDirs ? ` --corpus-dirs ${corpusDirs.join(',')}` : ''}${path.basename(casesFile) === 'code-graph-cases.json' ? '' : ` --cases ${path.relative(repository, casesFile)}`}${eragQuestions ? ' --erag-questions <questions.jsonl> --erag-corpus <corpus>' : ''}\` (see the script header).`, ''];
 for (const suite of results) {
   lines.push(`## ${suite.policy.split(':')[0]}`, '');
   if (suite.error) { lines.push(`Failed: ${suite.error.replace(/\|/g, '/')}`, ''); continue; }
