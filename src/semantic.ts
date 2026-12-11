@@ -8,7 +8,7 @@ import { runProcess } from './process.js';
 import { within, type ChangeReport } from './synchronization.js';
 import { IndexLockedError, indexInfos, processAlive, trackIndex } from './index-basis.js';
 import { nativeDiagnostics } from './diagnostics.js';
-import { semanticWorkerEnabled, semanticWorkerFor, semanticWorkerStatus, shutdownSemanticWorkers, type SemanticWorkerStatus } from './semantic-worker.js';
+import { semanticLane, semanticWorkerEnabled, semanticWorkerFor, semanticWorkerStatus, shutdownSemanticWorkers, type SemanticWorkerStatus } from './semantic-worker.js';
 import { queryVectors, type QueryVector } from './search-cache.js';
 import {
   EMBEDDING_CATALOGUE, assertEmbeddingMemory, configuredEmbeddingPolicy, corpusComposition, downloadProgress, embeddingPolicy,
@@ -136,6 +136,13 @@ function codeProfileEnabled(): boolean {
     && Boolean(process.env.KIMONO_CODE_MODEL_DIR);
 }
 
+/** What one execution works on: maintenance uses the instance's fields, a read passes its own selection. */
+interface ExecutionContext {
+  selection?: EmbeddingSelection;
+  managedDocuments?: Record<string, string>;
+  signal?: AbortSignal;
+}
+
 export class SemanticIndex {
   private pending: Promise<unknown> = Promise.resolve();
   private state: SemanticStatus = { phase: 'unknown' };
@@ -149,6 +156,8 @@ export class SemanticIndex {
   private modelTransition = false;
   private controller: AbortController | undefined;
   private knownEmbedding: SemanticEmbedding | undefined;
+  /** Index builds of an unseeded snapshot, by cache directory, shared by its concurrent first searches. */
+  private readonly seeding = new Map<string, Promise<void>>();
   constructor(private readonly knowledge: AikidoKnowledgeBase) {}
 
   private async activeSelection(): Promise<EmbeddingSelection | undefined> {
@@ -561,30 +570,53 @@ export class SemanticIndex {
     const model = selection?.profiles.find(profile => profile.id === 'multilingual')?.directory
       ?? selection?.profiles[0]?.directory ?? process.env.KIMONO_MODEL_DIR;
     if (!model) throw new Error('Embedding requires KIMONO_MODEL_DIR with a local ONNX model');
-    const result = this.pending.then<EmbeddingResult>(async () => {
-      return this.embedWith(model, text, usage);
-    });
-    this.pending = result.then(() => undefined, () => undefined);
-    return result;
+    // A query-lane request: it runs beside maintenance instead of waiting for it.
+    return this.embedWith(model, text, usage);
   }
 
-  /** One embedding by the native engine with the model at `model` (a directory); callers serialize through `pending`. */
+  /**
+   * Query embeddings of several texts in ONE native request (one model call), with the model `embed` uses.
+   * Order is preserved. Used to embed the queries of an `aikido_search` batch at once.
+   */
+  async embedQueries(texts: string[]): Promise<EmbeddingResult[]> {
+    if (!texts.length || texts.length > 32
+      || !texts.every(text => text.trim() && Buffer.byteLength(text) <= 32_768)) {
+      throw new Error('texts must hold 1-32 non-empty texts of at most 32768 UTF-8 bytes');
+    }
+    const selection = await this.selectionForOperation();
+    const model = selection?.profiles.find(profile => profile.id === 'multilingual')?.directory
+      ?? selection?.profiles[0]?.directory ?? process.env.KIMONO_MODEL_DIR;
+    if (!model) throw new Error('Embedding requires KIMONO_MODEL_DIR with a local ONNX model');
+    return this.embedManyWith(model, texts);
+  }
+
+  /**
+   * Primes the query vector cache of every profile of a multi-profile index (code and documents) for `texts`:
+   * one native request per profile model. Single-model indexes are primed by planned search itself.
+   */
+  async primeProfileVectors(texts: string[]): Promise<void> {
+    const selection = await this.selectionForOperation();
+    if (!selection || selection.profiles.length < 2) return;
+    await Promise.all(selection.profiles.map(profile => queryVectors.prime(profile.model, texts,
+      async missing => (await this.embedManyWith(profile.directory, missing))
+        .map(embedded => ({ model: embedded.model, vector: embedded.vector })))));
+  }
+
+  /** One embedding by the native engine with the model at `model` (a directory), on the worker's query lane. */
   private async embedWith(model: string, text: string, usage: 'query' | 'document'): Promise<EmbeddingResult> {
     const raw = await invokeSemantic({ operation: 'embed', model, text, usage }, this.knowledge.root,
       this.workerStatusChanged);
-    if (!record(raw) || raw.engine !== 'embsearch-core' || typeof raw.version !== 'string'
-      || typeof raw.model !== 'string' || raw.usage !== usage || typeof raw.normalized !== 'boolean'
-      || typeof raw.dimensions !== 'number' || !Number.isSafeInteger(raw.dimensions) || raw.dimensions < 1
-      || typeof raw.maxTokens !== 'number' || !Number.isSafeInteger(raw.maxTokens) || raw.maxTokens < 1
-      || !Array.isArray(raw.vector) || raw.vector.length !== raw.dimensions
-      || !raw.vector.every((value: unknown): value is number => typeof value === 'number' && Number.isFinite(value))) {
+    if (!record(raw) || !Array.isArray(raw.vector)) throw new Error('Invalid embedding engine response');
+    return embeddingResult(raw, raw.vector, usage);
+  }
+
+  private async embedManyWith(model: string, texts: string[]): Promise<EmbeddingResult[]> {
+    const raw = await invokeSemantic({ operation: 'embed', model, texts, usage: 'query' }, this.knowledge.root,
+      this.workerStatusChanged);
+    if (!record(raw) || !Array.isArray(raw.vectors) || raw.vectors.length !== texts.length) {
       throw new Error('Invalid embedding engine response');
     }
-    return { engine: 'embsearch-core' as const, version: raw.version, model: raw.model, usage,
-      dimensions: raw.dimensions, normalized: raw.normalized, maxTokens: raw.maxTokens, vector: raw.vector,
-      ...(raw.backend === 'onnx' || raw.backend === 'model2vec' ? { backend: raw.backend } : {}),
-      ...(typeof raw.truncation === 'boolean' ? { truncation: raw.truncation } : {}),
-      ...(raw.runtime ? { runtime: readRuntime(raw.runtime) } : {}) };
+    return raw.vectors.map((vector: unknown) => embeddingResult(raw, vector, 'query'));
   }
 
   /**
@@ -602,12 +634,17 @@ export class SemanticIndex {
     operation: 'search' | 'update' | 'rebuild' | 'compact' | 'stats',
     options: SemanticOptions = {},
   ): Promise<SemanticResult> {
+    // Reads run at once, beside each other and beside maintenance: they read the published generation.
+    if (operation === 'search' || operation === 'stats') {
+      const selection = await this.selectionForOperation();
+      return selection ? this.performManaged(operation, selection, options) : this.performProfiles(operation, options);
+    }
     const result = this.pending.then(() => this.cancellable(async () => {
       const selection = await this.selectionForOperation();
       const result = selection ? operation === 'rebuild' && !this.knowledge.immutable
         ? await this.rebuildManaged(selection, options) : await this.performManaged(operation, selection, options)
         : await this.performProfiles(operation, options);
-      if (selection && !this.knowledge.immutable && operation !== 'search' && operation !== 'stats'
+      if (selection && !this.knowledge.immutable
         && !options.syncPaths && !await this.activeSelection()) {
         const custom = (await readEmbeddingSettings(this.knowledge))?.custom;
         await saveEmbeddingSettings(this.knowledge, { version: 1, requestedPolicy: selection.policy, ...(custom ? { custom } : {}), active: selection });
@@ -651,8 +688,10 @@ export class SemanticIndex {
     operation: 'search' | 'update' | 'rebuild' | 'compact' | 'stats',
     selection: EmbeddingSelection, options: SemanticOptions = {},
   ): Promise<SemanticResult> {
-    this.selection = selection;
     const maintenance = operation !== 'search' && operation !== 'stats';
+    // Maintenance publishes its selection on the instance (status, progress); a read carries its own.
+    if (maintenance) this.selection = selection;
+    const context: ExecutionContext | undefined = maintenance ? undefined : { selection };
     const startedAt = new Date().toISOString();
     if (maintenance) {
       this.knownEmbedding = undefined;
@@ -662,7 +701,7 @@ export class SemanticIndex {
       const execute = async (observed?: (fingerprint: string, partial?: boolean) => void,
         reusableFingerprint?: string, reusableDocuments?: Record<string, string>) => {
         if (maintenance && !options.refreshed) await this.knowledge.refresh(options.syncPaths);
-        this.managedDocuments = {};
+        if (maintenance) this.managedDocuments = {};
         const outputs: SemanticResult[] = [];
         const profiles = options.vector ? [selection.profiles.find(profile => profile.id === 'multilingual') ?? selection.profiles[0]!]
           : selection.profiles;
@@ -689,14 +728,15 @@ export class SemanticIndex {
           let output: SemanticResult | undefined;
           if (vector) {
             const { query: _query, ...byVector } = profileOptions;
-            output = await this.execute(operation, { ...byVector, vector: vector.vector, embeddingModel: vector.model })
+            output = await this.execute(operation, { ...byVector, vector: vector.vector, embeddingModel: vector.model },
+              undefined, undefined, undefined, context)
               .catch(error => {
                 if (error instanceof CancelledError) throw error;
                 queryVectors.delete(profile.model, options.query!);
                 return undefined;
               });
           }
-          output ??= await this.execute(operation, profileOptions, undefined, reusableFingerprint, reusableDocuments);
+          output ??= await this.execute(operation, profileOptions, undefined, reusableFingerprint, reusableDocuments, context);
           outputs.push(output);
           if (published) {
             published.state = 'done'; published.chunks = output.chunks;
@@ -705,7 +745,7 @@ export class SemanticIndex {
           }
         }
         const result = combineProfiles(outputs, options.limit ?? 25);
-        observed?.(semanticBasisFingerprint(this.managedDocuments), Boolean(result.skippedChunks));
+        observed?.(semanticBasisFingerprint(this.managedDocuments ?? {}), Boolean(result.skippedChunks));
         if (maintenance) {
           if (result.skippedChunks) throw new Error('Embedding profile generation is incomplete; the active model selection was retained.');
           if (this.state.embedding) delete this.state.embedding.current;
@@ -726,7 +766,9 @@ export class SemanticIndex {
           ...(error instanceof CancelledError ? { stage: 'cancelled' } : {}), ...(embedding ? { embedding } : {}) });
       }
       throw error;
-    } finally { this.selection = undefined; this.managedDocuments = undefined; }
+    } finally {
+      if (maintenance) { this.selection = undefined; this.managedDocuments = undefined; }
+    }
   }
 
   private async performProfiles(
@@ -768,8 +810,10 @@ export class SemanticIndex {
         deleted: unique([...document.changes.deleted, ...code.changes.deleted]),
       },
     };
-    this.state = { ...this.state, model: combined.model, chunks: combined.chunks };
-    if (operation !== 'search' && operation !== 'stats') this.persist();
+    const read = operation === 'search' || operation === 'stats';
+    // A read never rewrites the status of a maintenance run in progress.
+    if (!read || this.state.phase !== 'running') this.state = { ...this.state, model: combined.model, chunks: combined.chunks };
+    if (!read) this.persist();
     return combined;
   }
 
@@ -778,9 +822,9 @@ export class SemanticIndex {
     const startedAt = new Date().toISOString();
     const tracked = operation !== 'search' && operation !== 'stats';
     const maintenance = operation === 'update' || operation === 'rebuild' || operation === 'compact';
-    const previous = this.state;
-    this.state = { phase: 'running', operation, stage: operation, startedAt };
-    if (tracked) this.persist();
+    // A read runs beside maintenance: it only reports into the status when no maintenance is running.
+    const running: SemanticStatus = { phase: 'running', operation, stage: operation, startedAt };
+    if (tracked) { this.state = running; this.persist(); }
     try {
       const output = maintenance
         ? options.profile
@@ -799,20 +843,21 @@ export class SemanticIndex {
           files: { completed: corpus.files, total: corpus.files },
           estimatedTokens: { completed: estimateTokens(corpus.bytes), total: estimateTokens(corpus.bytes) },
           embedded: { completed: output.chunks, total: output.chunks } });
-      } else {
-        this.state = { ...(previous.phase === 'ready' ? previous : {}), ...this.state, phase: 'ready',
+      } else if (this.state.phase !== 'running') {
+        const latest = this.state;
+        this.state = { ...(latest.phase === 'ready' ? latest : {}), ...running, phase: 'ready',
           completedAt: new Date().toISOString(), chunks: output.chunks, model: output.model,
           ...(output.hotIndexes !== undefined ? { hotIndexes: output.hotIndexes } : {}),
           ...(output.hotIndexEstimatedBytes !== undefined ? { hotIndexEstimatedBytes: output.hotIndexEstimatedBytes } : {}) };
-        if (output.hotIndexes !== undefined && (output.hotIndexes !== previous.hotIndexes
-          || output.hotIndexEstimatedBytes !== previous.hotIndexEstimatedBytes)) this.persist();
+        if (output.hotIndexes !== undefined && (output.hotIndexes !== latest.hotIndexes
+          || output.hotIndexEstimatedBytes !== latest.hotIndexEstimatedBytes)) this.persist();
       }
       return output;
     } catch (error) {
-      const next: SemanticStatus = { ...this.state, phase: 'error', completedAt: new Date().toISOString(),
+      const next: SemanticStatus = { ...(tracked ? this.state : running), phase: 'error', completedAt: new Date().toISOString(),
         ...(error instanceof CancelledError ? { stage: 'cancelled' } : {}),
         error: error instanceof Error ? error.message : String(error) };
-      if (tracked) this.update(next); else this.state = next;
+      if (tracked) this.update(next); else if (this.state.phase !== 'running') this.state = next;
       throw error;
     }
   }
@@ -823,15 +868,17 @@ export class SemanticIndex {
     observed?: (fingerprint: string, partial?: boolean) => void,
     reusableFingerprint?: string,
     reusableDocuments?: Record<string, string>,
+    context: ExecutionContext = { selection: this.selection, managedDocuments: this.managedDocuments, signal: this.controller?.signal },
   ): Promise<SemanticResult> {
-    const selectedProfile = this.selection?.profiles.find(profile => profile.id === (options.profile ?? 'multilingual'));
+    const selection = context.selection;
+    const selectedProfile = selection?.profiles.find(profile => profile.id === (options.profile ?? 'multilingual'));
     const model = selectedProfile?.directory ?? (options.profile === 'code' ? process.env.KIMONO_CODE_MODEL_DIR : process.env.KIMONO_MODEL_DIR);
     if (!model) throw new Error(options.profile === 'code'
       ? 'Code semantic search requires KIMONO_CODE_MODEL_DIR with model.onnx, tokenizer.json and model.json.'
       : 'Semantic search requires KIMONO_MODEL_DIR with model.onnx, tokenizer.json and model.json. Use the Kimono Docker image or install a local model.');
     const maintenance = operation === 'update' || operation === 'rebuild' || operation === 'compact';
     const parent = this.knowledge.searchIndex.directory;
-    const cache = this.selection ? path.join(parent, 'semantic-models', this.selection.signature, this.selection.generation ?? 'initial', selectedProfile!.id)
+    const cache = selection ? path.join(parent, 'semantic-models', selection.signature, selection.generation ?? 'initial', selectedProfile!.id)
       : path.join(parent, options.profile === 'code' ? 'semantic-code' : 'semantic');
     await mkdir(parent, { recursive: true, mode: 0o700 });
     const knowledge = this.knowledge;
@@ -848,7 +895,7 @@ export class SemanticIndex {
     }
 
     const expectedPaths = operation === 'update' && reusableFingerprint !== undefined
-      && knowledge.isInitialized && (!options.profile || this.selection)
+      && knowledge.isInitialized && (!options.profile || selection)
       ? knowledge.list().filter(entry => within(entry.path, options.syncPaths)
         && (selectedProfile ? selectedProfile.scope === 'all'
           || isCodeSource(entry.path) === (selectedProfile.scope === 'code')
@@ -858,13 +905,13 @@ export class SemanticIndex {
     const manifestPaths = manifest ? Object.keys(manifest.documents).sort() : undefined;
     let raw: unknown;
     const reusedFreshIndex = operation === 'update' && reusableFingerprint !== undefined
-      && (!options.profile || this.selection) && !options.syncPaths && manifest?.complete === true
+      && (!options.profile || selection) && !options.syncPaths && manifest?.complete === true
       && manifest.model === profileFingerprint && manifest.generation !== ''
       && expectedPaths !== undefined && manifestPaths !== undefined
       && expectedPaths.length === manifestPaths.length
       && expectedPaths.every((file, index) => file === manifestPaths[index]);
     if (reusedFreshIndex) {
-      if (this.managedDocuments && manifest) Object.assign(this.managedDocuments, manifest.documents);
+      if (context.managedDocuments && manifest) Object.assign(context.managedDocuments, manifest.documents);
       observed?.(reusableFingerprint);
       raw = await invokeSemantic({ operation: 'stats', model, cache }, this.knowledge.root, this.workerStatusChanged);
     } else {
@@ -875,7 +922,14 @@ export class SemanticIndex {
         await readFile(path.join(cache, 'state.json'), 'utf8');
       } catch (error) {
         if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) throw error;
-        await this.execute('update', { ...options, refreshed: true });
+        // Concurrent first searches of an unseeded snapshot share one index build.
+        let seeding = this.seeding.get(cache);
+        if (!seeding) {
+          seeding = this.execute('update', { ...options, refreshed: true }, undefined, undefined, undefined,
+            { selection }).then(() => undefined).finally(() => this.seeding.delete(cache));
+          this.seeding.set(cache, seeding);
+        }
+        await seeding;
       }
     }
     const selected = knowledge.list().filter(entry => within(entry.path, options.syncPaths))
@@ -918,8 +972,8 @@ export class SemanticIndex {
     };
     let indexedFingerprint: string | undefined;
     let readSkipped = false;
-    const managedDocuments = this.managedDocuments;
-    const signal = this.controller?.signal;
+    const managedDocuments = context.managedDocuments;
+    const signal = context.signal;
     async function* documents() {
       let bytes = 0;
       const currentDocuments: Record<string, string> = {};
@@ -955,6 +1009,11 @@ export class SemanticIndex {
     };
     if (!reusedFreshIndex) {
       raw = await invokeSemantic(payload, this.knowledge.root, this.workerStatusChanged, (progress) => {
+        // A read only learns the runtime: its stages must not overwrite a maintenance run's progress.
+        if (!maintenance) {
+          if (progress.runtime) this.state.runtime = progress.runtime;
+          return;
+        }
         if (progress.stage === 'document_embedding' && this.state.stage === progress.stage
           && (this.state.progress?.completed ?? 0) > progress.completed) return;
         this.state.progress = { completed: progress.completed, total: progress.total };
@@ -1020,6 +1079,22 @@ export class SemanticIndex {
       changes,
     };
   }
+}
+
+function embeddingResult(raw: Record<string, unknown>, vector: unknown, usage: 'query' | 'document'): EmbeddingResult {
+  if (raw.engine !== 'embsearch-core' || typeof raw.version !== 'string'
+    || typeof raw.model !== 'string' || raw.usage !== usage || typeof raw.normalized !== 'boolean'
+    || typeof raw.dimensions !== 'number' || !Number.isSafeInteger(raw.dimensions) || raw.dimensions < 1
+    || typeof raw.maxTokens !== 'number' || !Number.isSafeInteger(raw.maxTokens) || raw.maxTokens < 1
+    || !Array.isArray(vector) || vector.length !== raw.dimensions
+    || !vector.every((value: unknown): value is number => typeof value === 'number' && Number.isFinite(value))) {
+    throw new Error('Invalid embedding engine response');
+  }
+  return { engine: 'embsearch-core' as const, version: raw.version, model: raw.model, usage,
+    dimensions: raw.dimensions, normalized: raw.normalized, maxTokens: raw.maxTokens, vector,
+    ...(raw.backend === 'onnx' || raw.backend === 'model2vec' ? { backend: raw.backend } : {}),
+    ...(typeof raw.truncation === 'boolean' ? { truncation: raw.truncation } : {}),
+    ...(raw.runtime ? { runtime: readRuntime(raw.runtime) } : {}) };
 }
 
 const runtimeSelections = new Map<string, Promise<SemanticRuntime | undefined>>();
@@ -1203,7 +1278,8 @@ async function invokeSemantic(
     if (useWorker) {
       if (!workerModel) throw new Error('Persistent semantic worker requires a model directory');
       const worker = semanticWorkerFor(workerModel, workingDirectory, process.env, onWorkerStatus);
-      raw = await worker.request(request, automatic && !worker.ready ? Math.max(timeout, 120_000) : timeout, handleStderr, signal);
+      raw = await worker.request(request, automatic && !worker.ready ? Math.max(timeout, 120_000) : timeout, handleStderr, signal,
+        semanticLane(payload.operation));
     } else {
       const response = await runProcess(process.env.KIMONO_SEMANTIC_BIN ?? 'kimono-semantic',
         [request], workingDirectory, [0], automatic && !selected ? Math.max(timeout, 120_000) : timeout, handleStderr,

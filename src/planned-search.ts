@@ -139,6 +139,24 @@ function singleModel(knowledge: AikidoKnowledgeBase): string | undefined {
   return status.model && !status.model.includes('+') && process.env.KIMONO_CODE_PROFILE_ENABLED !== 'true' ? status.model : undefined;
 }
 
+/**
+ * Embeds the semantic queries of a search batch in ONE native request per model and caches the vectors, so each
+ * query of the batch then finds its vector in the cache. Single queries never come here. Failures are ignored: each
+ * query embeds itself as before.
+ */
+export async function primeQueryVectors(knowledge: AikidoKnowledgeBase, plans: readonly QueryPlan[]): Promise<void> {
+  const texts = [...new Set(plans.map(plan => plan.semanticQuery))]
+    .filter(text => text.trim() && Buffer.byteLength(text) <= 32_768).slice(0, 32);
+  if (texts.length < 2) return;
+  const model = singleModel(knowledge);
+  try {
+    if (model) {
+      await queryVectors.prime(model, texts, async missing => (await knowledge.semanticIndex.embedQueries(missing))
+        .map(embedded => ({ model: embedded.model, vector: embedded.vector })));
+    } else await knowledge.semanticIndex.primeProfileVectors(texts);
+  } catch { /* not primed: each query embeds its own text */ }
+}
+
 /** Semantic search, reusing the query vector across snapshots when the index has a single model. */
 async function semanticSearch(knowledge: AikidoKnowledgeBase, query: string, kind: KnowledgeKind | undefined,
   paths: string[], limit: number) {

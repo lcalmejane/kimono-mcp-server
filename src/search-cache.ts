@@ -118,6 +118,29 @@ export class QueryVectorCache {
     }
   }
 
+  /**
+   * Caches the vectors of `texts` for `model`, computing the missing ones with ONE `computeMany` call (one native
+   * request for a search batch). Concurrent `get` calls for these texts wait for that call. A failed batch is
+   * forgotten, so each query can still embed itself.
+   */
+  async prime(model: string, texts: string[], computeMany: (texts: string[]) => Promise<QueryVector[]>): Promise<void> {
+    const missing = [...new Set(texts)].filter(text => !this.entries.has(JSON.stringify([model, text])));
+    if (!missing.length) return;
+    const batch = computeMany(missing).then(vectors => {
+      if (vectors.length !== missing.length) throw new Error('Query embedding batch returned the wrong number of vectors');
+      return vectors;
+    });
+    const pending = missing.map((text, index) => {
+      const key = JSON.stringify([model, text]);
+      const vector = batch.then(vectors => vectors[index]!);
+      this.entries.set(key, vector);
+      vector.catch(() => { if (this.entries.get(key) === vector) this.entries.delete(key); });
+      return vector;
+    });
+    while (this.entries.size > this.maxEntries) this.entries.delete(this.entries.keys().next().value!);
+    await Promise.all(pending);
+  }
+
   /** Forgets a vector the engine refused (model changed under the same name). */
   delete(model: string, text: string): void { this.entries.delete(JSON.stringify([model, text])); }
 

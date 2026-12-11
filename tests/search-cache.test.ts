@@ -117,3 +117,18 @@ describe('QueryVectorCache', () => {
     expect(cache.size).toBe(0);
   });
 });
+
+it('primes several query vectors with one batch call and forgets a failed batch', async () => {
+  const cache = new QueryVectorCache();
+  const batches: string[][] = [];
+  await cache.get('m', 'a', async () => ({ model: 'm', vector: [1] }));
+  await cache.prime('m', ['a', 'b', 'c', 'b'], async texts => {
+    batches.push(texts);
+    return texts.map((text, index) => ({ model: 'm', vector: [index + 2] }));
+  });
+  expect(batches).toEqual([['b', 'c']]);
+  const single = async () => { throw new Error('a primed text must not be embedded again'); };
+  await expect(cache.get('m', 'c', single)).resolves.toEqual({ model: 'm', vector: [3] });
+  await expect(cache.prime('m', ['x', 'y'], async () => { throw new Error('engine down'); })).rejects.toThrow('engine down');
+  await expect(cache.get('m', 'x', async () => ({ model: 'm', vector: [9] }))).resolves.toEqual({ model: 'm', vector: [9] });
+});
