@@ -180,7 +180,8 @@ test("remote secrets resolve late and stay bound to their endpoint", async () =>
   const [server] = await state.provider.provideMcpServerDefinitions();
   assert.deepEqual(server.headers, {});
   await state.provider.resolveMcpServerDefinition(server, { isCancellationRequested: false });
-  assert.deepEqual(server.headers, { Authorization: "Bearer private-token" });
+  // Agents declared in remote mode ask for the agent tool profile (kimono.tools, agent by default).
+  assert.deepEqual(server.headers, { "x-kimono-tools": "agent", Authorization: "Bearer private-token" });
   state.settings.url = "https://another.example/mcp";
   const [other] = await state.provider.provideMcpServerDefinitions();
   await assert.rejects(() => state.provider.resolveMcpServerDefinition(other, { isCancellationRequested: false }), /endpoint changed/);
@@ -188,7 +189,7 @@ test("remote secrets resolve late and stay bound to their endpoint", async () =>
   assert.match(state.errors[0], /endpoint changed/);
   await state.commands.get("kimono.clearToken")();
   await state.provider.resolveMcpServerDefinition(other, { isCancellationRequested: false });
-  assert.deepEqual(other.headers, {});
+  assert.deepEqual(other.headers, { "x-kimono-tools": "agent" });
 });
 
 test("remote URL validation rejects plaintext non-loopback and credential-bearing URLs", () => {
@@ -249,10 +250,10 @@ test("integration API hands consumers the chosen Kimono connection, bound to the
   const remote = fixture({ mode: "remote", url: "https://knowledge.example/mcp" });
   const api = remote.disposables.api;
   assert.equal(api.version, 1);
-  assert.deepEqual(await api.connection(), { transport: "http", mode: "remote", url: "https://knowledge.example/mcp", headers: {} });
+  assert.deepEqual(await api.connection(), { transport: "http", mode: "remote", url: "https://knowledge.example/mcp", headers: { "x-kimono-tools": "agent" } });
   remote.state.input = "shared-token";
   await remote.state.commands.get("kimono.setToken")();
-  assert.deepEqual((await api.connection()).headers, { Authorization: "Bearer shared-token" });
+  assert.deepEqual((await api.connection()).headers, { "x-kimono-tools": "agent", Authorization: "Bearer shared-token" });
   remote.state.settings.url = "https://another.example/mcp";
   await assert.rejects(() => api.connection(), /endpoint changed/);
   remote.state.trusted = false;
@@ -279,4 +280,21 @@ test("a host default mode (KIMONO_DEFAULT_MODE) applies only when the person cho
     chosen.vscode.workspace.getConfiguration = () => ({ get: (key, fallback) => key === "mode" ? "remote" : key === "url" ? "https://kimono.example/mcp" : fallback, inspect: () => ({ globalValue: "remote" }) });
     assert.equal((await chosen.disposables.api.connection()).transport, "http");
   } finally { delete process.env.KIMONO_DEFAULT_MODE; }
+});
+
+test("agents get the agent tool profile and the file watcher by default; both settings are validated", async () => {
+  const { state } = fixture();
+  const [server] = await state.provider.provideMcpServerDefinitions();
+  assert.equal(server.env.KIMONO_TOOLS, "agent");
+  assert.equal(server.env.KIMONO_WATCH, "true");
+  state.settings.tools = "full";
+  state.settings.watch = false;
+  const [full] = await state.provider.provideMcpServerDefinitions();
+  assert.equal(full.env.KIMONO_TOOLS, "full");
+  assert.equal(full.env.KIMONO_WATCH, "false");
+  state.settings.tools = "admin";
+  await assert.rejects(state.provider.provideMcpServerDefinitions(), /tools must be agent or full/);
+  state.settings.tools = "agent";
+  state.settings.watch = "yes";
+  await assert.rejects(state.provider.provideMcpServerDefinitions(), /watch must be true or false/);
 });

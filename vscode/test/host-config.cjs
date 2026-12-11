@@ -67,3 +67,26 @@ test("concurrent launcher installs (activation + Autoconfig) never race on a sha
   assert.equal(new Set(results).size, 1);
   assert.deepEqual((await fs.readdir(path.join(storage, "bin"))).filter(name => name.endsWith(".tmp")), []);
 });
+
+test("Autoconfig merges the agent tool profile without overwriting an existing choice unless asked", async () => {
+  const root = await tree();
+  const file = path.join(root, ".mcp.json");
+  const read = async () => JSON.parse(await fs.readFile(file, "utf8")).mcpServers;
+  await syncMcpJson(root, "/s/bin/kimono-mcp", [], { create: true, tools: "agent" });
+  assert.equal((await read()).kimono.env.KIMONO_TOOLS, "agent");
+  // Someone chose full by hand: a later Autoconfig keeps it, other env values and servers stay.
+  const servers = await read();
+  servers.kimono.env = { ...servers.kimono.env, KIMONO_TOOLS: "full", CUSTOM: "kept" };
+  await fs.writeFile(file, JSON.stringify({ mcpServers: { ...servers, other: { command: "other-server" } } }));
+  assert.equal((await syncMcpJson(root, "/s/bin/kimono-mcp", [], { create: true, tools: "agent" })).changed, false);
+  assert.equal((await read()).kimono.env.KIMONO_TOOLS, "full");
+  assert.equal((await read()).kimono.env.CUSTOM, "kept");
+  // An explicit kimono.tools setting replaces it; the silent activation sync never writes a profile.
+  await syncMcpJson(root, "/s/bin/kimono-mcp", [], { create: true, tools: "agent", replaceTools: true });
+  assert.equal((await read()).kimono.env.KIMONO_TOOLS, "agent");
+  delete servers.kimono.env.KIMONO_TOOLS;
+  await fs.writeFile(file, JSON.stringify({ mcpServers: servers }));
+  await syncMcpJson(root, "/s/bin/kimono-mcp", []);
+  assert.equal((await read()).kimono.env.KIMONO_TOOLS, undefined);
+  assert.deepEqual(Object.keys(await read()), ["kimono"]);
+});

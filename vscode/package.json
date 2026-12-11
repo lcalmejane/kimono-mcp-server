@@ -266,6 +266,24 @@
           "maximum": 3600,
           "markdownDescription": "Prompt scope: idle time after which a released snapshot closes and the next begin captures a fresh one."
         },
+        "kimono.tools": {
+          "type": "string",
+          "enum": [
+            "agent",
+            "full"
+          ],
+          "enumDescriptions": [
+            "Retrieval tools only (search, file, structure, snapshot, graph): a shorter tool list for coding agents. Hidden tools stay callable.",
+            "Every Kimono tool, including index, models and collaboration administration."
+          ],
+          "default": "agent",
+          "markdownDescription": "Tool profile of the Kimono servers this extension declares to agents: VS Code MCP list and integration API (`KIMONO_TOOLS`), `.mcp.json` entries written by Autoconfig, `x-kimono-tools` header in remote mode. The Kimono panel always uses `full`."
+        },
+        "kimono.watch": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Watch the ROOT and refresh the code graph for changed files only (`KIMONO_WATCH`). On by default in the extension; off by default on a standalone server."
+        },
         "kimono.semanticDevice": {
           "type": "string",
           "enum": [
