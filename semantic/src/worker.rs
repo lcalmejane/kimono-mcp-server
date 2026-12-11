@@ -404,7 +404,9 @@ mod tests {
 
     impl Handler for Fake {
         fn handle(&self, lane: Lane, job: &Job) -> std::result::Result<serde_json::Value, String> {
-            let path = job.request_path.to_string_lossy().to_string();
+            let path = job.request_path.to_string_lossy().replace('\\', "/");
+            // Windows: request paths carry a drive prefix to be absolute (see `request`).
+            let path = path.strip_prefix(DRIVE).unwrap_or(&path).to_string();
             if lane == Lane::Query {
                 let now = self.in_flight.fetch_add(1, Ordering::SeqCst) + 1;
                 self.max_in_flight.fetch_max(now, Ordering::SeqCst);
@@ -441,7 +443,11 @@ mod tests {
         }
     }
 
+    /// Drive prefix that makes the fake request paths absolute on Windows (`/sleep/1` is not absolute there).
+    const DRIVE: &str = if cfg!(windows) { "C:" } else { "" };
+
     fn request(id: &str, path: &str, priority: Option<&str>) -> String {
+        let path = format!("{DRIVE}{path}");
         let mut message = serde_json::json!({ "version": 1, "id": id, "operation": "request", "requestPath": path });
         if let Some(priority) = priority {
             message["priority"] = serde_json::json!(priority);
