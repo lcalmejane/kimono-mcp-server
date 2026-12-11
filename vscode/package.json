@@ -337,6 +337,54 @@
           "scope": "machine",
           "description": "Passages per embedding batch. 0 = size to available RAM after accounting for model sessions."
         },
+        "kimono.semanticQueryConcurrency": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 64,
+          "default": 0,
+          "scope": "machine",
+          "description": "Semantic reads (search, stats, embed) served at once by the native worker; they never wait behind index maintenance. 0 = default (4)."
+        },
+        "kimono.semanticQuerySessions": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 64,
+          "default": 0,
+          "scope": "machine",
+          "description": "ONNX sessions reserved for embedding query text, at most the query concurrency; each adds one model session in memory. 0 = default (2 on CPU, 1 on an accelerator)."
+        },
+        "kimono.semanticQueueLimit": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4096,
+          "default": 0,
+          "scope": "machine",
+          "description": "Requests accepted per native worker lane (reads, maintenance), waiting or running. 0 = default (64)."
+        },
+        "kimono.searchBatchConcurrency": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 20,
+          "default": 0,
+          "scope": "machine",
+          "description": "Queries of one aikido_search queries[] batch run at once. 0 = default (4)."
+        },
+        "kimono.grepConcurrency": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 256,
+          "default": 0,
+          "scope": "machine",
+          "description": "fgr processes running at once for this server, shared by every agent and batch. 0 = default (CPU count, at least 2)."
+        },
+        "kimono.expandConcurrency": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 64,
+          "default": 0,
+          "scope": "machine",
+          "description": "Graph neighbour lookups in flight for expand=graph. 0 = default (8)."
+        },
         "kimono.corpusMode": {
           "type": "string",
           "enum": [

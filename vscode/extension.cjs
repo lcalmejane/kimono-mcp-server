@@ -140,13 +140,20 @@ function register(vscode, context, native = nativeEnvironment) {
     if (!["auto", "cpu", "cuda", "coreml"].includes(device)) throw new Error("Kimono semanticDevice must be auto, cpu, cuda or coreml.");
     const semanticEnvironment = {};
     for (const [key, variable, fallback, minimum, maximum] of [
-      ["semanticWorkers", "WORKERS", 0, 0, 32], ["semanticThreads", "THREADS", 0, 0, 32],
-      ["semanticBatch", "BATCH", 0, 0, 256], ["semanticCpuPercent", "CPU_PERCENT", 80, 1, 100],
-      ["semanticMemoryPercent", "MEMORY_PERCENT", 80, 1, 100],
+      ["semanticWorkers", "SEMANTIC_WORKERS", 0, 0, 32], ["semanticThreads", "SEMANTIC_THREADS", 0, 0, 32],
+      ["semanticBatch", "SEMANTIC_BATCH", 0, 0, 256], ["semanticCpuPercent", "SEMANTIC_CPU_PERCENT", 80, 1, 100],
+      ["semanticMemoryPercent", "SEMANTIC_MEMORY_PERCENT", 80, 1, 100],
+      // Concurrency pools shared by every agent of this server (same variables and defaults as Docker).
+      ["semanticQueryConcurrency", "SEMANTIC_QUERY_CONCURRENCY", 0, 0, 64],
+      ["semanticQuerySessions", "SEMANTIC_QUERY_SESSIONS", 0, 0, 64],
+      ["semanticQueueLimit", "SEMANTIC_QUEUE_LIMIT", 0, 0, 4096],
+      ["searchBatchConcurrency", "SEARCH_BATCH_CONCURRENCY", 0, 0, 20],
+      ["grepConcurrency", "GREP_CONCURRENCY", 0, 0, 256],
+      ["expandConcurrency", "EXPAND_CONCURRENCY", 0, 0, 64],
     ]) {
       const value = config().get(key, fallback);
       if (!Number.isInteger(value) || value < minimum || value > maximum) throw new Error(`Invalid Kimono ${key} setting.`);
-      semanticEnvironment[`KIMONO_SEMANTIC_${variable}`] = value === 0 ? "auto" : String(value);
+      semanticEnvironment[`KIMONO_${variable}`] = value === 0 ? "auto" : String(value);
     }
     const logLevel = config().get("logLevel", "error");
     if (!["error", "debug"].includes(logLevel)) throw new Error("Kimono logLevel must be error or debug.");

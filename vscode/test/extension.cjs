@@ -91,6 +91,10 @@ test("provider uses per-folder roots, bundled Node, and extension-owned registra
   assert.equal(servers[0].env.KIMONO_SEMANTIC_BATCH, "auto");
   assert.equal(servers[0].env.KIMONO_SEMANTIC_CPU_PERCENT, "80");
   assert.equal(servers[0].env.KIMONO_SEMANTIC_MEMORY_PERCENT, "80");
+  for (const variable of ["SEMANTIC_QUERY_CONCURRENCY", "SEMANTIC_QUERY_SESSIONS", "SEMANTIC_QUEUE_LIMIT",
+    "SEARCH_BATCH_CONCURRENCY", "GREP_CONCURRENCY", "EXPAND_CONCURRENCY"]) {
+    assert.equal(servers[0].env[`KIMONO_${variable}`], "auto");
+  }
   assert.equal(servers[0].cwd.fsPath, process.cwd());
   assert.equal(servers[1].env.AIKIDO_ROOT, path.join(process.cwd(), "tests"));
   for (const disposable of disposables) disposable.dispose();
@@ -113,14 +117,20 @@ test("embedded device selection is passed through the isolated environment and v
 });
 
 test("embedded resource budgets and overrides are passed and validated", async () => {
-  const { state } = fixture({ semanticCpuPercent: 60, semanticMemoryPercent: 70, semanticWorkers: 3, semanticBatch: 16 });
+  const { state } = fixture({ semanticCpuPercent: 60, semanticMemoryPercent: 70, semanticWorkers: 3, semanticBatch: 16,
+    semanticQueryConcurrency: 6, grepConcurrency: 12 });
   const [server] = await state.provider.provideMcpServerDefinitions();
   assert.equal(server.env.KIMONO_SEMANTIC_CPU_PERCENT, "60");
   assert.equal(server.env.KIMONO_SEMANTIC_MEMORY_PERCENT, "70");
   assert.equal(server.env.KIMONO_SEMANTIC_WORKERS, "3");
   assert.equal(server.env.KIMONO_SEMANTIC_BATCH, "16");
+  assert.equal(server.env.KIMONO_SEMANTIC_QUERY_CONCURRENCY, "6");
+  assert.equal(server.env.KIMONO_GREP_CONCURRENCY, "12");
+  assert.equal(server.env.KIMONO_SEARCH_BATCH_CONCURRENCY, "auto");
   for (const [key, value] of [["semanticCpuPercent", 0], ["semanticMemoryPercent", 101],
-    ["semanticWorkers", 33], ["semanticBatch", 257], ["semanticThreads", 1.5]]) {
+    ["semanticWorkers", 33], ["semanticBatch", 257], ["semanticThreads", 1.5],
+    ["semanticQueryConcurrency", 65], ["semanticQuerySessions", -1], ["semanticQueueLimit", 4097],
+    ["searchBatchConcurrency", 21], ["grepConcurrency", 257], ["expandConcurrency", 2.5]]) {
     const previous = state.settings[key];
     state.settings[key] = value;
     await assert.rejects(state.provider.provideMcpServerDefinitions(), new RegExp(key));
