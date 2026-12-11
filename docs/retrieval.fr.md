@@ -89,6 +89,26 @@ qui la rejoint (`begin` avec le même `session`), la nomme dans l'en-tête ou
 utilise son identifiant reçoit `403 Forbidden` (HTTP 403 quand l'en-tête nomme
 une session déjà ouverte).
 
+`close` et `status` suivent la même règle. `close` avec l'identifiant de session
+d'une autre identité reçoit `403 Forbidden` ; `close` par libellé (`session`,
+`workRoot` facultatif) ne ferme que les sessions de l'appelant et ignore les
+autres sans erreur (`closed: false`) : un nettoyage en fin de tâche, en échec ou
+à l'annulation n'échoue jamais et ne révèle pas le libellé d'une autre identité.
+`status` ne liste que les sessions et fermetures de l'appelant, plus
+`otherSessions`, un compte sans libellé ni chemin. Le bail d'inactivité ferme
+toujours toutes les sessions inactives.
+
+`KIMONO_WORK_ROOT_TEMPLATE` (désactivé par défaut) lie `workRoot` à l'appelant,
+en défense en profondeur pour les clients qui joignent Kimono sans le relais de
+Tatami. On lui donne un chemin absolu contenant `{principal}` et, au besoin,
+`{project}`, par exemple `/workspaces/{principal}/.{project}.tasks`. Tout
+`workRoot` (session ou vue de travail) doit alors se trouver strictement sous ce
+dossier, après le contrôle `KIMONO_WORK_ROOTS` ou worktree Git : `{principal}`
+est le `x-kimono-principal` de confiance (obligatoire : un appel sans lui reçoit
+403), `{project}` le nom du dossier ROOT. Chacun doit former un seul segment de
+`[A-Za-z0-9_.@:-]`, jamais `.` ni `..` ; un modèle invalide arrête le serveur au
+démarrage.
+
 ### Profils d'outils
 
 `KIMONO_TOOLS=agent|full` (défaut `full`) fixe les outils listés ; l'en-tête
@@ -263,7 +283,8 @@ le changement) ; les utilisateurs de fichiers et symboles supprimés viennent de
 références qui ne se résolvent plus. `tests` liste les fichiers de test atteints,
 sûrs d'abord : ce qu'il faut relancer. Sans `KIMONO_WATCH`, le graphe partagé suit
 `aikido_index update` ; avec `KIMONO_WATCH=true`, les fichiers modifiés de ROOT le
-font avancer dès leur enregistrement. Le graphe d'un snapshot est libéré à sa
+font avancer dès leur enregistrement. Le watcher démarre avec le serveur (stdio
+ou HTTP) et s'arrête à son arrêt. Le graphe d'un snapshot est libéré à sa
 fermeture.
 
 `orphans` écarte les points d'entrée usuels (tests, `index.*`, `main.*`, `cli.*`,

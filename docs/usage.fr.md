@@ -60,6 +60,10 @@ liée par l'en-tête `x-kimono-work-session`, sinon votre snapshot vivant, et
 chaque réponse indique le `snapshotId` utilisé. Un orchestrateur ouvre une fois
 la session de la tâche et y lie les connexions de ses agents, qui n'appellent
 alors jamais `begin` ni `end`.
+Une session appartient à l'identité qui l'a ouverte : `status` ne montre que vos
+sessions (les autres sont comptées dans `otherSessions`) et `close` ne ferme que
+les vôtres. `KIMONO_WORK_ROOT_TEMPLATE` peut aussi lier `workRoot` au dossier de
+chaque principal (voir [recherche](retrieval.fr.md)).
 
 Options liées au code : `aikido_search` avec `snap: "symbol"` élargit chaque
 résultat à la fonction, la classe ou la section qui le contient (200 lignes au
