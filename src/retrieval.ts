@@ -162,6 +162,26 @@ function headings(lines: string[], headerEnd: number): Heading[] {
 
 type QueryPlanLike = { terms?: unknown; expansions?: Array<{ term: string; relation: string; concept: string; path: string; line: number }>; warnings?: unknown };
 
+type RerankLike = { status?: unknown; model?: unknown; candidates?: unknown; budgetMs?: unknown; ms?: unknown;
+  firstFromRank?: unknown; error?: unknown; install?: unknown };
+
+/**
+ * K9b: what the client is told of the optional reranker (`metadata.rerank`), at every detail level: applied or not,
+ * why not (the D0 order is then kept) and how long it took. Absent when the reranker was not asked for.
+ */
+export function shownRerank(value: unknown): Record<string, unknown> | undefined {
+  if (!value || typeof value !== 'object') return undefined;
+  const rerank = value as RerankLike;
+  const reason = rerank.status === 'timeout' ? `budget ${rerank.budgetMs} ms exceeded (the first search also loads the model)`
+    : rerank.status === 'model-missing' ? `install: ${rerank.install}`
+      : rerank.status === 'busy' ? 'reranker queue full'
+        : rerank.status === 'skipped' ? 'fewer than 2 candidates' : typeof rerank.error === 'string' ? rerank.error : undefined;
+  return { status: rerank.status, ...(rerank.model ? { model: rerank.model } : {}),
+    ms: typeof rerank.ms === 'number' ? Math.round(rerank.ms) : rerank.ms,
+    ...(rerank.status === 'applied' ? { candidates: rerank.candidates, firstFromRank: rerank.firstFromRank } : { order: 'D0' }),
+    ...(reason ? { reason } : {}) };
+}
+
 function compactMetadata(extra: Record<string, unknown>): Record<string, unknown> {
   const result: Record<string, unknown> = {};
   for (const key of ['engine', 'model', 'status', 'error', 'index', 'chunks', 'embedded', 'skippedChunks']) if (extra[key] !== undefined) result[key] = extra[key];
@@ -173,6 +193,8 @@ function compactMetadata(extra: Record<string, unknown>): Record<string, unknown
       ...(Array.isArray(plan.warnings) && plan.warnings.length ? { warnings: plan.warnings } : {}),
     };
   }
+  const rerank = shownRerank(extra.rerank);
+  if (rerank) result.rerank = rerank;
   if (Array.isArray(extra.branches) && extra.branches.length > 1 || (Array.isArray(extra.branches) && extra.branches.some(branch => (branch as Record<string, unknown>).status !== 'ok'))) {
     result.branches = (extra.branches as Array<Record<string, unknown>>).map(branch => ({ mode: branch.mode, status: branch.status,
       ms: typeof branch.ms === 'number' ? Math.round(branch.ms) : branch.ms, count: branch.count, ...(branch.error ? { error: branch.error } : {}) }));
@@ -382,6 +404,7 @@ export class Retrieval {
         ? { branches: extra.branches.filter(branch => branch.status !== 'ok').map(branch => ({ mode: branch.mode, status: branch.status, error: branch.error })) } : {}),
       ...(Array.isArray((extra.queryPlan as QueryPlanLike | undefined)?.warnings)
         && ((extra.queryPlan as QueryPlanLike).warnings as unknown[]).length ? { warnings: (extra.queryPlan as QueryPlanLike).warnings } : {}),
+      ...(extra.rerank ? { rerank: shownRerank(extra.rerank) } : {}),
     };
     const output = () => compact ? { ...warnings, ...(omitted ? { truncated: true } : {}),
       results: files.map(file => ({ path: file.path, ...(file.contentStatus ? { contentStatus: file.contentStatus } : {}), ranges: [...file.hits]

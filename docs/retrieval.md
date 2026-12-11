@@ -254,9 +254,13 @@ default** and Kimono bundles no reranker model.
   `aikido_models install` (`model: "rerank"` or `"bge-reranker-v2-m3"`,
   `confirmed: true`); the files are checked against pinned sizes and SHA-256.
   Rerankers are not embedding models: they never appear in the embedding
-  policies.
-- **Turning it on.** `KIMONO_SEMANTIC_RERANK=true` for every `text`,
-  `semantic` and `hybrid` search of the server (`false` or unset: off).
+  policies. `aikido_models status` lists them under `rerankers`, with
+  licence, model card, download size and installed state.
+- **Turning it on.** `"rerank": true` on one `aikido_search` (`text`,
+  `semantic` or `hybrid` with a `query`; refused with `literal`, `regex` or a
+  `vector`), or `KIMONO_SEMANTIC_RERANK=true` for every such search of the
+  server (`false` or unset: off). The search option wins over the variable,
+  both ways.
 - **Guards.** Only the first 20 D0 passages are scored
   (`KIMONO_SEMANTIC_RERANK_CANDIDATES`, 1-20); each passage is its path and
   excerpt cut to 128 tokens (`KIMONO_SEMANTIC_RERANK_TOKENS`, 16-256), the
@@ -270,18 +274,28 @@ default** and Kimono bundles no reranker model.
   The cross-encoder alone reordered code worse than D0. With
   `detail=locations`, `scoreDetails` gives `rerank` (cross-encoder score, 0-1),
   `rerankRank`, `d0` and `d0Rank`.
+- **What the response says.** At every detail level, `rerank` gives
+  `status` (`applied`, `model-missing`, `timeout`, `busy`, `error`,
+  `skipped`), `model`, `ms`, and either `candidates` and `firstFromRank` (D0
+  rank of the passage now first) or `order: "D0"` with a `reason`. It is
+  absent when the reranker was not asked for.
 - **Never a failure.** Model not installed, process error or budget exceeded:
-  the D0 order is returned unchanged and the query warnings say so
-  (`Reranker model-missing: D0 order kept (install: …)`, `Reranker timeout`…).
+  the D0 order is returned unchanged and `rerank` says why
+  (`reason: "install: aikido_models install …"`, `budget 2500 ms exceeded`…).
   The first search after start also loads the model and usually exceeds the
   budget.
+- **Cache.** Snapshot searches are cached per reranker setting (on or off,
+  model, guards). A degraded result (timeout, missing model, busy, error) is
+  never cached: the next identical search tries the reranker again.
 - **Measured value.** On the code-graph benchmark (`benchmarks/results/code-graph-k9.md`)
   it brings no real gain at rank 1 on code: hit@1 10 → 9 (text), 17 → 16
   (semantic), 15 → 16 (hybrid) of 28, English losing 1 to 3 cases per mode.
   French and prose gain: hybrid French hit@1 4 → 7, EnterpriseRAG semantic
   1 → 3 of 29. Cost: +550 to 750 ms median per search on CPU (p95 0.8 s on
   code, 1.9 s on long documents), about 1.5 GB of RAM. Turn it on for French or
-  prose corpora, not for code.
+  prose corpora, not for code. Replay with `scripts/bench-code-graph.mjs
+  --rerank --warmup`: it adds the p95 latency and whether an expected file was
+  in the reranked pool.
 
 ## Read selected passages
 

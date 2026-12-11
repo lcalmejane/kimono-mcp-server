@@ -1,7 +1,11 @@
 // Code-graph reference benchmark (lot K0 of the code-graph plan), replayed unchanged at K2, K5, K6, K7 and K9.
 //   npx tsx scripts/bench-code-graph.mjs --models DIR [--out benchmarks/results] [--label k0] [--runs 3] [--limit 10]
 //     [--modes text,semantic,hybrid] [--policy auto-speed] [--cases benchmarks/code-graph-cases.json]
-//     [--erag-questions FILE --erag-corpus DIR [--erag-types semantic]]
+//     [--erag-questions FILE --erag-corpus DIR [--erag-types semantic]] [--rerank] [--warmup]
+//   --rerank asks every search for the optional reranker (D2, `rerank: true`; the model must be installed in --models)
+//   and records whether an expected file was in the reranked pool (first KIMONO_SEMANTIC_RERANK_CANDIDATES passages, 20
+//   by default), through one extra untimed search per case. --warmup runs one untimed search per mode first, so the
+//   first measured call does not pay for loading the models.
 // No LLM is called. The engine under test is this working tree (src/ run through tsx, stdio MCP), so every lot measures
 // its own code. The corpus is frozen: Kimono's sources at the cases file's corpusRef, extracted with git archive, so
 // expected files and line ranges stay valid whatever the lot changes. Optional second suite: the EnterpriseRAG-Bench
@@ -25,6 +29,9 @@ const exec = promisify(execFile);
 const repository = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
 const flag = name => { const index = args.indexOf(name); return index < 0 ? undefined : args.splice(index, 2)[1]; };
+const toggle = name => { const index = args.indexOf(name); if (index >= 0) args.splice(index, 1); return index >= 0; };
+const rerank = toggle('--rerank'), warmup = toggle('--warmup');
+const rerankPool = Number(process.env.KIMONO_SEMANTIC_RERANK_CANDIDATES || 20);
 const models = flag('--models'), out = path.resolve(flag('--out') ?? path.join(repository, 'benchmarks', 'results'));
 const label = flag('--label') ?? 'baseline';
 const runs = Number(flag('--runs') ?? 3), limit = Number(flag('--limit') ?? 10);
@@ -37,10 +44,12 @@ const eragModes = (flag('--erag-modes') ?? 'semantic').split(',');
 if (!models || !Number.isInteger(runs) || runs < 1 || !(limit > 0) || Boolean(eragQuestions) !== Boolean(eragCorpus)
   || [...modes, ...eragModes].some(mode => !['text', 'semantic', 'hybrid'].includes(mode)) || !/^[a-z0-9-]+$/.test(label)) {
   console.error('Usage: npx tsx scripts/bench-code-graph.mjs --models DIR [--out DIR] [--label NAME] [--runs N] [--limit N] '
-    + '[--modes text,semantic,hybrid] [--policy auto-speed] [--cases FILE] [--erag-questions FILE --erag-corpus DIR [--erag-types semantic] [--erag-modes semantic]]');
+    + '[--modes text,semantic,hybrid] [--policy auto-speed] [--cases FILE] [--erag-questions FILE --erag-corpus DIR [--erag-types semantic] [--erag-modes semantic]] [--rerank] [--warmup]');
   process.exit(2);
 }
 
+const percentile = (values, share) => values.length
+  ? [...values].sort((a, b) => a - b)[Math.min(values.length - 1, Math.ceil(values.length * share) - 1)] : null;
 const median = values => values.length ? [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)] : null;
 const mean = values => values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
 const round = (value, digits = 3) => value === null || value === undefined ? null : Number(value.toFixed(digits));
@@ -89,9 +98,18 @@ function summarize(rows) {
     recall: round(mean(good.map(row => row.recall ?? 0))),
     lineHitAt10: lineRows.filter(row => row.lineHit).length, lineCases: lineRows.length,
     firstCallMs: round(good[0]?.coldMs ?? null, 1), medianMs: round(median(good.map(row => row.coldMs)), 1),
+    p95Ms: round(percentile(good.map(row => row.coldMs), 0.95), 1),
     meanMs: round(mean(good.map(row => row.coldMs)), 1), warmMs: round(median(good.map(row => row.warmMs).filter(value => value !== null)), 2),
     medianBytes: median(good.map(row => row.bytes)), meanBytes: round(mean(good.map(row => row.bytes)), 0),
     meanTokens: round(mean(good.map(row => row.bytes / 4)), 0),
+    ...(rerank ? {
+      // Reranker outcome of the measured (cold) call, and an expected file within reach of the reranker.
+      rerankApplied: good.filter(row => row.rerank === 'applied').length,
+      rerankStatuses: Object.fromEntries([...new Set(good.map(row => row.rerank ?? 'none'))]
+        .map(status => [status, good.filter(row => (row.rerank ?? 'none') === status).length])),
+      rerankMedianMs: round(median(good.map(row => row.rerankMs).filter(value => typeof value === 'number')), 1),
+      inPool: good.filter(row => row.inPool).length,
+    } : {}),
   };
 }
 
@@ -139,6 +157,12 @@ async function runSuite(name, corpus, cases, suiteModes) {
       return snapshot.snapshotId;
     };
     for (const mode of suiteModes) {
+      if (warmup) {
+        // Untimed: loads the embedding model (and the reranker) before the first measured call.
+        const result = await call('aikido_search', { snapshotId: await snapshotId(), query: 'warm-up search of the benchmark', mode,
+          detail: 'compact', limit, ...(rerank ? { rerank: true } : {}) });
+        if (result.isError) throw new Error(`warm-up failed: ${errorOf(result)}`);
+      }
       const rows = [];
       for (const item of cases) {
         const expected = normalizeExpected(item.expected);
@@ -148,13 +172,22 @@ async function runSuite(name, corpus, cases, suiteModes) {
         for (let run = 0; run < runs && !error; run++) {
           const id = await snapshotId();
           const t = performance.now();
-          const result = await call('aikido_search', { snapshotId: id, query: item.query, mode, detail: 'compact', limit, maxBytes: 131072 });
+          const result = await call('aikido_search', { snapshotId: id, query: item.query, mode, detail: 'compact', limit, maxBytes: 131072,
+            ...(rerank ? { rerank: true } : {}) });
           const ms = performance.now() - t;
           if (result.isError) error = errorOf(result);
           else { value = payloadOf(result); if (run === 0) coldMs = ms; else warm.push(ms); }
         }
         const documents = error ? [] : documentsOf(value);
-        rows.push({ id: item.id ?? item.query, category: item.category ?? 'all', lang: item.lang ?? null, ok: !error, error,
+        let inPool = null;
+        if (rerank && !error) {
+          // Untimed: the files of the first `rerankPool` passages are the reranker's pool, whatever its order.
+          const pooled = await call('aikido_search', { snapshotId: await snapshotId(), query: item.query, mode, detail: 'compact',
+            limit: rerankPool, maxBytes: 131072, rerank: true });
+          if (!pooled.isError) inPool = score(documentsOf(payloadOf(pooled)), expected).firstRelevantRank !== null;
+        }
+        rows.push({ ...(rerank ? { rerank: value?.rerank?.status ?? null, rerankMs: value?.rerank?.ms ?? null, inPool,
+          ...(value?.rerank?.reason ? { rerankReason: String(value.rerank.reason).slice(0, 200) } : {}) } : {}), id: item.id ?? item.query, category: item.category ?? 'all', lang: item.lang ?? null, ok: !error, error,
           coldMs: round(coldMs, 1), warmMs: round(median(warm), 2), bytes: error ? 0 : Buffer.byteLength(JSON.stringify(value)),
           hits: documents.length, ...score(documents, expected), top: documents.slice(0, 3).map(document => document.path) });
       }
@@ -227,7 +260,7 @@ if (eragQuestions) {
 }
 
 const output = { benchmark: 'code-graph', label, createdAt: new Date().toISOString(), kimonoCommit: commit, kimonoDirty: dirty,
-  node: process.version, platform: `${process.platform}-${process.arch}`, policy, runs, limit,
+  node: process.version, platform: `${process.platform}-${process.arch}`, policy, runs, limit, rerank, warmup,
   corpusRef: definition.corpusRef, corpusFiles: corpus.files, cases: definition.cases.length, enterpriseRag: eragInfo, results };
 await mkdir(out, { recursive: true });
 const jsonFile = path.join(out, `code-graph-${label}.json`);
@@ -237,17 +270,24 @@ const fmt = (value, digits = 1) => value === null || value === undefined ? 'n/a'
 const pct = (count, total) => total ? `${count}/${total} (${Math.round(count / total * 100)} %)` : 'n/a';
 const lines = [`# Code-graph benchmark — ${label}`, '',
   `Kimono \`${commit}\`${dirty ? ' (modified working tree)' : ''} · Node ${process.version} · ${output.platform} · policy \`${policy}\` · `
-  + `${runs} runs per query (first = cold) · limit ${limit} · corpus: Kimono sources at \`${definition.corpusRef.slice(0, 7)}\` (${corpus.files} files, without ${(definition.corpusExclude ?? []).join(', ') || 'nothing'})`, '',
-  `Replay: \`npx tsx scripts/bench-code-graph.mjs --models <KIMONO_MODELS_DIR> --label <lot>${eragQuestions ? ' --erag-questions <questions.jsonl> --erag-corpus <corpus>' : ''}\` (see the script header).`, ''];
+  + `${runs} runs per query (first = cold) · limit ${limit}${rerank ? ` · reranker asked (pool ${rerankPool})` : ''}${warmup ? ' · warm-up search' : ''} · corpus: Kimono sources at \`${definition.corpusRef.slice(0, 7)}\` (${corpus.files} files, without ${(definition.corpusExclude ?? []).join(', ') || 'nothing'})`, '',
+  `Replay: \`npx tsx scripts/bench-code-graph.mjs --models <KIMONO_MODELS_DIR> --label <lot>${rerank ? ' --rerank' : ''}${warmup ? ' --warmup' : ''}${eragQuestions ? ' --erag-questions <questions.jsonl> --erag-corpus <corpus>' : ''}\` (see the script header).`, ''];
 for (const suite of results) {
   lines.push(`## ${suite.policy.split(':')[0]}`, '');
   if (suite.error) { lines.push(`Failed: ${suite.error.replace(/\|/g, '/')}`, ''); continue; }
   lines.push(`Startup ${fmt(suite.startupMs, 0)} ms · lexical index ${fmt(suite.lexicalIndexMs, 0)} ms · semantic index ${fmt(suite.semanticIndexMs, 0)} ms`, '',
-    '| Mode | N | Hit@1 | Hit@3 | Hit@10 | MRR | Recall@10 | Lines@10 | Median cold | Repeated | Median bytes | ≈ tokens |',
-    '|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|');
+    '| Mode | N | Hit@1 | Hit@3 | Hit@10 | MRR | Recall@10 | Lines@10 | Median cold | p95 cold | Repeated | Median bytes | ≈ tokens |',
+    '|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|');
   for (const [mode, m] of Object.entries(suite.modes)) {
     lines.push(`| ${mode} | ${m.queries} | ${pct(m.hitAt1, m.queries)} | ${pct(m.hitAt3, m.queries)} | ${pct(m.hitAt10, m.queries)} | ${fmt(m.mrr, 3)} | ${fmt(m.recall, 3)} | `
-      + `${m.lineCases ? `${m.lineHitAt10}/${m.lineCases}` : 'n/a'} | ${fmt(m.medianMs)} ms | ${fmt(m.warmMs, 2)} ms | ${m.medianBytes ?? 'n/a'} | ${fmt(m.meanTokens, 0)} |`);
+      + `${m.lineCases ? `${m.lineHitAt10}/${m.lineCases}` : 'n/a'} | ${fmt(m.medianMs)} ms | ${fmt(m.p95Ms)} ms | ${fmt(m.warmMs, 2)} ms | ${m.medianBytes ?? 'n/a'} | ${fmt(m.meanTokens, 0)} |`);
+  }
+  if (rerank) {
+    lines.push('', '| Mode | Reranker applied | Statuses | Median rerank | Expected file in pool |', '|---|---:|---|---:|---:|');
+    for (const [mode, m] of Object.entries(suite.modes)) {
+      lines.push(`| ${mode} | ${pct(m.rerankApplied, m.queries)} | ${Object.entries(m.rerankStatuses).map(([status, count]) => `${status} ${count}`).join(', ')} | `
+        + `${fmt(m.rerankMedianMs)} ms | ${pct(m.inPool, m.queries)} |`);
+    }
   }
   lines.push('', '| Mode | Slice | N | Hit@1 | Hit@10 | MRR | Recall@10 |', '|---|---|---:|---:|---:|---:|---:|');
   for (const [mode, groups] of Object.entries(suite.categories)) {
@@ -259,7 +299,8 @@ for (const suite of results) {
 if (eragInfo) lines.push(`EnterpriseRAG cases: ${JSON.stringify(eragInfo)}`, '');
 lines.push('Hit@k: at least one expected file in the first k files. Recall@10: share of expected files in the first 10 (graph cases expect every caller).',
   'Lines@10: the expected file is in the first 10 and one of its returned ranges overlaps the expected lines. Tokens ≈ bytes / 4.',
-  'Median cold: first call per query (query embedding and search); Repeated: median of later calls (search cache).', '');
+  'Median cold: first call per query (query embedding and search); p95 cold: 95th percentile of those; Repeated: median of later calls (search cache).',
+  ...(rerank ? ['In pool: an expected file among the files of the reranker\'s pool, so the reranker could rank it first.'] : []), '');
 const markdown = path.join(out, `code-graph-${label}.md`);
 await writeFile(markdown, lines.join('\n'));
 console.log(JSON.stringify({ json: path.relative(repository, jsonFile), markdown: path.relative(repository, markdown) }));

@@ -12,7 +12,7 @@ import { semanticWorkerEnabled, semanticWorkerFor, semanticWorkerStatus, shutdow
 import { queryVectors, type QueryVector } from './search-cache.js';
 import {
   EMBEDDING_CATALOGUE, assertEmbeddingMemory, configuredEmbeddingPolicy, corpusComposition, downloadProgress, embeddingPolicy,
-  installEmbeddingModel, isCodeSource, modelInstalled, readEmbeddingSettings, resolveEmbedding,
+  installEmbeddingModel, isCodeSource, modelInstalled, readEmbeddingSettings, RERANK_CATALOGUE, rerankModelInstalled, resolveEmbedding,
   saveEmbeddingSettings, type EmbeddingPolicy, type EmbeddingSelection, type ModelDownload, configuredCustomEmbedding, customEmbedding } from './embedding-models.js';
 
 export interface SemanticRuntime {
@@ -185,6 +185,9 @@ export class SemanticIndex {
     const resolved = resolveEmbedding(this.knowledge, requestedPolicy, saved?.custom);
     const models = await Promise.all(EMBEDDING_CATALOGUE.map(async ({ files: _files, ...model }) =>
       ({ ...model, installed: await modelInstalled(this.knowledge.root, model.id) })));
+    // D2 rerankers: optional, never required; offered for download with their licence and model card.
+    const rerankers = await Promise.all(RERANK_CATALOGUE.map(async ({ files: _files, ...model }) =>
+      ({ ...model, installed: await rerankModelInstalled(this.knowledge.root, model.id) })));
     const requiredModels = [...new Set(resolved.profiles.map(profile => profile.model))];
     const missingModels = requiredModels.filter(id => !models.find(model => model.id === id)?.installed);
     const reconstructionRequired = !active || active.signature !== resolved.signature || active.policy !== resolved.policy;
@@ -198,7 +201,7 @@ export class SemanticIndex {
     const error = saved?.error ?? (index.phase === 'error' ? index.error : undefined);
     return {
       requestedPolicy, custom: saved?.custom ?? configuredCustomEmbedding(), activePolicy: active?.policy ?? (legacy ? 'e5' : null), reason: resolved.reason,
-      corpus: corpusComposition(this.knowledge), requiredModels, missingModels, reconstructionRequired, models,
+      corpus: corpusComposition(this.knowledge), requiredModels, missingModels, reconstructionRequired, models, rerankers,
       downloads: downloadProgress(),
       profiles: (active ?? resolved).profiles.map(profile => ({
         id: profile.id, model: profile.model, files: this.knowledge.list().filter(entry =>

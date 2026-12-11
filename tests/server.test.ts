@@ -10,7 +10,7 @@ import { AikidoKnowledgeBase } from '../src/knowledge.js';
 import { parseGitStatus } from '../src/repository.js';
 import { createAikidoMcpServer } from '../src/server.js';
 import { GRAPH_AUDIT_OPERATIONS, GRAPH_SINCE_PROPERTIES } from '../src/graph-tools.js';
-import { CODE_FILE_PROPERTIES, CODE_SEARCH_PROPERTIES, PACK_SEARCH_PROPERTIES, RUNTIME_TOOLS, SEARCH_PROPERTIES, WORK_SESSION_HINT, WORK_SESSION_OPERATIONS, WORK_SESSION_PROPERTIES } from '../src/runtime-tools.js';
+import { CODE_FILE_PROPERTIES, CODE_SEARCH_PROPERTIES, PACK_SEARCH_PROPERTIES, RERANK_SEARCH_PROPERTIES, RUNTIME_TOOLS, SEARCH_PROPERTIES, WORK_SESSION_HINT, WORK_SESSION_OPERATIONS, WORK_SESSION_PROPERTIES } from '../src/runtime-tools.js';
 import * as processes from '../src/process.js';
 
 const temporaryDirectories: string[] = [];
@@ -131,9 +131,12 @@ describe('AI-KIDO MCP surface', () => {
     // K7 pack (aikido_search) postdates it as well: own 120-byte cap, counted with the K4 code options.
     const packed = Buffer.byteLength(JSON.stringify({ ...PACK_SEARCH_PROPERTIES })) - 2 + 1;
     expect(packed).toBeLessThanOrEqual(120);
+    // K9b rerank (aikido_search) postdates it as well: own 80-byte cap, counted with the K4 code options.
+    const reranked = Buffer.byteLength(JSON.stringify({ ...RERANK_SEARCH_PROPERTIES })) - 2 + 1;
+    expect(reranked).toBeLessThanOrEqual(80);
     const code = JSON.stringify({ ...CODE_SEARCH_PROPERTIES }).length - 2 + 1 + JSON.stringify({ ...CODE_FILE_PROPERTIES }).length - 2 + 1
-      + packed;
-    expect(code - packed).toBeLessThanOrEqual(100);
+      + packed + reranked;
+    expect(code - packed - reranked).toBeLessThanOrEqual(100);
     expect(bytes(retrieval) - session - code).toBeLessThanOrEqual(Math.floor((918 + 2717 + 2199 + 4) * 0.8));
     // aikido_structure postdates the v0.6.0 baseline: the historical budget covers the other tools, the new one has its own cap.
     // The 0.9.7 `repository` search filter also postdates it and has its own 80-byte cap.

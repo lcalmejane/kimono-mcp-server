@@ -77,6 +77,11 @@ X ») ; voir la [référence de recherche](retrieval.fr.md#graphe-du-code). Pour
 obtenir le contexte en un appel, `aikido_search` avec `pack: true` rend les
 symboles utiles, leurs signatures et leur texte, appelants et appelés et les
 voisins des fichiers dans `maxBytes` ([pack](retrieval.fr.md#contexte-en-un-appel--pack)).
+`rerank: true` demande à un cross-encoder optionnel de réordonner les 20
+premiers résultats d'une recherche `text`, `semantic` ou `hybrid` ; le modèle se
+télécharge une fois avec `aikido_models install`, et le champ `rerank` de la
+réponse dit s'il a été appliqué ([reranker](retrieval.fr.md#reranker-optionnel-d2) ;
+utile sur du français ou de la prose, pas sur du code).
 
 ## Structure du projet
 

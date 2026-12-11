@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, open, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, open, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -189,21 +189,81 @@ describe('rerankHits', () => {
 });
 
 describe('search with the reranker asked for', () => {
-  it('never fails: without the model the D0 order is kept and the response says so', async () => {
+  async function corpus() {
     const at = await root();
     await writeFile(path.join(at, 'auth.ts'), 'export function rotateCredentials() {\n  return "database credentials rotated";\n}\n');
     await writeFile(path.join(at, 'notes.md'), '# Notes\n\nCredentials of the database are rotated monthly.\n');
     vi.stubEnv('KIMONO_CACHE_DIR', path.join(path.dirname(at), 'cache'));
     const knowledge = new AikidoKnowledgeBase(at, false, corpusConfig({ mode: 'rag' }));
     await knowledge.initialize();
-    // Snapshot searches are cached by query, not by reranker setting: two spellings of one query.
-    const search = async (query: string) => JSON.parse(await runtimeFor(knowledge).call('aikido_search',
-      { query, mode: 'text', detail: 'locations' }));
-    const off = await search('database credentials rotated');
+    const search = async (options: Record<string, unknown>) => JSON.parse(await runtimeFor(knowledge).call('aikido_search',
+      { query: 'database credentials rotated', mode: 'text', ...options }));
+    return { at, knowledge, search };
+  }
+
+  /** A stand-in for `kimono-semantic --rerank`: answers each request with increasing scores and counts requests. */
+  async function fakeBinary(at: string): Promise<string> {
+    const directory = path.dirname(at);
+    const binary = path.join(directory, `fake-rerank-${path.basename(directory)}.mjs`);
+    await writeFile(binary, `#!/usr/bin/env node
+import { appendFileSync } from 'node:fs';
+import { createInterface } from 'node:readline';
+for await (const line of createInterface({ input: process.stdin })) {
+  const request = JSON.parse(line);
+  appendFileSync(${JSON.stringify(path.join(directory, 'requests'))}, 'x');
+  process.stdout.write(JSON.stringify({ id: request.id, ok: true, scores: request.passages.map((_, index) => index) }) + '\\n');
+}
+`);
+    await chmod(binary, 0o755);
+    vi.stubEnv('KIMONO_SEMANTIC_BIN', binary);
+    return path.join(directory, 'requests');
+  }
+
+  it('never fails: without the model the D0 order is kept and every detail level says so in metadata.rerank', async () => {
+    const { search } = await corpus();
+    const off = await search({ detail: 'locations' });
+    expect(off.rerank).toBeUndefined();
     vi.stubEnv('KIMONO_SEMANTIC_RERANK', 'true');
-    const asked = await search('database  credentials rotated');
+    const asked = await search({ detail: 'locations' });
     expect(asked.results.map((item: { path: string }) => item.path)).toEqual(off.results.map((item: { path: string }) => item.path));
-    expect(JSON.stringify(asked)).toContain('Reranker model-missing: D0 order kept');
-    expect(JSON.stringify(off)).not.toContain('Reranker');
+    expect(asked.rerank).toMatchObject({ status: 'model-missing', model: expect.stringContaining('bge-reranker-v2-m3'), order: 'D0',
+      reason: expect.stringContaining('aikido_models install model=bge-reranker-v2-m3 confirmed=true') });
+    expect(asked.rerank.ms).toEqual(expect.any(Number));
+    expect((await search({})).rerank).toMatchObject({ status: 'model-missing', order: 'D0' });
+    const excerpts = await search({ detail: 'excerpts' });
+    expect(excerpts.rerank).toMatchObject({ status: 'model-missing' });
+    // The search option wins over the variable, both ways.
+    expect((await search({ rerank: false })).rerank).toBeUndefined();
+    vi.stubEnv('KIMONO_SEMANTIC_RERANK', 'false');
+    expect((await search({ rerank: true })).rerank).toMatchObject({ status: 'model-missing' });
+  });
+
+  it('rejects rerank where there is no planned ranking to reorder', async () => {
+    const { search } = await corpus();
+    await expect(search({ mode: 'literal', rerank: true })).rejects.toThrow('rerank requires');
+    await expect(search({ rerank: 'yes' })).rejects.toThrow('rerank must be boolean');
+    expect((await search({ mode: 'literal', rerank: false })).results.length).toBeGreaterThan(0);
+  });
+
+  it('caches by reranker setting and never caches a degraded reranker', async () => {
+    const { at, knowledge, search } = await corpus();
+    const requests = await fakeBinary(at);
+    const count = () => readFile(requests, 'utf8').then(value => value.length, () => 0);
+    // Missing model: degraded, so not cached; installed afterwards, the same search is reranked.
+    expect((await search({ rerank: true })).rerank.status).toBe('model-missing');
+    await install(at);
+    const status = JSON.parse(await runtimeFor(knowledge).call('aikido_models', { operation: 'status' }));
+    expect(status.rerankers).toEqual([expect.objectContaining({ id: 'bge-reranker-v2-m3', license: 'Apache-2.0', installed: true })]);
+    const applied = await search({ rerank: true });
+    expect(applied.rerank).toMatchObject({ status: 'applied', candidates: 2, firstFromRank: expect.any(Number) });
+    expect(await count()).toBe(1);
+    // Applied: cached under the reranker setting; the same search without it is not served from that entry.
+    expect((await search({ rerank: true })).rerank.status).toBe('applied');
+    expect(await count()).toBe(1);
+    expect((await search({})).rerank).toBeUndefined();
+    // Another guard (budget) is another key.
+    vi.stubEnv('KIMONO_SEMANTIC_RERANK_BUDGET_MS', '60000');
+    expect((await search({ rerank: true })).rerank.status).toBe('applied');
+    expect(await count()).toBe(2);
   });
 });
