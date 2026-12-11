@@ -16,7 +16,8 @@ import {
 import { publishRemoteKnowledge, remoteSyncChanges } from './remote-sync.js';
 import { readGitProfileFile, type GitCredentialResolver, type GitReadProfile } from './git-profile.js';
 import { KnowledgeCollaboration } from './collaboration.js';
-import { plannedSearch } from './planned-search.js';
+import { plannedSearch, primeQueryVectors } from './planned-search.js';
+import { mapBounded, searchBatchConcurrency } from './concurrency.js';
 import { SERVER_INFO } from './server-info.js';
 import { searchCacheFor, type SearchResult } from './search-cache.js';
 import { rerankSettings, type RerankOutcome } from './rerank.js';
@@ -686,26 +687,44 @@ class RuntimeTools {
     const searches: Record<string, unknown>[] = [];
     const output = (nextQuery: number) => JSON.stringify({ searches, ...metadata,
       ...(nextQuery < queries.length ? { truncated: true, nextQuery } : {}) });
-    for (let index = 0; index < queries.length; index++) {
-      // Reserve the envelope and continuation before giving this query the remaining budget.
-      const available = maxBytes - Buffer.byteLength(output(index)) - 64;
-      if (available < 2048) return output(index);
-      let result: Record<string, unknown>;
+    // Reserve the envelope and continuation, then give every query the same share of the budget (at least the
+    // 2048-byte minimum of one search): queries run concurrently, so none can wait for the others' leftovers.
+    const available = maxBytes - Buffer.byteLength(output(0)) - 64;
+    if (available < 2048) return output(0);
+    const share = Math.max(2048, Math.floor(available / queries.length));
+    await this.primeQueryVectors(queries as string[], input, availability);
+    const results = await mapBounded(queries as string[], searchBatchConcurrency(), async query => {
       try {
-        result = JSON.parse(await this.execute('aikido_search', { ...options, query: queries[index], maxBytes: available }, {}, availability));
+        const result = JSON.parse(await this.execute('aikido_search', { ...options, query, maxBytes: share }, {}, availability)) as Record<string, unknown>;
         delete result.snapshotId;
         delete result.version;
         delete result.provenance;
+        return result;
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
-        result = { error: message.length > 512 ? `${message.slice(0, 512)}...` : message };
+        return { error: message.length > 512 ? `${message.slice(0, 512)}...` : message };
       }
-      searches.push(result);
+    });
+    // Results keep the input order; the first one that no longer fits is left for continuation (nextQuery).
+    for (let index = 0; index < results.length; index++) {
+      searches.push(results[index]!);
       if (Buffer.byteLength(output(index + 1)) > maxBytes) {
-        throw new Error('Search batch exceeded maxBytes; increase the response budget');
+        searches.pop();
+        if (!index) throw new Error('Search batch exceeded maxBytes; increase the response budget');
+        return output(index);
       }
     }
     return output(queries.length);
+  }
+
+  /** D: the semantic queries of a batch are embedded in one native request before the searches run. */
+  private async primeQueryVectors(queries: string[], input: Record<string, unknown>,
+    availability?: { error: string; index: unknown }): Promise<void> {
+    if (availability || queries.length < 2 || (input.mode !== 'semantic' && input.mode !== 'hybrid')) return;
+    try {
+      const plans = await Promise.all(queries.map(query => this.knowledge.vocabulary.plan(query, input.enrich !== false)));
+      await primeQueryVectors(this.knowledge, plans);
+    } catch { /* each query then embeds its own text */ }
   }
 
   private async infos() {

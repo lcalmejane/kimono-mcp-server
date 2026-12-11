@@ -2,6 +2,7 @@ import path from 'node:path';
 import { inRepository, resolveRepository, type DeclaredRepository } from './repositories.js';
 import { AikidoKnowledgeBase, fileId, type KnowledgeEntry, type SearchMatch } from './knowledge.js';
 import { RETRIEVAL_TYPES, retrievalType, retrievalTypeFilter } from './ontology.js';
+import { expandConcurrency, Semaphore } from './concurrency.js';
 
 export const RETRIEVAL_PROPERTIES = {
   pathPrefix: { type: 'string', description: 'ROOT-relative file/subtree, no glob.' },
@@ -393,6 +394,16 @@ export class Retrieval {
     type Located = { path: string; lines: number; score?: number; scoreDetails?: Record<string, number | string>; hits: Array<number | [number, number]>; terms?: string[];
       contentStatus?: 'metadata-only'; symbols?: string[]; neighbors?: string[] };
     const expand = input.expand === 'graph';
+    // expand=graph: the neighbours of every candidate file are fetched concurrently (bounded), then read in order.
+    const neighbours = new Map<string, Promise<string[]>>();
+    if (expand) {
+      const pool = new Semaphore(expandConcurrency());
+      for (const file of new Set(matches.map(hit => hit.path))) {
+        const pending = pool.run(() => this.code!.neighbors(file, EXPAND_NEIGHBORS));
+        pending.catch(() => undefined);
+        neighbours.set(file, pending);
+      }
+    }
     const files: Located[] = [];
     const byPath = new Map<string, Located>();
     const sizes = this.knowledge.immutable ? this.immutableLineCounts : new Map<string, number>();
@@ -430,7 +441,7 @@ export class Retrieval {
         file = { path: hit.path, lines: total, ...(typeof hit.score === 'number' ? { score: Number(hit.score.toFixed(4)) } : {}),
           ...(details ? { scoreDetails: details } : {}), hits: [],
           ...(hit.metadata ? { contentStatus: hit.metadata.contentStatus } : {}),
-          ...(expand ? { neighbors: await this.code!.neighbors(hit.path, EXPAND_NEIGHBORS) } : {}) };
+          ...(expand ? { neighbors: await neighbours.get(hit.path)! } : {}) };
         byPath.set(hit.path, file); files.push(file);
       }
       if (file.hits.some(item => Array.isArray(item) ? item[0] <= hit.line && item[1] >= end : item === hit.line && end === hit.line)) continue;
