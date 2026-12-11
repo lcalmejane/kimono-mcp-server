@@ -34,8 +34,8 @@ export interface GraphUpdate {
   unchanged: number;
 }
 
-const qualifiedName = (symbol: CodeSymbol) => symbol.parent ? `${symbol.parent}.${symbol.name}` : symbol.name;
-const directoryId = (directory: string) => directory ? `${directory}/` : '/';
+export const qualifiedName = (symbol: CodeSymbol) => symbol.parent ? `${symbol.parent}.${symbol.name}` : symbol.name;
+export const directoryId = (directory: string) => directory ? `${directory}/` : '/';
 
 /**
  * Code graph of one corpus (a snapshot, an overlay or a work view): the tatami-views `LinkIndex` port, fed from a

@@ -10,6 +10,7 @@ import { currentIdentity, currentRequestContext, ForbiddenError } from './reques
 import { readRemoteSourceMetadata } from './project-policy.js';
 import { synchronizationPaths, within } from './synchronization.js';
 import { clearSearchCache } from './search-cache.js';
+import { releaseSnapshotGraph } from './graph-tools.js';
 import { authorizeWorkRoot, checkpointWork, uncommittedWork, workDifferences, writeWork, type WorkChange, type WorkView } from './work-view.js';
 
 interface SnapshotManifest {
@@ -708,6 +709,7 @@ export class SnapshotManager {
     if (this.snapshots.get(snapshot.snapshotId) !== snapshot) return;
     this.snapshots.delete(snapshot.snapshotId);
     clearSearchCache(snapshot.knowledge);
+    releaseSnapshotGraph(this.source, snapshot.snapshotId);
     await this.removeArtifacts(path.join(this.snapshotsRoot, snapshot.snapshotId), snapshot.knowledge.searchIndex.directory);
   }
 
