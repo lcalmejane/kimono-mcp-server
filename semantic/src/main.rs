@@ -1,3 +1,4 @@
+mod analysis;
 mod grammars;
 use embsearch_core::{Database, Embedder, Metric, ModelSpec};
 mod device;
@@ -254,6 +255,7 @@ fn load_embedder_with_progress(model: &Path) -> Result<Box<dyn Embedder>> {
 #[derive(Deserialize)]
 struct Document {
     path: String,
+    #[serde(default)]
     kind: String,
     content: String,
 }
@@ -261,6 +263,7 @@ struct Document {
 #[derive(Deserialize)]
 struct Request {
     operation: String,
+    #[serde(default)]
     model: PathBuf,
     #[serde(default)]
     cache: PathBuf,
@@ -281,6 +284,11 @@ struct Request {
     deleted_paths: Vec<String>,
     #[serde(default)]
     incremental: bool,
+    /// `analyze`: repository paths for call resolution (defaults to the documents).
+    files: Option<Vec<String>>,
+    /// `analyze`: symbols of files analysed earlier, for calls into files outside the batch.
+    #[serde(default)]
+    context: Vec<analysis::ContextFile>,
 }
 
 #[derive(Deserialize)]
@@ -504,13 +512,9 @@ fn has_chunk_content(text: &str) -> bool {
         .any(|value| value.is_alphanumeric() || value == '_')
 }
 
-fn syntax_definition_lines(path: &str, content: &str) -> Option<BTreeSet<usize>> {
-    if content.len() > MAX_TREE_SITTER_BYTES {
-        return None;
-    }
-    let extension = Path::new(path).extension()?.to_str()?.to_ascii_lowercase();
-    let mut third_party = false;
-    let language: tree_sitter::Language = match extension.as_str() {
+/// Grammars matched before the third-party table (`grammars.rs`), by lower-case extension.
+fn official_language(extension: &str) -> Option<tree_sitter::Language> {
+    Some(match extension {
         "agda" => tree_sitter_agda::LANGUAGE.into(),
         "c" | "h" => tree_sitter_c::LANGUAGE.into(),
         "css" => tree_sitter_css::LANGUAGE.into(),
@@ -537,10 +541,20 @@ fn syntax_definition_lines(path: &str, content: &str) -> Option<BTreeSet<usize>>
         "sh" | "bash" | "zsh" | "ksh" => tree_sitter_bash::LANGUAGE.into(),
         "ts" | "mts" | "cts" => tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into(),
         "tsx" => tree_sitter_typescript::LANGUAGE_TSX.into(),
-        other => {
-            third_party = true;
-            grammars::language_for(other)?
-        }
+        _ => return None,
+    })
+}
+
+fn syntax_definition_lines(path: &str, content: &str) -> Option<BTreeSet<usize>> {
+    if content.len() > MAX_TREE_SITTER_BYTES {
+        return None;
+    }
+    let extension = Path::new(path).extension()?.to_str()?.to_ascii_lowercase();
+    let official = official_language(&extension);
+    let third_party = official.is_none();
+    let language = match official {
+        Some(language) => language,
+        None => grammars::language_for(&extension)?,
     };
     let mut parser = tree_sitter::Parser::new();
     parser.set_language(&language).ok()?;
@@ -1408,6 +1422,33 @@ fn execute(
     }))
 }
 
+/// `analyze`: one `code-graph/1` `fileAnalysis` per document (no model needed).
+fn analyze_documents(request: &Request) -> Result<serde_json::Value> {
+    let valid = |path: &str| {
+        !path.is_empty()
+            && !path.starts_with('/')
+            && !path.ends_with('/')
+            && !path.contains(['#', '\0'])
+            && path.split('/').all(|segment| !segment.is_empty() && segment != "." && segment != "..")
+    };
+    if let Some(path) = request
+        .documents
+        .iter()
+        .map(|document| document.path.as_str())
+        .chain(request.files.iter().flatten().map(String::as_str))
+        .find(|path| !valid(path))
+    {
+        return Err(format!("Invalid repository-relative path: {path}").into());
+    }
+    let documents: Vec<analysis::Document> = request
+        .documents
+        .iter()
+        .map(|document| analysis::Document { path: &document.path, content: &document.content })
+        .collect();
+    let analyses = analysis::analyze(&documents, request.files.as_deref(), &request.context);
+    Ok(serde_json::json!({ "analyses": analyses }))
+}
+
 fn valid_generation(value: &str) -> bool {
     value.starts_with("store-")
         && value.len() == 30
@@ -1453,6 +1494,9 @@ fn run_worker(model: PathBuf) -> Result<()> {
             }
             let request: Request =
                 serde_json::from_reader(BufReader::new(fs::File::open(request_path)?))?;
+            if request.operation == "analyze" {
+                return analyze_documents(&request);
+            }
             if request.model != model {
                 return Err("Worker request model does not match the initialized model".into());
             }
@@ -1512,6 +1556,10 @@ fn main() {
             return Ok(());
         }
         let request: Request = serde_json::from_reader(BufReader::new(fs::File::open(path)?))?;
+        if request.operation == "analyze" {
+            println!("{}", serde_json::to_string(&analyze_documents(&request)?)?);
+            return Ok(());
+        }
         let selection = device::select(&request.model)?;
         let runtime = configure_runtime(&request.model, &selection.execution_provider)?;
         eprintln!(
