@@ -38,6 +38,12 @@ function register(vscode, context, native = nativeEnvironment) {
     const explicit = inspected && [inspected.globalValue, inspected.workspaceValue, inspected.workspaceFolderValue].some(value => value !== undefined);
     return explicit ? settings : { ...settings, get: (key, value) => key === "mode" ? fallback : settings.get(key, value), inspect: key => settings.inspect?.(key) };
   };
+  // Tool profile of the servers declared to agents (KIMONO_TOOLS, x-kimono-tools, .mcp.json written by Autoconfig).
+  const toolsProfile = () => {
+    const value = config().get("tools", "agent");
+    if (!["agent", "full"].includes(value)) throw new Error("Kimono tools must be agent or full.");
+    return value;
+  };
   const nodeExecutable = () => path.join(context.extensionPath, "runtime", process.platform === "win32" ? "node.exe" : "node");
   const serverEntry = () => path.join(context.extensionPath, "server", "index.mjs");
   const storageFor = identity => path.join(context.globalStorageUri.fsPath, identity);
@@ -73,11 +79,16 @@ function register(vscode, context, native = nativeEnvironment) {
     if (!vscode.workspace.isTrusted || config().get("mode", "embedded") !== "embedded") return [];
     const launcher = await installLauncher(context.extensionPath, context.globalStorageUri.fsPath);
     if (!create && !config().get("syncMcpJson", true)) return [];
+    // Autoconfig (not the silent activation sync) writes the profile where none is set; a profile chosen explicitly in
+    // settings replaces the one already written.
+    const tools = create ? toolsProfile() : undefined;
+    const inspected = config().inspect?.("tools");
+    const chosen = Boolean(inspected && [inspected.globalValue, inspected.workspaceValue, inspected.workspaceFolderValue].some(value => value !== undefined));
     const results = [];
     for (const selected of embeddedFolders()) {
       const root = await fs.realpath(selected.root).catch(() => undefined);
       if (!root) continue;
-      results.push(await syncMcpJson(root, launcher, await repositoriesFor(selected, root), { create }));
+      results.push(await syncMcpJson(root, launcher, await repositoriesFor(selected, root), create ? { create, tools, replaceTools: chosen } : { create }));
     }
     return results;
   }
@@ -139,6 +150,9 @@ function register(vscode, context, native = nativeEnvironment) {
     }
     const logLevel = config().get("logLevel", "error");
     if (!["error", "debug"].includes(logLevel)) throw new Error("Kimono logLevel must be error or debug.");
+    const tools = toolsProfile();
+    const watch = config().get("watch", true);
+    if (typeof watch !== "boolean") throw new Error("Kimono watch must be true or false.");
     return {
       command: nodeExecutable(), args: [serverEntry(), "serve", "--root", selected.root], cwd: root,
       env: {
@@ -159,6 +173,10 @@ function register(vscode, context, native = nativeEnvironment) {
         KIMONO_SEMANTIC_DEVICE: device,
         ...semanticEnvironment,
         KIMONO_LOG_LEVEL: logLevel,
+        // Agents get the retrieval profile by default; the panel client overrides it with full.
+        KIMONO_TOOLS: tools,
+        // The extension already follows file events: the graph is refreshed per changed file.
+        KIMONO_WATCH: watch ? "true" : "false",
         ...(configFile ? { KIMONO_CONFIG_FILE: configFile } : {}),
         // Validated again by the server (ROOT-relative, no traversal, credential-free URLs).
         ...(repositories.length ? { KIMONO_REPOSITORIES: JSON.stringify(repositories) } : {}),
@@ -198,7 +216,7 @@ function register(vscode, context, native = nativeEnvironment) {
         if (secret && secret.url !== selected.url) {
           throw new Error("The Kimono endpoint changed. Set a token for this endpoint or clear the saved token.");
         }
-        server.headers = secret ? { Authorization: `Bearer ${secret.token}` } : {};
+        server.headers = { "x-kimono-tools": toolsProfile(), ...(secret ? { Authorization: `Bearer ${secret.token}` } : {}) };
       } else {
         const launch = await embeddedLaunch(selected);
         // VS Code merges env: explicitly remove inherited transport, profile and Node options.
@@ -245,7 +263,7 @@ function register(vscode, context, native = nativeEnvironment) {
         const stored = await context.secrets.get(tokenKey);
         const secret = stored ? JSON.parse(stored) : undefined;
         if (secret && secret.url !== url) throw new Error("The Kimono endpoint changed. Set a token for this endpoint or clear the saved token.");
-        return { transport: "http", mode, url, headers: secret ? { Authorization: `Bearer ${secret.token}` } : {} };
+        return { transport: "http", mode, url, headers: { "x-kimono-tools": toolsProfile(), ...(secret ? { Authorization: `Bearer ${secret.token}` } : {}) } };
       }
       const folders = embeddedFolders();
       const wanted = root ? await fs.realpath(root).catch(() => path.resolve(root)) : undefined;

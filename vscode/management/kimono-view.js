@@ -34,6 +34,16 @@
       comparison: "Comparison", pair: "{modes}: {shared} shared documents · Jaccard {jaccard} · {top}", sameTop: "same top document", differentTop: "different top documents",
       only: "Only in {mode}: {paths}", fused: "Fused ranking (RRF)", fusedIntro: "Reciprocal rank fusion of successful modes: a document found by several modes ranks higher.",
       fusedValidation: "Recall {recall} · first relevant {first}", results: "Results · {mode} ({count})", noResults: "No results.", raw: "Full test report (JSON)", payload: "Raw MCP response · {mode} ({bytes} bytes, compact format sent to agents)",
+      graphTitle: "File graph",
+      graphIntro: "Links between project files as agents read them with aikido_graph: files that point to the focused file (incoming) and files it cites (outgoing). Read-only.",
+      graphQuery: "File or name", graphQueryHint: "(path relative to the ROOT for Focus; part of a name for Find)",
+      graphDepth: "Depth", graphFiles: "Files", graphFocus: "Focus", graphFind: "Find", graphCurrent: "Current file", graphOpen: "Graph",
+      graphLoading: "Reading the graph…", graphUnavailable: "Graph unavailable: this Kimono server does not provide aikido_graph. Update Kimono to use the file graph.",
+      graphFocusTitle: "Focus:", graphSummary: "Files: {count} · depth {depth} · at most {maxFiles}", graphTruncated: "Truncated: raise the limits or focus a closer file.",
+      graphCounts: "Outgoing: {links} · incoming: {backlinks} · broken: {broken}",
+      graphIncoming: "Incoming", graphIncomingHint: "files that point to this one", graphOutgoing: "Outgoing", graphOutgoingHint: "files this one cites",
+      graphReciprocal: "reciprocal", graphBroken: "Broken links", graphLevel: "level {rank}", graphNone: "None.",
+      graphMatches: "Files matching “{query}” ({count})", graphNoMatch: "No file matches.", graphRaw: "Raw MCP response (aikido_graph)",
       footer: "Kimono is part of the AI-KIDO toolset: Tatami Agent, Tatami IDE, Tatami Core and the AI-KIDO method.", website: "Discover ai-kido.fr",
     },
     fr: {
@@ -61,10 +71,20 @@
       comparison: "Comparaison", pair: "{modes} : {shared} documents communs · Jaccard {jaccard} · {top}", sameTop: "même premier document", differentTop: "premiers documents différents",
       only: "Uniquement en {mode} : {paths}", fused: "Classement fusionné (RRF)", fusedIntro: "Fusion par rang réciproque des modes réussis : un document trouvé par plusieurs modes remonte.",
       fusedValidation: "Rappel {recall} · 1er pertinent {first}", results: "Résultats · {mode} ({count})", noResults: "Aucun résultat.", raw: "Rapport de test complet (JSON)", payload: "Réponse MCP brute · {mode} ({bytes} octets, format compact envoyé aux agents)",
+      graphTitle: "Graphe des fichiers",
+      graphIntro: "Liens entre les fichiers du projet, tels que les agents les lisent avec aikido_graph : fichiers qui pointent vers le fichier central (précédences) et fichiers qu'il cite (suivants). Lecture seule.",
+      graphQuery: "Fichier ou nom", graphQueryHint: "(chemin relatif au ROOT pour Centrer ; partie d'un nom pour Chercher)",
+      graphDepth: "Profondeur", graphFiles: "Fichiers", graphFocus: "Centrer", graphFind: "Chercher", graphCurrent: "Fichier courant", graphOpen: "Graphe",
+      graphLoading: "Lecture du graphe…", graphUnavailable: "Graphe indisponible : ce serveur Kimono ne fournit pas aikido_graph. Mettez Kimono à jour pour utiliser le graphe des fichiers.",
+      graphFocusTitle: "Fichier central :", graphSummary: "Fichiers : {count} · profondeur {depth} · au plus {maxFiles}", graphTruncated: "Résultat tronqué : augmentez les limites ou centrez un fichier plus proche.",
+      graphCounts: "Suivants : {links} · précédences : {backlinks} · cassés : {broken}",
+      graphIncoming: "Précédences", graphIncomingHint: "fichiers qui pointent vers celui-ci", graphOutgoing: "Suivants", graphOutgoingHint: "fichiers cités par celui-ci",
+      graphReciprocal: "réciproque", graphBroken: "Liens cassés", graphLevel: "niveau {rank}", graphNone: "Aucun.",
+      graphMatches: "Fichiers correspondant à « {query} » ({count})", graphNoMatch: "Aucun fichier ne correspond.", graphRaw: "Réponse MCP brute (aikido_graph)",
       footer: "Kimono fait partie des outils AI-KIDO : Tatami Agent, Tatami IDE, Tatami Core et la méthode AI-KIDO.", website: "Découvrir ai-kido.fr",
     },
   };
-  const order = ["status", "models", "settings", "sharing", "server", "search", "governance"];
+  const order = ["status", "models", "settings", "sharing", "server", "search", "graph", "governance"];
 
   function language(value) {
     const raw = value ?? (typeof document !== "undefined" ? document.documentElement.lang || navigator.language : "en");
@@ -106,7 +126,7 @@
     const t = translator(lang);
     const prefix = options.idPrefix ?? "kimono";
     const handlers = { start: options.onIndexStart, rebuild: options.onIndexRebuild, stop: options.onIndexStop, reset: options.onIndexReset,
-      search: options.onSearch, refresh: options.onRefresh };
+      search: options.onSearch, graph: options.onGraph, refresh: options.onRefresh };
     let folders = [], pending = false, enabled = true, timer, fetcher, intervals = { activeMs: 1500, idleMs: 15000 };
     root.classList.add("kv");
 
@@ -517,6 +537,13 @@
           const lines = hit.startLine ? (hit.endLine && hit.endLine !== hit.startLine ? `${hit.startLine}-${hit.endLine}` : String(hit.startLine)) : String(hit.line ?? "");
           node("strong", `${hit.path}:${lines}${hit.score === null || hit.score === undefined ? "" : ` · score ${hit.score}`}`, entry);
           if (hit.contentStatus === "metadata-only") node("span", ` · ${t("metadataOnly")}`, entry);
+          if (handlers.graph) {
+            const open = node("button", t("graphOpen"), entry, "secondary kv-link-button");
+            open.type = "button";
+            open.title = `${t("graphFocus")} · ${hit.path}`;
+            open.disabled = pending;
+            open.addEventListener("click", () => focusGraph(hit.path));
+          }
         }
       }
       for (const item of value.runs.filter(entry => entry.ok && entry.payload !== undefined)) {
@@ -530,9 +557,127 @@
       node("pre", JSON.stringify(report, null, 2), raw);
     }
 
+    // File graph (aikido_graph focus and find): shown only when the host routes graph requests.
+    const graphCard = section("graph", t("graphTitle"), { intro: t("graphIntro") });
+    graphCard.hidden = !handlers.graph;
+    const graphForm = node("form", undefined, graphCard);
+    const graphGrid = node("div", undefined, graphForm, "kv-grid");
+    const graphFolder = labelled(graphGrid, `${prefix}-graph-folder`, t("folder"), document.createElement("select"));
+    const graphFolderLabel = graphFolder.parentElement;
+    graphFolderLabel.hidden = true;
+    const graphDepth = labelled(graphGrid, `${prefix}-graph-depth`, t("graphDepth"), document.createElement("select"));
+    for (const value of ["1", "2"]) option(value, value, graphDepth);
+    graphDepth.value = "2";
+    const graphFiles = labelled(graphGrid, `${prefix}-graph-files`, t("graphFiles"), document.createElement("select"));
+    for (const value of ["10", "25", "50"]) option(value, value, graphFiles);
+    graphFiles.value = "50";
+    const graphQuery = labelled(graphForm, `${prefix}-graph-query`, t("graphQuery"), document.createElement("input"), t("graphQueryHint"));
+    Object.assign(graphQuery, { type: "search", required: true, maxLength: 1024, autocomplete: "off", spellcheck: false });
+    const graphRow = node("div", undefined, graphForm, "kv-actions");
+    const graphFocusButton = node("button", t("graphFocus"), graphRow);
+    graphFocusButton.type = "submit";
+    graphFocusButton.dataset.graph = "focus";
+    const graphFindButton = node("button", t("graphFind"), graphRow, "secondary");
+    graphFindButton.type = "submit";
+    graphFindButton.dataset.graph = "find";
+    const graphCurrentButton = node("button", t("graphCurrent"), graphRow, "secondary");
+    graphCurrentButton.type = "button";
+    graphCurrentButton.hidden = !options.graphCurrentFile;
+    const graphMessage = node("p", "", graphCard, "kv-muted");
+    graphMessage.hidden = true;
+    const graphOutput = node("div", undefined, graphCard, "kv-output kv-graph");
+    graphOutput.setAttribute("role", "status");
+    graphOutput.setAttribute("aria-live", "polite");
+    const graphControls = [graphFolder, graphDepth, graphFiles, graphQuery, graphFocusButton, graphFindButton, graphCurrentButton];
+
+    function requestGraph(input) {
+      if (pending || !handlers.graph) return;
+      graphOutput.replaceChildren(node("p", t("graphLoading"), undefined, "kv-muted"));
+      handlers.graph({ folder: graphFolder.value || folderSelect.value || undefined, input });
+    }
+    const focusInput = path => ({ operation: "focus", path, depth: Number(graphDepth.value), maxFiles: Number(graphFiles.value) });
+    function focusGraph(path) {
+      graphQuery.value = path;
+      graphCard.scrollIntoView?.();
+      requestGraph(focusInput(path));
+    }
+    graphForm.addEventListener("submit", event => {
+      event.preventDefault();
+      const value = graphQuery.value.trim();
+      if (!value) return;
+      requestGraph(event.submitter?.dataset.graph === "find" ? { operation: "find", query: value, limit: 20 } : focusInput(value));
+    });
+    graphCurrentButton.addEventListener("click", () => requestGraph({ operation: "focus", current: true,
+      depth: Number(graphDepth.value), maxFiles: Number(graphFiles.value) }));
+
+    function configureGraph({ folders: choices = [], available = true, reason } = {}) {
+      const previous = graphFolder.value;
+      graphFolder.replaceChildren(...choices.map(choice => option(choice.id, choice.name)));
+      if (choices.some(choice => choice.id === previous)) graphFolder.value = previous;
+      graphFolderLabel.hidden = choices.length < 2;
+      for (const control of graphControls) control.dataset.kvLocked = String(!available);
+      graphMessage.textContent = available ? "" : reason ?? "";
+      graphMessage.hidden = available || !reason;
+      setBusy(pending);
+    }
+
+    function graphFile(parent, path, extra) {
+      const item = node("li", undefined, parent);
+      const open = node("button", path, item, "kv-link-button kv-path");
+      open.type = "button";
+      open.title = t("graphFocus");
+      open.disabled = pending;
+      open.addEventListener("click", () => focusGraph(path));
+      if (extra) node("span", ` · ${extra}`, item, "kv-muted");
+      return item;
+    }
+    function graphColumn(parent, title, hint, nodes, pivot) {
+      const column = node("section", undefined, parent, "kv-graph-column");
+      const heading = node("h4", title, column);
+      heading.append(" ");
+      node("small", `(${nodes.length}) · ${hint}`, heading);
+      if (!nodes.length) { node("p", t("graphNone"), column, "kv-muted"); return; }
+      const list = node("ul", undefined, column);
+      for (const item of nodes) {
+        const reciprocal = pivot && pivot.links.includes(item.path) && pivot.backlinks.includes(item.path);
+        graphFile(list, item.path, [t("graphLevel", { rank: Math.abs(item.rank) }), reciprocal ? t("graphReciprocal") : ""].filter(Boolean).join(" · "));
+      }
+    }
+    function showGraph(value) {
+      graphOutput.replaceChildren();
+      if (!value) return;
+      if (value.status === "unavailable") { node("p", t("graphUnavailable"), graphOutput, "kv-muted"); return; }
+      if (value.operation === "find") {
+        node("h3", t("graphMatches", { query: value.query, count: value.entries.length }), graphOutput);
+        if (!value.entries.length) node("p", t("graphNoMatch"), graphOutput, "kv-muted");
+        const list = node("ol", undefined, graphOutput);
+        for (const entry of value.entries) graphFile(list, entry.path, entry.name !== entry.path.split("/").pop() ? entry.name : "");
+      } else {
+        const pivot = value.nodes.find(item => item.rank === 0);
+        node("span", value.focus, node("h3", `${t("graphFocusTitle")} `, graphOutput), "kv-path");
+        node("p", t("graphSummary", { count: value.nodes.length, depth: value.limits.depth, maxFiles: value.limits.maxFiles }), graphOutput, "kv-muted");
+        if (value.truncated) node("p", t("graphTruncated"), graphOutput, "kv-muted");
+        if (pivot) node("p", t("graphCounts", { links: pivot.links.length, backlinks: pivot.backlinks.length, broken: pivot.broken.length }), graphOutput);
+        const columns = node("div", undefined, graphOutput, "kv-graph-columns");
+        graphColumn(columns, t("graphIncoming"), t("graphIncomingHint"), value.nodes.filter(item => item.rank < 0), pivot);
+        graphColumn(columns, t("graphOutgoing"), t("graphOutgoingHint"), value.nodes.filter(item => item.rank > 0), pivot);
+        if (pivot?.broken.length) {
+          const broken = node("section", undefined, graphOutput, "kv-graph-broken");
+          node("h4", `${t("graphBroken")} (${pivot.broken.length})`, broken);
+          const list = node("ul", undefined, broken);
+          for (const target of pivot.broken) node("li", target, list);
+        }
+      }
+      if (value.payload !== undefined) {
+        const raw = node("details", undefined, graphOutput);
+        node("summary", t("graphRaw"), raw);
+        node("pre", JSON.stringify(value.payload, null, 2), raw);
+      }
+    }
+
     function setBusy(value) {
       pending = Boolean(value);
-      root.querySelectorAll(".kv-slot-status button, .kv-slot-models button, .kv-slot-models select, .kv-slot-search button, .kv-slot-search input, .kv-slot-search select").forEach(element => {
+      root.querySelectorAll(".kv-slot-status button, .kv-slot-models button, .kv-slot-models select, .kv-slot-search button, .kv-slot-search input, .kv-slot-search select, .kv-slot-graph button, .kv-slot-graph input, .kv-slot-graph select").forEach(element => {
         element.disabled = pending || element.dataset.kvLocked === "true";
       });
     }
@@ -540,11 +685,12 @@
     function setNotice(text) { notice.textContent = text ?? ""; if (text) failure.textContent = ""; }
     function setError(text) { failure.textContent = text ?? ""; if (text) notice.textContent = ""; }
     function focusSearch() { searchCard.scrollIntoView?.(); query.focus(); }
+    function focusGraphSection() { graphCard.scrollIntoView?.(); graphQuery.focus(); }
     function dispose() { clearTimeout(timer); clearTimeout(modelsTimer); fetcher = undefined; }
 
     setHeader(options);
     return { t, language: lang, section, setHeader, setStatus, poll, refreshStatus: tick, configureSearch, showSearch,
-      configureModels, showModels, setBusy, setEnabled, setNotice, setError, focusSearch, dispose, get pending() { return pending; } };
+      configureGraph, showGraph, focusGraph, focusGraphSection, configureModels, showModels, setBusy, setEnabled, setNotice, setError, focusSearch, dispose, get pending() { return pending; } };
   }
 
   return { create, language, strings, translator };

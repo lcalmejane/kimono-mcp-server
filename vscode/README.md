@@ -94,9 +94,12 @@ The default mode is `rag`; the open workspace folder is the default project:
 | `kimono.repositories` | `[]` | Per folder: nested Git repositories (`path`, optional `name`, `gitUrl`, `branch`) indexed under their own `.gitignore`, even when the parent ignores them. |
 | `kimono.semanticDevice` | `auto` | Benchmark CPU and available CUDA/CoreML providers once per server session, or explicitly select one. |
 | `kimono.logLevel` | `error` | Enable `debug` only for diagnosis; Kimono creates no trace files. The host controls stderr retention. |
+| `kimono.tools` | `agent` | Tool profile of the servers declared to agents (VS Code MCP list, `.mcp.json` written by Autoconfig, `x-kimono-tools` in remote mode). Select `full` to list every tool; the panel always keeps `full`. |
+| `kimono.watch` | `true` | Refreshes the code graph of changed files only. Turn it off on very large or slow file systems. |
 
-Use **Kimono: Open Management Panel** for corpus settings, index status and a
-search test. The local RAG mode does not require a special project structure.
+Use **Kimono: Open Management Panel** for corpus settings, index status, a
+search test and the file graph (focus on a file, the current editor file or a
+search result; find by name; shows "graph unavailable" on an older server). The local RAG mode does not require a special project structure.
 The optional AI-KIDO knowledge mode requires `.aikido/index.md` or `index.md`.
 
 Embedding uses one model session by default and bounded vector batches. The
