@@ -67,8 +67,12 @@ plus) et la nomme dans `symbols` ; `expand: "graph"` ajoute jusqu'à 5 voisins
 directs du graphe (`neighbors`) par fichier. `outline` d'`aikido_file` liste les
 symboles d'un fichier de code (`detail: "signatures"` ajoute leurs signatures).
 `aikido_graph` répond aux questions de structure (arbre, liens, rétroliens, liens
-cassés, focus, recherche, impact, « où est implémenté X ») ; voir la
-[référence de recherche](retrieval.fr.md#graphe-du-code).
+cassés, focus, recherche, impact avec les tests atteints, changements `since` un
+snapshot ou une révision git, orphelins, cycles d'import, « où est implémenté
+X ») ; voir la [référence de recherche](retrieval.fr.md#graphe-du-code). Pour
+obtenir le contexte en un appel, `aikido_search` avec `pack: true` rend les
+symboles utiles, leurs signatures et leur texte, appelants et appelés et les
+voisins des fichiers dans `maxBytes` ([pack](retrieval.fr.md#contexte-en-un-appel--pack)).
 
 ## Structure du projet
 
