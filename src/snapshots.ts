@@ -105,7 +105,8 @@ export class SnapshotManager {
   /** One shared snapshot per user and path scope (prompt/session scopes). */
   private readonly leases = new Map<string, SnapshotLease>();
   private readonly sessions = new Map<string, WorkSession>();
-  private readonly closed: ClosedSession[] = [];
+  /** Closure journal; the owner is kept to show each caller only its own entries (never returned). */
+  private readonly closed: (ClosedSession & { owner?: string })[] = [];
   private sessionSweeper: NodeJS.Timeout | undefined;
   private sweeper: NodeJS.Timeout | undefined;
   private readonly snapshotsRoot: string;
@@ -123,6 +124,7 @@ export class SnapshotManager {
     if (workRoot !== undefined && user !== undefined) throw new Error('workRoot and owner cannot be combined');
     if (session !== undefined && (workRoot === undefined || !/^[\w.:-]{1,128}$/.test(session))) throw new Error('session needs workRoot and a label of 1-128 [A-Za-z0-9_.:-]');
     const work = workRoot === undefined ? undefined : await authorizeWorkRoot(this.source.root, workRoot);
+    if (work) await authorizeCallerWorkRoot(this.source.root, work.root);
     if (session !== undefined) return this.serial(() => this.joinSession(session, work!, scopes, fresh));
     const action = this.pending.then(() => this.lease(scopes, user, fresh, work));
     this.pending = action.then(() => undefined, () => undefined);
@@ -522,25 +524,39 @@ export class SnapshotManager {
     return { operation: 'end', snapshotId, ended: true };
   }
 
-  /** Closes a work session whatever its holders (task finished, failed or cancelled): explicit close by the host. */
+  /**
+   * Closes a work session whatever its holders (task finished, failed or cancelled): explicit close by the host.
+   * D-13: only the caller's sessions. An explicit session id of another identity is refused (403, like end and write);
+   * by label, sessions of other identities are skipped silently, so a cleanup in a finally path (end, failure,
+   * cancellation) never fails and never tells whether another identity uses the same label.
+   */
   async close(sessionId: string | undefined, label?: string, workRoot?: string): Promise<Record<string, unknown>> {
-    const root = workRoot ? await realpath(workRoot).catch(() => workRoot) : undefined;
-    const targets = [...this.sessions.values()].filter(item => sessionId ? item.id === sessionId
-      : item.label === label && (root === undefined || item.work.root === root || item.work.root === workRoot));
     if (!sessionId && !label) throw new Error('close needs snapshotId, or session (with optional workRoot)');
+    const explicit = sessionId ? this.sessions.get(sessionId) : undefined;
+    if (explicit) ownSession(explicit);
+    const owner = currentIdentity();
+    const root = workRoot ? await realpath(workRoot).catch(() => workRoot) : undefined;
+    const targets = [...this.sessions.values()].filter(item => item.owner === owner && (sessionId ? item.id === sessionId
+      : item.label === label && (root === undefined || item.work.root === root || item.work.root === workRoot)));
     const closed = [];
     for (const item of targets) closed.push(await this.closeSession(item, 'closed'));
     return { operation: 'close', ...(sessionId ? { sessionId } : { session: label }), closed: closed.length > 0, known: closed.length > 0,
       sessions: closed.map(entry => entry.sessionId), uncommitted: [...new Set(closed.flatMap(entry => entry.uncommitted))] };
   }
 
-  /** Open work sessions (label, worktree, holders, idle time) and the recent closures with their uncommitted files. */
+  /**
+   * The caller's open work sessions (label, worktree, holders, idle time) and recent closures with their uncommitted
+   * files (D-13). Sessions of other identities are only counted (`otherSessions`), without label or path.
+   */
   status(): Record<string, unknown> {
     const now = Date.now();
-    return { operation: 'status', idleMs: sessionIdleMs(),
-      sessions: [...this.sessions.values()].map(item => ({ sessionId: item.id, label: item.label, workRoot: item.work.root, holders: item.holders,
+    const owner = currentIdentity();
+    const all = [...this.sessions.values()];
+    const mine = all.filter(item => item.owner === owner);
+    return { operation: 'status', idleMs: sessionIdleMs(), otherSessions: all.length - mine.length,
+      sessions: mine.map(item => ({ sessionId: item.id, label: item.label, workRoot: item.work.root, holders: item.holders,
         openedAt: new Date(item.openedAt).toISOString(), idleForMs: now - item.lastUsed, expiresInMs: Math.max(0, sessionIdleMs() - (now - item.lastUsed)) })),
-      closed: this.closed.slice(-20) };
+      closed: this.closed.filter(entry => entry.owner === owner).slice(-20).map(({ owner: _owner, ...entry }) => entry) };
   }
 
   /** Lease sweep: closes sessions idle beyond the lease or whose worktree disappeared. */
@@ -562,14 +578,17 @@ export class SnapshotManager {
   }
 
   private async closeSession(session: WorkSession, reason: ClosedSession['reason']): Promise<ClosedSession> {
-    if (!this.sessions.delete(session.id)) return this.closed.find(item => item.sessionId === session.id)!;
+    if (!this.sessions.delete(session.id)) {
+      const { owner: _owner, ...entry } = this.closed.find(item => item.sessionId === session.id)!;
+      return entry;
+    }
     await session.queue;
     const current = this.snapshots.get(session.snapshotId);
     if (current) { current.closing = true; if (current.uses === 0) await this.dispose(current); }
     // Never committed automatically: the journal keeps what was left for the person or the host to decide.
     const entry: ClosedSession = { sessionId: session.id, label: session.label, reason,
       uncommitted: reason === 'worktree-gone' ? [] : await uncommittedWork(session.work.root), closedAt: new Date().toISOString() };
-    this.closed.push(entry);
+    this.closed.push({ ...entry, owner: session.owner });
     if (this.closed.length > 100) this.closed.splice(0, this.closed.length - 100);
     if (entry.uncommitted.length) console.error(`Kimono work session ${session.label} closed (${reason}) with ${entry.uncommitted.length} uncommitted file(s)`);
     return entry;
@@ -758,4 +777,37 @@ function foreignSession(label: string): ForbiddenError {
 }
 function ownSession(session: WorkSession): void {
   if (session.owner !== currentIdentity()) throw foreignSession(session.label);
+}
+
+/**
+ * KIMONO_WORK_ROOT_TEMPLATE (off by default): defense in depth for direct clients. When set, every `workRoot` must lie
+ * strictly under the caller's own root, the template with `{principal}` (the trusted `x-kimono-principal`, required)
+ * and `{project}` (ROOT folder name) replaced, for example `/workspaces/{principal}/.{project}.tasks`. Values are
+ * checked before substitution: one path segment each, never `.` or `..`, so no placeholder can climb the tree.
+ */
+export function workRootTemplate(env: NodeJS.ProcessEnv = process.env): string | undefined {
+  const template = env.KIMONO_WORK_ROOT_TEMPLATE;
+  if (template === undefined || template === '') return undefined;
+  const placeholders: string[] = template.match(/\{[^}]*\}/g) ?? [];
+  if (!path.isAbsolute(template) || template.includes('\0') || !placeholders.includes('{principal}')
+    || placeholders.some(item => item !== '{principal}' && item !== '{project}')
+    || template.split('/').some(segment => segment === '.' || segment === '..'))
+    throw new Error('KIMONO_WORK_ROOT_TEMPLATE must be an absolute path holding {principal} (and optionally {project}), without . or .. segments');
+  return template;
+}
+const SEGMENT = /^[A-Za-z0-9_.@:-]{1,128}$/;
+const safeSegment = (value: string) => SEGMENT.test(value) && !/^\.+$/.test(value);
+
+/** Throws unless the canonical work root lies under the caller's own root (KIMONO_WORK_ROOT_TEMPLATE set). */
+export async function authorizeCallerWorkRoot(sourceRoot: string, canonicalWorkRoot: string): Promise<void> {
+  const template = workRootTemplate();
+  if (template === undefined) return;
+  const principal = currentPrincipal();
+  if (principal === undefined) throw new ForbiddenError('workRoot needs a trusted principal (KIMONO_WORK_ROOT_TEMPLATE)');
+  const project = path.basename(await realpath(sourceRoot).catch(() => sourceRoot));
+  if (!safeSegment(principal) || !safeSegment(project)) throw new ForbiddenError('workRoot owner cannot be derived safely');
+  const base = template.replaceAll('{principal}', principal).replaceAll('{project}', project);
+  const real = await realpath(base).catch(() => undefined);
+  if (!real || real === canonicalWorkRoot || !isWithin(real, canonicalWorkRoot))
+    throw new ForbiddenError('workRoot is outside the caller work root (KIMONO_WORK_ROOT_TEMPLATE)');
 }
