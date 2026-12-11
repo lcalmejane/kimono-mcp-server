@@ -564,7 +564,7 @@
       "target = resolveTarget(file, raw); stop if undefined",
       "relative = raw starts with `./`, `../` or `/`",
       "candidates = [target, ...moduleVariants(target, grammar)]",
-      "if not relative and not looksLikePath(raw): add { to: candidates + rootVariants(raw, grammar), weak: true }   (bare specifier: `react`, `os`)",
+      "if not relative and (not looksLikePath(raw) or (grammar and raw is a scoped package `@scope/name…`)): add { to: candidates + rootVariants(raw, grammar), weak: true }   (bare specifier: `react`, `os`, `@scope/pkg/sub.js`)",
       "else if relative: add { to: candidates }",
       "else: add { to: candidates + rootVariants(raw, grammar) }"
     ],

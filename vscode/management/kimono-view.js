@@ -950,8 +950,9 @@
         if (handlers.graph) node("p", t("graphMapHint"), graphOutput, "kv-muted");
       }
       const columns = node("div", undefined, graphOutput, "kv-graph-columns");
-      graphColumn(columns, t("graphIncoming"), t("graphIncomingHint"), value.nodes.filter(item => item.rank < 0), pivot);
-      graphColumn(columns, t("graphOutgoing"), t("graphOutgoingHint"), value.nodes.filter(item => item.rank > 0), pivot);
+      const sides = focusColumns(value);
+      graphColumn(columns, t("graphIncoming"), t("graphIncomingHint"), sides.incoming, pivot);
+      graphColumn(columns, t("graphOutgoing"), t("graphOutgoingHint"), sides.outgoing, pivot);
       if (pivot?.broken.length) {
         const broken = node("section", undefined, graphOutput, "kv-graph-broken");
         node("h4", `${t("graphBroken")} (${pivot.broken.length})`, broken);
@@ -1132,6 +1133,17 @@
     return [...kept, { id: `more:${key}`, path: "", kind: "more", label: texts.more(nodes.length - kept.length), clickable: false }];
   }
   /** Focus result → layers (incoming, pivot, outgoing with reciprocal and broken targets) and typed edges. */
+  /**
+   * Focus result → the incoming and outgoing lists. A reciprocal file has one rank but is both a link and a backlink of
+   * the pivot: it is listed on both sides, so the lists match the pivot counts (links, backlinks).
+   */
+  function focusColumns(value) {
+    const pivot = value?.nodes?.find(item => item.rank === 0);
+    const nodes = value?.nodes ?? [];
+    const direct = (item, paths) => item.rank !== 0 && (paths ?? []).includes(item.path);
+    return { incoming: nodes.filter(item => item.rank < 0 || direct(item, pivot?.backlinks)),
+      outgoing: nodes.filter(item => item.rank > 0 || direct(item, pivot?.links)) };
+  }
   function focusMap(value, texts = defaultMapTexts) {
     const pivot = value?.nodes?.find(item => item.rank === 0);
     if (!pivot) return undefined;
@@ -1238,5 +1250,5 @@
     return { width, height: Math.ceil(height), vertical, nodes, edges, headings };
   }
 
-  return { create, focusMap, impactMap, language, layoutMap, strings, translator };
+  return { create, focusColumns, focusMap, impactMap, language, layoutMap, strings, translator };
 }));

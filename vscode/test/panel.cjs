@@ -496,6 +496,19 @@ test("shared view translates every key it uses, with the same nested tables in b
   }
 });
 
+test("graph lists: a reciprocal file is on both sides, so the lists match the pivot counts", () => {
+  const view = require("../management/kimono-view.js");
+  const pivot = { path: "a.md", rank: 0, links: ["b.md", "c.md"], backlinks: ["c.md", "d.md"], broken: [] };
+  const value = { focus: "a.md", nodes: [pivot, { path: "b.md", rank: 1 }, { path: "c.md", rank: -1 }, { path: "d.md", rank: -1 },
+    { path: "e.md", rank: 2 }] };
+  const sides = view.focusColumns(value);
+  assert.deepEqual(sides.incoming.map(item => item.path), ["c.md", "d.md"]);
+  assert.deepEqual(sides.outgoing.map(item => item.path), ["b.md", "c.md", "e.md"]);
+  assert.equal(sides.incoming.filter(item => Math.abs(item.rank) === 1).length, pivot.backlinks.length);
+  assert.equal(sides.outgoing.filter(item => Math.abs(item.rank) === 1).length, pivot.links.length);
+  assert.deepEqual(view.focusColumns({ nodes: [] }), { incoming: [], outgoing: [] });
+});
+
 test("graph maps: focus neighbourhood with reciprocal and broken targets, impact by level, both layouts", () => {
   const view = require("../management/kimono-view.js");
   const many = Array.from({ length: 12 }, (_, index) => `docs/in-${index}.md`);
