@@ -66,6 +66,8 @@ interface CompiledRule {
 
 /** Root of the file types: every file type is `file` or one of its descendants. */
 export const FILE_TYPE = 'file';
+/** Type of the glossary concept nodes (lot O1, code-graph/1 node kind `term`). */
+export const TERM_TYPE = 'term';
 
 export class Ontology {
   readonly id: string;
@@ -126,6 +128,14 @@ export class Ontology {
   nodeTypes(): IterableIterator<OntologyNodeType> { return this.nodes.values(); }
   edgeTypes(): readonly OntologyEdgeType[] { return this.edges; }
   parent(id: string): string | undefined { return this.nodes.get(id)?.parent; }
+  edgeType(id: string): OntologyEdgeType | undefined { return this.edges.find(edge => edge.id === id); }
+
+  /** True when the registry allows an edge of this type between nodes of these types (`from`/`to` include sub-types). */
+  allowsEdge(edge: string, fromType: string, toType: string): boolean {
+    const definition = this.edgeType(edge);
+    const fits = (allowed: string[] | undefined, type: string) => !allowed || allowed.some(item => this.isA(type, item));
+    return definition !== undefined && fits(definition.from, fromType) && fits(definition.to, toType);
+  }
 
   /** `is_a` chain of a type, nearest first and ending with the root; empty for the root or an unknown id. */
   ancestors(id: string): string[] {

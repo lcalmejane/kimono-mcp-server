@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
-  DEFAULT_ONTOLOGY, Ontology, RETRIEVAL_TYPES, ancestors, descendants, isA, knowledgeKind, retrievalType, retrievalTypeFilter, subtypes, typeOf,
+  DEFAULT_ONTOLOGY, Ontology, RETRIEVAL_TYPES, TERM_TYPE, ancestors, descendants, isA, knowledgeKind, retrievalType, retrievalTypeFilter, subtypes, typeOf,
   type OntologyRegistry,
 } from '../src/ontology.js';
 import { classify } from '../src/knowledge.js';
@@ -141,5 +141,16 @@ describe('compatibility views', () => {
     const ontology = new Ontology(custom);
     expect(knowledgeKind('ops/deploy.playbook.yml', ontology)).toBe('workflow');
     expect(knowledgeKind('ops/deploy.yml', ontology)).toBe('knowledge');
+  });
+});
+
+describe('concept edges (O1, O2)', () => {
+  it('types glossary concepts as term and checks edge ends against the registry', () => {
+    expect(DEFAULT_ONTOLOGY.has(TERM_TYPE)).toBe(true);
+    expect(DEFAULT_ONTOLOGY.edgeType('see_also')?.to).toEqual([TERM_TYPE]);
+    expect(DEFAULT_ONTOLOGY.allowsEdge('is_a', TERM_TYPE, TERM_TYPE)).toBe(true);
+    expect(DEFAULT_ONTOLOGY.allowsEdge('mentions', 'method', TERM_TYPE)).toBe(true);
+    expect(DEFAULT_ONTOLOGY.allowsEdge('mentions', TERM_TYPE, 'method')).toBe(false);
+    expect(DEFAULT_ONTOLOGY.allowsEdge('unknown', TERM_TYPE, TERM_TYPE)).toBe(false);
   });
 });
