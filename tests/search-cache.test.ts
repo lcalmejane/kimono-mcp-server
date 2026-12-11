@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { SearchCache, type SearchResult } from '../src/search-cache.js';
+import { QueryVectorCache, SearchCache, type SearchResult } from '../src/search-cache.js';
 
 const result = (): SearchResult => ({ results: [], metadata: { engine: 'test', status: 'ok' } });
 
@@ -88,5 +88,32 @@ describe('snapshot search cache', () => {
     expect(uncached).toHaveBeenCalledTimes(2);
     finish(result());
     await Promise.all([first, second]);
+  });
+});
+
+describe('QueryVectorCache', () => {
+  it('reuses a query vector per model and text, shares concurrent requests and evicts the least recently used', async () => {
+    const cache = new QueryVectorCache(2);
+    let calls = 0;
+    const compute = (model: string) => async () => { calls++; return { model: `${model}-id`, vector: [calls] }; };
+    const [first, second] = await Promise.all([cache.get('m', 'q', compute('m')), cache.get('m', 'q', compute('m'))]);
+    expect(first).toEqual({ model: 'm-id', vector: [1] });
+    expect(second).toBe(first);
+    expect(await cache.get('other', 'q', compute('other'))).toEqual({ model: 'other-id', vector: [2] });
+    await cache.get('m', 'q', compute('m'));
+    await cache.get('m', 'q2', compute('m'));
+    expect(calls).toBe(3);
+    expect(cache.size).toBe(2);
+    await cache.get('other', 'q', compute('other'));
+    expect(calls).toBe(4);
+  });
+
+  it('forgets failed and refused vectors', async () => {
+    const cache = new QueryVectorCache();
+    await expect(cache.get('m', 'q', async () => { throw new Error('model missing'); })).rejects.toThrow('model missing');
+    expect(cache.size).toBe(0);
+    await cache.get('m', 'q', async () => ({ model: 'm', vector: [1] }));
+    cache.delete('m', 'q');
+    expect(cache.size).toBe(0);
   });
 });
