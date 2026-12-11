@@ -175,6 +175,61 @@ mêmes options. Si une recherche individuelle omet des résultats, son indicateu
 budget. La reprise d'un lot ne récupère pas les résultats omis d'une requête
 déjà exécutée.
 
+### Classement
+
+Les recherches `text`, `semantic` et `hybrid` partagent un classement
+déterministe (`src/scoring.ts`). Aucun modèle n'est appelé en dehors de
+l'embedding de la requête.
+
+1. **Listes.** La branche texte est ordonnée par son score texte (couverture des
+   termes pondérée par leur fréquence documentaire, expression exacte, titre,
+   intertitre, chemin, identifiants). La branche sémantique est redécoupée en une
+   liste par profil d'embedding (fichiers de code, autres fichiers) quand l'index
+   en a deux : un passage de documentation ne gagne plus une égalité grâce au nom
+   de son fichier.
+2. **Fusion (D1).** Fusion par rangs réciproques pondérée, `w / (60 + rang)` par
+   liste. Une ligne texte située dans un passage sémantique rejoint ce passage.
+   En mode `text`, le score texte reste la base.
+3. **Structure (D0).** Le score de base est multiplié par :
+   - le **rôle du fichier** selon la cible de la requête : une requête qui cite
+     des identifiants ou des mots de code (`function`, `calls`, `implémentée`…)
+     vise le code, une requête qui cite la documentation (`docs`, `readme`,
+     `guide`…) vise les documents, les autres sont ouvertes. Tests, fichiers
+     générés, barrels, configuration, documents et fichiers de version
+     (`CHANGELOG`, notices, fichiers de verrou) pèsent moins que le code source,
+     sauf si la requête les nomme (`tests`, `changelog`…) ;
+   - l'**emplacement des termes** : `1 + emplacement`, où chaque terme de la
+     requête compte selon l'endroit où il apparaît — nom de symbole 1,
+     signature 0,7, intertitre Markdown 0,6, docstring 0,5, corps ou prose 0,3,
+     commentaire 0. Un passage dont les termes ne figurent que dans des messages
+     (chaînes de plusieurs mots, logs, libellés d'interface) prend −0,3 ; une
+     chaîne d'un seul mot comme `'SIGTERM'` compte comme du code ;
+   - pour les **requêtes d'usage** (« qui appelle X », « quels fichiers
+     utilisent X », « which modules depend on x.ts »), l'identifiant est aussi
+     cherché seul, une ligne qui l'appelle, l'importe ou le cite compte comme un
+     nom de symbole, et le passage ou le fichier qui le définit est divisé par
+     deux ;
+   - la **centralité** dans le graphe, `1 + 0,1 × log(1 + backlinks) / log(33)`,
+     quand un graphe de code du snapshot fournit déjà le nombre de backlinks.
+   Les relations du vocabulaire projet (`is_a`, `see_also`) restent dans le
+   score texte avec `0,4 × poids` (0,5 à un saut, 0,25 à deux) au lieu d'être
+   écartées.
+4. **Diversité (D3).** Un passage par symbole ; le n-ième passage d'un fichier
+   est divisé par `1 + 0,5 n`.
+
+Chaque résultat garde sa décomposition dans `scoreDetails` (critères texte,
+`fusion`, `role`, `roleMultiplier`, `location`, `structure`, `ontology`, `usage`,
+`centrality`, `documentMultiplier`) ; les métadonnées de la recherche donnent la
+cible de la requête et le classement appliqué.
+
+Les poids ont été calibrés une fois sur le benchmark code-graph (28 cas FR/EN,
+`benchmarks/results/code-graph-k5.md`) et restent fixes à l'exécution. Ils sont
+peu nombreux et ronds : l'optimum mesuré ne bougeait que d'un ou deux cas entre
+valeurs voisines.
+
+Quand l'index sémantique n'a qu'un modèle, le vecteur de la requête est réutilisé
+d'un snapshot à l'autre (LRU du processus, clé modèle et texte, 256 entrées).
+
 ## Lire les passages sélectionnés
 
 Regrouper les plages pertinentes obtenues par recherche dans un seul appel

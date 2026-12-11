@@ -165,6 +165,55 @@ options. If an individual search omits hits, its `truncated` flag applies to
 that query; narrow the search or adjust its budget. A batch continuation does
 not retrieve omitted hits from an already executed query.
 
+### Ranking
+
+`text`, `semantic` and `hybrid` searches share one deterministic ranking
+(`src/scoring.ts`). No model is called beyond the embedding of the query.
+
+1. **Lists.** The text branch is ordered by its text score (document-frequency
+   weighted term coverage, exact phrase, title, heading, path, identifiers). The
+   semantic branch is split back into one list per embedding profile (code
+   files, other files) when the index has two, so a documentation passage no
+   longer wins a tie on its file name.
+2. **Fusion (D1).** Weighted reciprocal-rank fusion, `w / (60 + rank)` per list.
+   A text line inside a semantic passage joins that passage. In `text` mode the
+   text score is kept as the base instead.
+3. **Structure (D0).** The base score is multiplied by:
+   - the **file role** for the query target: a query that names identifiers or
+     code words (`function`, `calls`, `implémentée`…) targets code, one that
+     names documentation (`docs`, `readme`, `guide`…) targets documents, any
+     other is open. Tests, generated files, barrels, configuration, documents
+     and release files (`CHANGELOG`, notices, lock files) weigh less than source
+     code, unless the query names them (`tests`, `changelog`…);
+   - the **term location**: `1 + location`, where each query term counts for
+     where it occurs — symbol name 1, signature 0.7, Markdown heading 0.6,
+     docstring 0.5, body or prose 0.3, comment 0. A passage whose terms only
+     appear in messages (string literals of several words, logs, UI labels)
+     takes −0.3; a one-word literal such as `'SIGTERM'` counts as code;
+   - for **usage queries** ("who calls X", "which modules depend on x.ts",
+     "qui appelle X"), the identifier is also searched alone, a line that calls,
+     imports or references it counts as a symbol name, and the passage or file
+     that defines it is halved;
+   - the **graph** centrality `1 + 0.1 × log(1 + backlinks) / log(33)`, when a
+     code graph of the snapshot already provides backlink counts.
+   Project vocabulary relations (`is_a`, `see_also`) are kept in the text score
+   with `0.4 × weight` (0.5 at one hop, 0.25 at two) instead of being dropped.
+4. **Diversity (D3).** One passage per symbol; the n-th passage of a file is
+   divided by `1 + 0.5 n`.
+
+Each result keeps its decomposition in `scoreDetails` (text features, `fusion`,
+`role`, `roleMultiplier`, `location`, `structure`, `ontology`, `usage`,
+`centrality`, `documentMultiplier`); the search metadata gives the query target
+and the ranking used.
+
+The weights were calibrated once on the code-graph benchmark (28 FR/EN cases,
+`benchmarks/results/code-graph-k5.md`) and stay fixed at run time. They are kept
+few and round: the measured optimum moved by one or two cases between
+neighbouring values.
+
+When the semantic index has a single model, the query vector is reused across
+snapshots (process-wide LRU keyed by model and text, 256 entries).
+
 ## Read selected passages
 
 Combine ranges from relevant search results into one `aikido_file` call:
