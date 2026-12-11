@@ -166,16 +166,35 @@ export function definedName(line: string): string | undefined {
   return method && !KEYWORDS.has(method[1]!) ? method[1] : undefined;
 }
 
-function lineLocation(line: string, term: string, code: boolean, docBlock: boolean): TermLocation | undefined {
-  const has = (text: string) => ` ${normalize(text)} `.includes(` ${term} `)
-    || (code && identifierTerms(text).has(term));
-  if (!has(line)) return undefined;
-  if (!code) return /^\s{0,3}#{1,6}\s/.test(line) ? 'heading' : 'prose';
+/** What a passage line contains, computed once per line (terms are then looked up, not re-parsed). */
+interface LineFacts { words: Set<string>; code: Set<string>; kind: 'heading' | 'prose' | 'definition' | 'doc' | 'comment' | 'code'; name?: Set<string> }
+
+const wordsOf = (text: string, code: boolean) => {
+  const words = new Set(normalize(text).split(' '));
+  if (code) for (const term of identifierTerms(text)) words.add(term);
+  return words;
+};
+
+function lineFacts(line: string, code: boolean, docBlock: boolean): LineFacts {
+  const words = wordsOf(line, code);
+  if (!code) return { words, code: words, kind: /^\s{0,3}#{1,6}\s/.test(line) ? 'heading' : 'prose' };
   const name = definedName(line);
-  if (name) return identifierTerms(name).has(term) || normalize(name) === term ? 'name' : 'signature';
-  if (DOC_COMMENT.test(line) || (docBlock && COMMENT.test(line))) return 'doc';
-  if (COMMENT.test(line)) return 'comment';
-  return has(withoutMessages(line)) ? 'body' : 'string';
+  if (name) return { words, code: words, kind: 'definition', name: new Set([...identifierTerms(name), normalize(name)]) };
+  if (DOC_COMMENT.test(line) || (docBlock && COMMENT.test(line))) return { words, code: words, kind: 'doc' };
+  if (COMMENT.test(line)) return { words, code: words, kind: 'comment' };
+  const bare = withoutMessages(line);
+  return { words, code: bare === line ? words : wordsOf(bare, true), kind: 'code' };
+}
+
+/** Where a term occurs in one line. A multi-word term (a phrase) is matched on the normalized line text. */
+function lineLocation(facts: LineFacts, text: string, term: string): TermLocation | undefined {
+  const phrase = term.includes(' ');
+  if (phrase ? !text.includes(` ${term} `) : !facts.words.has(term)) return undefined;
+  switch (facts.kind) {
+    case 'heading': case 'prose': case 'doc': case 'comment': return facts.kind;
+    case 'definition': return facts.name!.has(term) ? 'name' : 'signature';
+    default: return phrase || facts.code.has(term) ? 'body' : 'string';
+  }
 }
 
 export interface LocationScore {
@@ -214,10 +233,12 @@ export function locationScore(file: string, excerpt: string, plan: Pick<QueryPla
   if (!terms.length) return { score: 0, ...extra };
   const table = weights.locations;
   let total = 0, found = 0, best: TermLocation | undefined;
+  const facts = lines.map((line, index) => lineFacts(line, code, docLines.has(index)));
+  const texts = lines.map(line => ` ${normalize(line)} `);
   for (const term of terms) {
     let location: TermLocation | undefined;
-    lines.forEach((line, index) => {
-      const here = lineLocation(line, term, code, docLines.has(index));
+    facts.forEach((fact, index) => {
+      const here = lineLocation(fact, texts[index]!, term);
       if (here && (!location || table[here] > table[location])) location = here;
     });
     if (location) {
@@ -325,10 +346,22 @@ export interface RankOptions { weights?: ScoringWeights; backlinks?: BacklinkLoo
 
 interface Candidate<T> { hit: T; end: number; ranks: Partial<Record<ListName, number>>; text?: T; semantic?: number }
 
+const usagePatterns = new Map<string, RegExp>();
+const usagePattern = (identifiers: readonly string[]) => {
+  const key = identifiers.join('\0');
+  let pattern = usagePatterns.get(key);
+  if (!pattern) {
+    pattern = new RegExp(`(?<![\\w$])(?:${identifiers.map(word => word.replace(/[$]/g, '\\$')).join('|')})(?![\\w$])`, 'i');
+    if (usagePatterns.size > 64) usagePatterns.clear();
+    usagePatterns.set(key, pattern);
+  }
+  return pattern;
+};
+
 /** True when a code passage uses one of the identifiers outside a definition, a comment or a message. */
 export function usedIn(file: string, excerpt: string, identifiers: readonly string[]): boolean {
   if (!isCodeSource(file) || !identifiers.length) return false;
-  const pattern = new RegExp(`(?<![\\w$])(?:${identifiers.map(word => word.replace(/[$]/g, '\\$')).join('|')})(?![\\w$])`, 'i');
+  const pattern = usagePattern(identifiers);
   return excerpt.split('\n').some(line => !COMMENT.test(line) && !definedName(line) && pattern.test(withoutMessages(line)));
 }
 
