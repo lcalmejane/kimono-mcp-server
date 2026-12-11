@@ -1,0 +1,736 @@
+{
+  "schema": "code-graph-links/1",
+  "provenance": {
+    "source": "tatami-views src/core/links.ts and src/core/graph.ts",
+    "revision": "7b31b27",
+    "copyright": "© DEDALE-SOFTWARE, republished under the MIT license with Kimono by agreement of the rights holder (decision D-10, 2026-12-11)"
+  },
+  "conventions": {
+    "regex": "JavaScript (ECMAScript) syntax; `flags` holds the flags. Rust ports use the `regex`/`fancy-regex` equivalent; every pattern here avoids look-behind.",
+    "paths": "Repository-relative POSIX paths, no leading `/`, no `.` or `..` segment, no trailing `/`. `dirname` of a top-level file is `\"\"`.",
+    "grammar": "Grammar ids of the shared manifest (tatami-views grammars/grammars.json, aligned with Kimono's tree-sitter grammars in wave 0). `fileAnalysis.language` carries the same id.",
+    "order": "Handlers are tried in the listed order on each node; the first that applies consumes the node (its children are not visited)."
+  },
+  "limits": {
+    "maxSyntaxBytes": 1048576,
+    "maxReferencesPerFile": 5000,
+    "maxInjectionDepth": 3,
+    "maxStringLength": 400,
+    "maxPathLength": 300,
+    "explicitContextLevels": 4,
+    "loaderCallLevels": 3
+  },
+  "extensions": {
+    "adb": "ada",
+    "adl": "adl",
+    "ads": "ada",
+    "agda": "agda",
+    "asm": "asm",
+    "astro": "astro-next",
+    "axaml": "xml.xml",
+    "axi": "netlinx",
+    "axs": "netlinx",
+    "bas": "gwbasic",
+    "bash": "bash",
+    "bat": "batch",
+    "bazel": "starlark",
+    "bicep": "bicep",
+    "blk": "blk",
+    "bsl": "bsl",
+    "bzl": "starlark",
+    "c": "c",
+    "c++": "cpp",
+    "cc": "cpp",
+    "cf": "cfengine",
+    "cfc": "cfml.cfscript",
+    "cfg": "ini",
+    "cfm": "cfml.cfml",
+    "cfml": "cfml.cfml",
+    "cjs": "javascript",
+    "cl": "commonlisp.commonlisp",
+    "clj": "clojure-orchard",
+    "cljc": "clojure-orchard",
+    "cljs": "clojure-orchard",
+    "cls": "objectscript.objectscript_udl",
+    "cmake": "cmake",
+    "cmd": "batch",
+    "cmm": "t32",
+    "containerfile": "containerfile",
+    "cpp": "cpp",
+    "cr": "crystal",
+    "cs": "c-sharp",
+    "cshtml": "razor",
+    "csproj": "xml.xml",
+    "css": "css",
+    "csx": "c-sharp",
+    "cts": "typescript.typescript",
+    "cu": "cuda",
+    "cuh": "cuda",
+    "cxx": "cpp",
+    "cypher": "cypher",
+    "d": "d",
+    "d2": "d2",
+    "dart": "dart",
+    "das": "daslang",
+    "dbscheme": "ql-dbscheme",
+    "dfy": "dafny",
+    "diff": "diff",
+    "dl": "souffle",
+    "dm": "dm",
+    "dme": "dm",
+    "dockerfile": "containerfile",
+    "dpr": "pascal",
+    "dshl": "dshl",
+    "dtd": "xml.dtd",
+    "dts": "devicetree",
+    "dtsi": "devicetree",
+    "edn": "clojure-orchard",
+    "ejs": "embedded-template",
+    "el": "elisp",
+    "elm": "elm",
+    "erb": "embedded-template",
+    "erl": "erlang",
+    "ets": "arkts",
+    "ex": "elixir",
+    "exs": "elixir",
+    "f": "fortran",
+    "f03": "fortran",
+    "f08": "fortran",
+    "f90": "fortran",
+    "f95": "fortran",
+    "fbs": "flatbuffers",
+    "for": "fortran",
+    "frag": "glsl.glsl",
+    "fs": "fsharp.fsharp",
+    "fsi": "fsharp.signature",
+    "fsproj": "xml.xml",
+    "fsx": "fsharp.fsharp",
+    "gd": "gdscript",
+    "gdshader": "gdshader",
+    "gemspec": "ruby",
+    "gleam": "gleam",
+    "glsl": "glsl.glsl",
+    "go": "go",
+    "gql": "graphql",
+    "gradle": "groovy",
+    "graphql": "graphql",
+    "groovy": "groovy",
+    "grug": "grug",
+    "gvy": "groovy",
+    "h": "c",
+    "harn": "harn",
+    "hcl": "hcl",
+    "heex": "heex",
+    "hh": "cpp",
+    "hlsl": "hlsl.hlsl",
+    "hpp": "cpp",
+    "hrl": "erlang",
+    "hs": "haskell",
+    "htm": "html",
+    "html": "html",
+    "hxx": "cpp",
+    "ini": "ini",
+    "ink": "ink-lbz",
+    "inl": "cpp",
+    "ino": "arduino",
+    "ipp": "cpp",
+    "irul": "irules",
+    "j2": "jinja2",
+    "java": "java",
+    "jinja": "jinja2",
+    "jinja2": "jinja2",
+    "jl": "julia",
+    "js": "javascript",
+    "json": "json",
+    "json5": "json5-orchard",
+    "jsonc": "json",
+    "jsonnet": "jsonnet",
+    "jsx": "javascript",
+    "kdl": "kdl",
+    "ksh": "bash",
+    "kt": "kotlin-ng",
+    "kts": "kotlin-ng",
+    "lhs": "haskell",
+    "libsonnet": "jsonnet",
+    "lisp": "commonlisp.commonlisp",
+    "ll": "llvm",
+    "lol": "lolcode",
+    "lp": "clingo",
+    "lpr": "pascal",
+    "lua": "lua",
+    "luau": "luau",
+    "m": "objc",
+    "make": "make",
+    "markdown": "md",
+    "md": "md",
+    "mermaid": "mermaid",
+    "mjs": "javascript",
+    "mk": "make",
+    "ml": "ocaml.ocaml",
+    "mli": "ocaml.ocaml_interface",
+    "mlir": "mlir",
+    "mll": "ocamllex",
+    "mm": "objc",
+    "mmd": "mermaid",
+    "mod": "gomod-orchard",
+    "mts": "typescript.typescript",
+    "ncl": "nickel",
+    "newick": "newick",
+    "nim": "nim",
+    "nims": "nim",
+    "nix": "nix",
+    "nomad": "hcl",
+    "nuspec": "xml.xml",
+    "nut": "quirrel",
+    "nwk": "newick",
+    "odin": "odin",
+    "omn": "owl-ms",
+    "os": "bsl",
+    "pact": "pact",
+    "pas": "pascal",
+    "patch": "diff",
+    "pgsql": "postgres",
+    "php": "php.php",
+    "phtml": "php.php",
+    "plist": "xml.xml",
+    "pp": "puppet",
+    "prisma": "prisma-io",
+    "pro": "prolog",
+    "prolog": "prolog",
+    "properties": "properties",
+    "props": "xml.xml",
+    "proto": "proto",
+    "ps1": "powershell",
+    "psd1": "powershell",
+    "psm1": "powershell",
+    "py": "python",
+    "pyi": "python",
+    "pyw": "python",
+    "ql": "ql",
+    "qll": "ql",
+    "qml": "qmljs",
+    "r": "r",
+    "rake": "ruby",
+    "razor": "razor",
+    "rb": "ruby",
+    "resx": "xml.xml",
+    "rigz": "rigz",
+    "rkt": "racket",
+    "rq": "sparql",
+    "rs": "rust",
+    "rsml": "rsml",
+    "rst": "rst",
+    "s": "asm",
+    "sbt": "scala",
+    "sc": "scala",
+    "scad": "openscad",
+    "scala": "scala",
+    "scm": "scheme",
+    "sdml": "sdml",
+    "sh": "bash",
+    "slang": "slang.slang",
+    "slint": "slint",
+    "sol": "solidity",
+    "sparql": "sparql",
+    "sql": "sequel",
+    "ss": "scheme",
+    "st": "structured-text",
+    "star": "starlark",
+    "storyboard": "xml.xml",
+    "sum": "gosum-orchard",
+    "sv": "verilog",
+    "svelte": "svelte-ng",
+    "svh": "verilog",
+    "swift": "swift",
+    "sysml": "sysml",
+    "targets": "xml.xml",
+    "templ": "templ",
+    "tf": "hcl",
+    "tfvars": "hcl",
+    "tla": "tlaplus",
+    "toml": "toml-ng",
+    "tres": "godot-resource",
+    "ts": "typescript.typescript",
+    "tscn": "godot-resource",
+    "tsx": "typescript.tsx",
+    "v": "verilog",
+    "varlink": "varlink",
+    "vb": "vb-dotnet",
+    "vbproj": "xml.xml",
+    "vert": "glsl.glsl",
+    "vh": "verilog",
+    "vhd": "vhdl",
+    "vhdl": "vhdl",
+    "vue": "vue-next",
+    "wgsl": "wgsl-bevy",
+    "wsdl": "xml.xml",
+    "xaml": "xml.xml",
+    "xml": "xml.xml",
+    "xsd": "xml.xml",
+    "xsl": "xml.xml",
+    "xslt": "xml.xml",
+    "yaml": "yaml",
+    "yml": "yaml",
+    "zig": "zig",
+    "zsh": "bash"
+  },
+  "documents": {
+    "rule": "A file is a document (graph card, `query` scope) when its lower-cased extension (text after the last `.` of the basename, the basename not starting with that `.`) is a key of `extensions`. Other files are plain targets: indexed (they appear in `files`, can receive backlinks) but never read."
+  },
+  "hidden": {
+    "rule": "A path is hidden when one of its `/` segments starts with `.`, except the segment `.aikido`. Hidden paths are never indexed, listed, read or reported broken.",
+    "allowedSegments": [
+      ".aikido"
+    ]
+  },
+  "traversal": {
+    "order": "Depth-first, pre-order, document order (children pushed in reverse onto a stack). Only named children are visited. Traversal stops once `maxReferencesPerFile` distinct references exist.",
+    "injections": [
+      {
+        "hostGrammars": [
+          "md"
+        ],
+        "nodeType": "inline",
+        "grammar": "md.inline",
+        "descend": false
+      },
+      {
+        "hostGrammars": [
+          "md",
+          "md.inline"
+        ],
+        "nodeTypes": [
+          "html_block",
+          "html_tag"
+        ],
+        "grammar": "html",
+        "descend": true
+      },
+      {
+        "nodeType": "raw_text",
+        "parentType": "script_element",
+        "grammar": "javascript",
+        "descend": false
+      },
+      {
+        "nodeType": "raw_text",
+        "parentType": "style_element",
+        "grammar": "css",
+        "descend": false
+      }
+    ],
+    "injectionRule": "The node text is queued and parsed with the injected grammar after the walk of the host tree (depth + 1, up to `maxInjectionDepth`). `descend: true`: the host node is also handled and its children walked; otherwise it is skipped. Lines of injected occurrences are counted in the host file.",
+    "postWalk": [
+      {
+        "grammars": [
+          "css",
+          "scss",
+          "less"
+        ],
+        "pattern": "url\\(\\s*['\"]?([^'\")\\s]+)['\"]?\\s*\\)",
+        "flags": "g",
+        "group": 1,
+        "action": "explicit",
+        "grammarArgument": false,
+        "kind": "link",
+        "note": "Unquoted url(...) not always recognised by the grammar; run on the full text of the stylesheet after its walk."
+      }
+    ],
+    "fallback": {
+      "when": "No grammar for the extension is loadable, parsing fails, or the text is longer than `maxSyntaxBytes`. Only applies to files that have a grammar id in `extensions`.",
+      "patterns": [
+        {
+          "pattern": "!?\\[[^\\]]*\\]\\(\\s*<?([^)\\s>]+)>?(?:\\s+\"[^\"]*\")?\\s*\\)",
+          "flags": "g",
+          "group": 1,
+          "action": "explicit",
+          "kind": "link"
+        },
+        {
+          "pattern": "\\b(?:href|src)\\s*=\\s*[\"']([^\"']+)[\"']",
+          "flags": "gi",
+          "group": 1,
+          "action": "explicit",
+          "kind": "link"
+        }
+      ]
+    }
+  },
+  "handlers": [
+    {
+      "id": "markdown-link",
+      "nodeType": "link_destination",
+      "action": "explicit",
+      "value": "unwrap",
+      "kind": "link",
+      "note": "Markdown inline links, images and reference definitions."
+    },
+    {
+      "id": "code-span",
+      "nodeType": "code_span",
+      "action": "mentions",
+      "kind": "mention"
+    },
+    {
+      "id": "attribute",
+      "nodeType": "attribute",
+      "action": "attribute",
+      "note": "HTML, XML, SVG, Vue, Svelte, Astro. See `attributes`."
+    },
+    {
+      "id": "css-url",
+      "nodeType": "call_expression",
+      "grammars": [
+        "css"
+      ],
+      "when": "first named child text is `url`",
+      "action": "explicit",
+      "value": "text of the second named child, outer `(` and `)` removed, then unquote",
+      "grammarArgument": false,
+      "kind": "link"
+    },
+    {
+      "id": "rust-mod",
+      "nodeType": "mod_item",
+      "grammars": [
+        "rust"
+      ],
+      "when": "no `body` field",
+      "action": "rustModule",
+      "kind": "import"
+    },
+    {
+      "id": "python-import",
+      "nodeTypes": [
+        "import_statement",
+        "import_from_statement"
+      ],
+      "grammars": [
+        "python"
+      ],
+      "action": "pythonImport",
+      "kind": "import"
+    },
+    {
+      "id": "comment",
+      "nodeTypePattern": {
+        "pattern": "^comment$|_comment$"
+      },
+      "action": "mentions",
+      "kind": "mention"
+    },
+    {
+      "id": "string",
+      "nodeTypePattern": {
+        "pattern": "(^|_)(string|str|literal_string|raw_string|template_string|string_literal|string_value|string_scalar|double_quote_scalar|single_quote_scalar|interpreted_string_literal|raw_string_literal|quoted_attribute_value|attribute_value|system_lib_string|uri|url|path|file_path|import_path)$",
+        "exclude": "(_|^)(content|fragment|start|end|delimiter)$"
+      },
+      "action": "string",
+      "value": "stringValue",
+      "rule": "If the value is undefined, the node is NOT consumed (children are visited). Otherwise: explicit context or loader argument → `explicit` with the grammar argument; else → `weak`.",
+      "kind": "see referenceKinds.strings"
+    }
+  ],
+  "strings": {
+    "stringValue": "undefined when a named child type matches `interpolation`; else unquote(text), kept only if non-empty, at most `maxStringLength` characters and without CR/LF.",
+    "interpolation": {
+      "pattern": "substitution|interpolation"
+    },
+    "explicitContext": {
+      "pattern": "(^|_)(import|imports|include|require|export|use|using|mod|source|load|link|links|href|url|uri|path|module|from|extends|inherit|partial|embed|insert|input|preproc_include)(_|$)",
+      "rule": "Tested on the node types of the 4 nearest ancestors (parent first). Note: root types such as `module` (Python) and `source_file` (Rust, Go) match, so top-level strings within 4 levels are explicit."
+    },
+    "loaderCall": {
+      "pattern": "(^|[.:])(import|require|require_relative|require_once|include|include_once|load|loadfile|dofile|source|use|import_module|importScripts)$",
+      "rule": "Among the 3 nearest ancestors, the FIRST whose type matches `callTypes` decides: callee = field `function`, else `name`, else `macro`, else first named child; loader argument iff the callee is not the string node itself and its text matches. Later ancestors are not examined."
+    },
+    "callTypes": {
+      "pattern": "^(call_expression|call|function_call|method_call|method_invocation|invocation_expression|command|macro_invocation)$"
+    }
+  },
+  "attributes": {
+    "name": "lower-cased text of the first named child whose type ends with `attribute_name`",
+    "valueNode": {
+      "pattern": "attribute_value|string",
+      "rule": "first named child whose type matches; value = unquote(text)"
+    },
+    "linkAttributes": [
+      "href",
+      "src",
+      "srcset",
+      "action",
+      "formaction",
+      "poster",
+      "data",
+      "cite",
+      "manifest",
+      "background",
+      "longdesc",
+      "usemap",
+      "xlink:href",
+      "imagesrcset",
+      "codebase",
+      "archive",
+      "profile",
+      "icon",
+      "content"
+    ],
+    "cases": [
+      {
+        "when": "name ends with `srcset`",
+        "rule": "split the value on `,`; for each part, trim and take the text before the first whitespace → explicit",
+        "kind": "link"
+      },
+      {
+        "when": "name is `content`",
+        "pattern": "url\\s*=\\s*([^;\\s]+)",
+        "flags": "i",
+        "group": 1,
+        "rule": "first match only → explicit; nothing otherwise",
+        "kind": "link"
+      },
+      {
+        "when": "name is `style`",
+        "pattern": "url\\(\\s*['\"]?([^'\")]+)['\"]?\\s*\\)",
+        "flags": "g",
+        "group": 1,
+        "rule": "every match → explicit",
+        "kind": "link"
+      },
+      {
+        "when": "name is in `linkAttributes` or ends with `:href`",
+        "rule": "explicit(value)",
+        "kind": "link"
+      },
+      {
+        "when": "otherwise",
+        "rule": "weak(value)",
+        "kind": "mention"
+      }
+    ],
+    "grammarArgument": false
+  },
+  "mentions": {
+    "pattern": "(?:^|[\\s`'\"(<[])((?:\\.{1,2}\\/|\\/)?[\\w@~.-]+(?:\\/[\\w@~.-]+)*\\.[a-z][a-z0-9]{0,7})(?=$|[\\s`'\")>\\],;:#?])",
+    "flags": "gi",
+    "group": 1,
+    "action": "weak",
+    "note": "Free text of comments and code spans: every match becomes a weak reference."
+  },
+  "text": {
+    "unquote": [
+      {
+        "pattern": "^r#*\"([\\s\\S]*)\"#*$",
+        "group": 1,
+        "note": "Rust raw string"
+      },
+      {
+        "pattern": "^[a-zA-Z]{0,2}([\"'`])([\\s\\S]*)\\1$",
+        "group": 2,
+        "thenStrip": "^\"\"|\"\"$",
+        "note": "prefixed or plain quoted string; Python triple quotes reduced by stripping one leading and one trailing `\"\"`"
+      },
+      {
+        "pattern": "^<[^<>]+>$",
+        "slice": [
+          1,
+          -1
+        ],
+        "note": "C system include `<stdio.h>`"
+      }
+    ],
+    "unquoteRule": "Trim, then apply the first matching entry; otherwise the trimmed text.",
+    "unwrap": "trim, then remove one leading `<` and one trailing `>`",
+    "scheme": {
+      "pattern": "^[a-z][a-z0-9+.-]*:",
+      "flags": "i"
+    },
+    "looksLikePath": {
+      "rule": "false if empty, longer than `maxPathLength`, containing whitespace, matching `scheme`, starting with `//` or `#`; false unless it matches `allowed`; then true iff the part before the first `?`/`#` contains `/` or ends with `extension`.",
+      "allowed": "^[\\w@~./%+-]+([?#].*)?$",
+      "extension": "\\.[a-z][a-z0-9]{0,7}$",
+      "extensionFlags": "i"
+    }
+  },
+  "resolution": {
+    "resolveTarget": [
+      "undefined if raw is empty, matches `scheme`, starts with `//` or `#`",
+      "clean = decodeURIComponent(raw cut at the first `?` or `#`), kept as is when decoding throws; undefined if empty",
+      "joined = clean starting with `/` ? normalize(clean without its first `/`) : join(dirname(from), clean)",
+      "return inRepo(joined without a trailing `/`)"
+    ],
+    "inRepo": "normalize(path) without trailing `/`; undefined when the result is `..`, starts with `../`, is `.` or is empty",
+    "explicit": [
+      "target = resolveTarget(file, raw); stop if undefined",
+      "relative = raw starts with `./`, `../` or `/`",
+      "candidates = [target, ...moduleVariants(target, grammar)]",
+      "if not relative and not looksLikePath(raw): add { to: candidates + rootVariants(raw, grammar), weak: true }   (bare specifier: `react`, `os`)",
+      "else if relative: add { to: candidates }",
+      "else: add { to: candidates + rootVariants(raw, grammar) }"
+    ],
+    "weak": [
+      "stop unless looksLikePath(raw)",
+      "target = resolveTarget(file, raw); stop if undefined",
+      "add { to: [target, ...rootVariants(raw)], weak: true }   (rootVariants without grammar: no module variants)"
+    ],
+    "grammarArgument": "Only string handlers pass the file grammar to `explicit` (module variants). Markdown links, attributes, CSS url() and fallback patterns call `explicit` without grammar.",
+    "moduleVariants": {
+      "rule": "None without grammar. Else, in order: compiled replacements of the extension (`compiled`); then target + each extension of the list; for style grammars, then dirname/_basename + each extension (Sass partials); then target/index + each extension.",
+      "compiled": {
+        ".js": [
+          ".ts",
+          ".tsx"
+        ],
+        ".jsx": [
+          ".tsx"
+        ],
+        ".mjs": [
+          ".mts"
+        ],
+        ".cjs": [
+          ".cts"
+        ]
+      },
+      "styleGrammars": [
+        "css",
+        "scss",
+        "less"
+      ],
+      "scriptExtensions": [
+        ".ts",
+        ".tsx",
+        ".d.ts",
+        ".js",
+        ".jsx",
+        ".mjs",
+        ".cjs",
+        ".mts",
+        ".cts",
+        ".json",
+        ".vue",
+        ".svelte",
+        ".astro"
+      ],
+      "styleExtensions": [
+        ".scss",
+        ".sass",
+        ".less",
+        ".css",
+        ".styl"
+      ],
+      "note": "Every non-style grammar uses `scriptExtensions` (C, Ruby, Go… included): `require_relative \"lib/x\"` gets no `.rb` candidate."
+    },
+    "rootVariants": "[] if raw starts with `.` or `/`; else target = resolveTarget(\"\", raw); target ? [target, ...moduleVariants(target, grammar)] : []",
+    "rustModule": [
+      "file = basename(path); base = file in [lib.rs, main.rs, mod.rs] ? dirname(path) : join(dirname(path), file without `.rs`)",
+      "to = [join(base, name + \".rs\"), join(base, name, \"mod.rs\")] filtered by inRepo; add { to } when not empty"
+    ],
+    "pythonImport": [
+      "For each named child: module = child.type == aliased_import ? its first named child : child; skip unless module.type matches `dotted_name|relative_import`.",
+      "dots = number of leading `.` of module.text; parts = the rest split on `.`, empty parts removed.",
+      "bases = dots ? [join(dir, `..` repeated dots-1 times)] : [dir, \"\"]   (dir = dirname(path), `.` for top level)",
+      "to = for each base: stem = join(base, ...parts) → [stem.py, stem.pyi, join(stem, __init__.py)], plus join(base, __init__.py) when dots and no parts.",
+      "If dots and no parts: to = [join(bases[0], __init__.py)].",
+      "valid = to filtered by inRepo; if not empty: add dots ? { to: valid } : { to: valid, weak: true }.",
+      "If the statement is import_from_statement: stem = dots ? join(bases[0], ...parts) : parts joined by `/`; for each `name` field child (aliased_import → first named child): p = inRepo(join(stem, ...name.split(`.`))); if p: add { to: [p.py, join(p, __init__.py)], weak: true }. Then stop (only the first module of a from-statement)."
+    ],
+    "add": [
+      "to = distinct candidates, order kept, without the file's own path; stop if empty",
+      "key = to joined by `\\n`; if a reference with this key exists, clear its `weak` when the new one is not weak, and stop",
+      "else store { to } or { to, weak: true }"
+    ],
+    "resultOrder": "references sorted by to[0] (localeCompare) in tatami-views; code-graph/1 fileAnalysis orders by line, then to[0], then kind"
+  },
+  "referenceKinds": {
+    "rule": "code-graph/1 `kind` of each raw reference, by the handler that produced its first occurrence (smallest line; same line: include < import < link < mention).",
+    "handlers": {
+      "markdown-link": "link",
+      "code-span": "mention",
+      "css-url": "link",
+      "rust-mod": "import",
+      "python-import": "import",
+      "comment": "mention",
+      "attribute": "see attributes.cases",
+      "fallback": "link",
+      "postWalk": "link"
+    },
+    "strings": {
+      "explicitContext": "the token (group 2 of `explicitContext`) of the NEAREST matching ancestor decides",
+      "contextTokens": {
+        "include": [
+          "include",
+          "preproc_include"
+        ],
+        "link": [
+          "link",
+          "links",
+          "href",
+          "url",
+          "uri",
+          "path",
+          "embed",
+          "insert",
+          "input",
+          "partial"
+        ],
+        "import": [
+          "import",
+          "imports",
+          "require",
+          "export",
+          "use",
+          "using",
+          "mod",
+          "source",
+          "load",
+          "module",
+          "from",
+          "extends",
+          "inherit"
+        ]
+      },
+      "loaderCall": "callee ending with `include` or `include_once` (after `.` or `:`) → include; any other loader → import",
+      "plain": "mention (weak string)"
+    },
+    "confidence": "Non-call references: `explicit` when not weak, `name` when weak. Calls: `import` (target found through an import of the file), `local` (same file), `name` (name only)."
+  },
+  "graph": {
+    "resolve": [
+      "A candidate resolves to itself when it is an indexed file.",
+      "Else, when it is a known directory: to `<dir>/index.html`, else `<dir>/index.md` (first indexed), else to the directory path itself (a directory without home page is not broken).",
+      "The target of a reference is the first candidate that resolves; none → unresolved."
+    ],
+    "directories": "Every ancestor directory of an indexed file, plus every non-hidden directory listed during the build, plus the root `\"\"`.",
+    "homeFiles": [
+      "index.html",
+      "index.md"
+    ],
+    "node": {
+      "links": "distinct resolved targets, sorted",
+      "backlinks": "sources whose candidates contain the path (or, for an index.html/index.md, its directory), keeping only sources having a reference whose target is exactly the path; the path itself excluded; sorted",
+      "broken": "first candidate of each unresolved, non-weak reference whose candidates are not all hidden; distinct, sorted"
+    },
+    "focus": {
+      "rule": "Unknown pivot → no node. BFS from the pivot (rank 0): a node of rank ≤ 0 adds its backlinks at rank-1; a node of rank ≥ 0 adds its links at rank+1; nodes at |rank| ≥ depth are not expanded; only indexed files are added; first rank wins. When `maxFiles` nodes are reached, `truncated` and the current expansion stops (the queue continues). Nodes sorted by rank, then path.",
+      "pivot": "trim leading and trailing `/`",
+      "defaultPivot": "`index.md`, then `index.html` of the folder (note: opposite order to `homeFiles`), else the first node of `query(folder, 2/100)`"
+    },
+    "query": {
+      "rule": "Documents under root (root itself, or prefix `root/`), whose directory depth relative to root is < depth + 1, sorted by depth then path; first `maxFiles` → nodes; `truncated` when more. `directories`: direct sub-directories of root containing at least one document, sorted."
+    },
+    "search": {
+      "rule": "Case-insensitive on the trimmed query; empty → []. Score: basename equal 0, basename prefix 1, basename contains 2, path contains 3, else excluded. Sort by score, path length, path; first `limit` (default 20) as { path, name }."
+    },
+    "limits": {
+      "graph": {
+        "depth": 2,
+        "maxFiles": 100
+      },
+      "focus": {
+        "depth": 2,
+        "maxFiles": 50
+      },
+      "clamp": "requested values that are integers ≥ 0 are capped by the project values; others take the project values; maxFiles is at least 1"
+    }
+  }
+}

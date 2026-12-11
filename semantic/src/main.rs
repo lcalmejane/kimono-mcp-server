@@ -1,3 +1,4 @@
+mod analysis;
 mod grammars;
 use embsearch_core::{Database, Embedder, Metric, ModelSpec};
 mod device;
@@ -19,9 +20,9 @@ use std::time::{Instant, UNIX_EPOCH};
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
-const INDEX_FORMAT_VERSION: &str = "kimono-semantic-v2";
+const INDEX_FORMAT_VERSION: &str = "kimono-semantic-v3";
 const CHUNKER_VERSION: &str =
-    "tree-sitter-0.25.10;c0.24.2;cpp0.23.4;go0.25.0;java0.23.5;js0.25.0;php0.25.1;py0.25.0;rs0.24.2;ts0.23.2;lines-v7";
+    "tree-sitter-0.27.2;c0.24.2;cpp0.23.4;go0.25.0;java0.23.5;js0.25.0;php0.25.2;py0.25.0;rs0.24.2;ts0.23.2;lines-v7;symbols-v1;links-v1";
 const DEFAULT_CHUNK_CHARS: usize = 500;
 const MAX_TREE_SITTER_BYTES: usize = 1024 * 1024;
 const MAX_SEARCH_CANDIDATES: usize = 4096;
@@ -254,6 +255,7 @@ fn load_embedder_with_progress(model: &Path) -> Result<Box<dyn Embedder>> {
 #[derive(Deserialize)]
 struct Document {
     path: String,
+    #[serde(default)]
     kind: String,
     content: String,
 }
@@ -261,6 +263,7 @@ struct Document {
 #[derive(Deserialize)]
 struct Request {
     operation: String,
+    #[serde(default)]
     model: PathBuf,
     #[serde(default)]
     cache: PathBuf,
@@ -281,6 +284,11 @@ struct Request {
     deleted_paths: Vec<String>,
     #[serde(default)]
     incremental: bool,
+    /// `analyze`: repository paths for call resolution (defaults to the documents).
+    files: Option<Vec<String>>,
+    /// `analyze`: symbols of files analysed earlier, for calls into files outside the batch.
+    #[serde(default)]
+    context: Vec<analysis::ContextFile>,
 }
 
 #[derive(Deserialize)]
@@ -299,6 +307,18 @@ struct Chunk {
     line: usize,
     text: String,
     hash: String,
+    /// Context header embedded with the passage (`path › container › symbol` and signature).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    context: String,
+}
+
+/// Text given to the embedder: the context header, then the passage.
+fn embedding_text(chunk: &Chunk) -> String {
+    if chunk.context.is_empty() {
+        chunk.text.clone()
+    } else {
+        format!("{}\n{}", chunk.context, chunk.text)
+    }
 }
 
 #[derive(Default, Deserialize, Serialize)]
@@ -390,9 +410,29 @@ fn chunk_documents(documents: Vec<Document>, policy: PassagePolicy) -> BTreeMap<
             .extension()
             .and_then(|value| value.to_str())
             .is_some_and(|value| grammars::language_for(&value.to_ascii_lowercase()).is_some());
+        // One syntax tree per file: definition lines, symbols and passage headers (A1).
+        let analysed = analysis::parse_document(&document.path, &document.content);
         let syntax_lines = (code || json || parsed)
-            .then(|| syntax_definition_lines(&document.path, &document.content))
+            .then(|| match &analysed {
+                Some((_, tree)) if document.content.len() <= MAX_TREE_SITTER_BYTES => {
+                    let extension = Path::new(&document.path)
+                        .extension()
+                        .and_then(|value| value.to_str())
+                        .unwrap_or("")
+                        .to_ascii_lowercase();
+                    definition_lines(tree, &document.content, official_language(&extension).is_none())
+                }
+                _ => syntax_definition_lines(&document.path, &document.content),
+            })
             .flatten();
+        let symbols = analysed
+            .map(|(grammar, tree)| analysis::symbols_of(grammar, &tree, &document.content))
+            .unwrap_or_default();
+        let symbol_lines: BTreeSet<usize> = symbols
+            .iter()
+            .filter(|symbol| analysis::opens_passage(&symbol.kind))
+            .map(|symbol| symbol.range.start)
+            .collect();
         let mut text = String::new();
         let mut start = 1;
         let mut passages = Vec::new();
@@ -403,6 +443,7 @@ fn chunk_documents(documents: Vec<Document>, policy: PassagePolicy) -> BTreeMap<
                 return;
             }
             passages.push(Chunk {
+                context: String::new(),
                 path: document.path.clone(),
                 kind: document.kind.clone(),
                 line,
@@ -411,11 +452,12 @@ fn chunk_documents(documents: Vec<Document>, policy: PassagePolicy) -> BTreeMap<
             });
         };
         for (line, value) in document.content.lines().enumerate() {
-            let definition_start = if let Some(lines) = &syntax_lines {
-                lines.contains(&(line + 1))
-            } else {
-                code && is_definition_start(value)
-            };
+            let definition_start = symbol_lines.contains(&(line + 1))
+                || if let Some(lines) = &syntax_lines {
+                    lines.contains(&(line + 1))
+                } else {
+                    code && is_definition_start(value)
+                };
             if definition_start {
                 emit(&mut text, start);
             }
@@ -443,10 +485,12 @@ fn chunk_documents(documents: Vec<Document>, policy: PassagePolicy) -> BTreeMap<
             }
         }
         emit(&mut text, start);
-        for (ordinal, chunk) in coalesce_small_chunks(passages, policy)
+        for (ordinal, mut chunk) in coalesce_small_chunks(passages, policy)
             .into_iter()
             .enumerate()
         {
+            chunk.context = analysis::passage_context(&document.path, &symbols, chunk.line);
+            chunk.hash = hash(embedding_text(&chunk).as_bytes());
             result.insert(format!("{}#{ordinal}", document.path), chunk);
         }
     }
@@ -504,13 +548,9 @@ fn has_chunk_content(text: &str) -> bool {
         .any(|value| value.is_alphanumeric() || value == '_')
 }
 
-fn syntax_definition_lines(path: &str, content: &str) -> Option<BTreeSet<usize>> {
-    if content.len() > MAX_TREE_SITTER_BYTES {
-        return None;
-    }
-    let extension = Path::new(path).extension()?.to_str()?.to_ascii_lowercase();
-    let mut third_party = false;
-    let language: tree_sitter::Language = match extension.as_str() {
+/// Grammars matched before the third-party table (`grammars.rs`), by lower-case extension.
+fn official_language(extension: &str) -> Option<tree_sitter::Language> {
+    Some(match extension {
         "agda" => tree_sitter_agda::LANGUAGE.into(),
         "c" | "h" => tree_sitter_c::LANGUAGE.into(),
         "css" => tree_sitter_css::LANGUAGE.into(),
@@ -537,14 +577,33 @@ fn syntax_definition_lines(path: &str, content: &str) -> Option<BTreeSet<usize>>
         "sh" | "bash" | "zsh" | "ksh" => tree_sitter_bash::LANGUAGE.into(),
         "ts" | "mts" | "cts" => tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into(),
         "tsx" => tree_sitter_typescript::LANGUAGE_TSX.into(),
-        other => {
-            third_party = true;
-            grammars::language_for(other)?
-        }
+        _ => return None,
+    })
+}
+
+fn syntax_definition_lines(path: &str, content: &str) -> Option<BTreeSet<usize>> {
+    if content.len() > MAX_TREE_SITTER_BYTES {
+        return None;
+    }
+    let extension = Path::new(path).extension()?.to_str()?.to_ascii_lowercase();
+    let official = official_language(&extension);
+    let third_party = official.is_none();
+    let language = match official {
+        Some(language) => language,
+        None => grammars::language_for(&extension)?,
     };
     let mut parser = tree_sitter::Parser::new();
     parser.set_language(&language).ok()?;
     let tree = parser.parse(content, None)?;
+    definition_lines(&tree, content, third_party)
+}
+
+/// Lines that open a definition in an error-free syntax tree.
+fn definition_lines(
+    tree: &tree_sitter::Tree,
+    content: &str,
+    third_party: bool,
+) -> Option<BTreeSet<usize>> {
     let root = tree.root_node();
     if root.has_error() {
         return None;
@@ -1182,10 +1241,11 @@ fn execute(
         .iter()
         .filter(|(id, chunk)| !reuse || previous_hashes.get(*id) != Some(&chunk.hash))
         .collect();
-    let texts: Vec<&str> = updates
+    let embedded_texts: Vec<String> = updates
         .iter()
-        .map(|(_, chunk)| chunk.text.as_str())
+        .map(|(_, chunk)| embedding_text(chunk))
         .collect();
+    let texts: Vec<&str> = embedded_texts.iter().map(String::as_str).collect();
     // The index is built in memory and only persisted after full success, so an
     // interrupted run leaves the published generation untouched.
     let mut db = if reuse {
@@ -1408,6 +1468,33 @@ fn execute(
     }))
 }
 
+/// `analyze`: one `code-graph/1` `fileAnalysis` per document (no model needed).
+fn analyze_documents(request: &Request) -> Result<serde_json::Value> {
+    let valid = |path: &str| {
+        !path.is_empty()
+            && !path.starts_with('/')
+            && !path.ends_with('/')
+            && !path.contains(['#', '\0'])
+            && path.split('/').all(|segment| !segment.is_empty() && segment != "." && segment != "..")
+    };
+    if let Some(path) = request
+        .documents
+        .iter()
+        .map(|document| document.path.as_str())
+        .chain(request.files.iter().flatten().map(String::as_str))
+        .find(|path| !valid(path))
+    {
+        return Err(format!("Invalid repository-relative path: {path}").into());
+    }
+    let documents: Vec<analysis::Document> = request
+        .documents
+        .iter()
+        .map(|document| analysis::Document { path: &document.path, content: &document.content })
+        .collect();
+    let analyses = analysis::analyze(&documents, request.files.as_deref(), &request.context);
+    Ok(serde_json::json!({ "analyses": analyses }))
+}
+
 fn valid_generation(value: &str) -> bool {
     value.starts_with("store-")
         && value.len() == 30
@@ -1453,6 +1540,9 @@ fn run_worker(model: PathBuf) -> Result<()> {
             }
             let request: Request =
                 serde_json::from_reader(BufReader::new(fs::File::open(request_path)?))?;
+            if request.operation == "analyze" {
+                return analyze_documents(&request);
+            }
             if request.model != model {
                 return Err("Worker request model does not match the initialized model".into());
             }
@@ -1512,6 +1602,10 @@ fn main() {
             return Ok(());
         }
         let request: Request = serde_json::from_reader(BufReader::new(fs::File::open(path)?))?;
+        if request.operation == "analyze" {
+            println!("{}", serde_json::to_string(&analyze_documents(&request)?)?);
+            return Ok(());
+        }
         let selection = device::select(&request.model)?;
         let runtime = configure_runtime(&request.model, &selection.execution_provider)?;
         eprintln!(
@@ -1607,6 +1701,7 @@ mod tests {
     #[test]
     fn hot_index_estimate_accounts_for_vectors_and_corpus_metadata() {
         let chunk = Chunk {
+            context: String::new(),
             path: "src/lib.rs".into(),
             kind: "code".into(),
             line: 1,
@@ -1621,6 +1716,29 @@ mod tests {
         let estimate = estimated_index_bytes(&state, 8);
         assert!(estimate >= 8 * 4 + 64);
         assert!(estimate > estimated_index_bytes(&State::default(), 8));
+    }
+
+    #[test]
+    fn passages_follow_symbols_and_embed_a_context_header() {
+        let content = "export class Greeter {\n  greet(name: string): string {\n    return b(name);\n  }\n}\n\n# not markdown\n";
+        let produced = chunks(vec![Document {
+            path: "src/greeter.ts".into(),
+            kind: "code".into(),
+            content: content.into(),
+        }]);
+        let passages: Vec<&Chunk> = produced.values().collect();
+        assert!(passages.iter().all(|chunk| chunk.context.starts_with("src/greeter.ts")));
+        let class = passages.iter().find(|chunk| chunk.text.contains("class Greeter")).unwrap();
+        assert!(class.context.starts_with("src/greeter.ts \u{203a} Greeter"), "{}", class.context);
+        assert_eq!(embedding_text(class), format!("{}\n{}", class.context, class.text));
+        assert_eq!(class.hash, hash(embedding_text(class).as_bytes()));
+        let markdown = chunks(vec![Document {
+            path: "docs/guide.md".into(),
+            kind: "document".into(),
+            content: "# Guide\n\nIntro.\n\n## Install\n\nRun it.\n".into(),
+        }]);
+        let install = markdown.values().find(|chunk| chunk.text.contains("Run it")).unwrap();
+        assert_eq!(install.context, "docs/guide.md \u{203a} Guide");
     }
 
     #[test]
@@ -1855,7 +1973,7 @@ mod tests {
         }]);
         assert_eq!(result.len(), 1);
         assert_eq!(result["src/types.ts#0"].text, content);
-        assert_eq!(result["src/types.ts#0"].hash, hash(content.as_bytes()));
+        assert_eq!(result["src/types.ts#0"].hash, hash(embedding_text(&result["src/types.ts#0"]).as_bytes()));
     }
 
     #[test]
@@ -1911,7 +2029,7 @@ mod tests {
         for chunk in result.values() {
             assert!(has_chunk_content(&chunk.text));
             assert!(chunk.text.chars().count() <= MAX_CHUNK_CHARS);
-            assert_eq!(chunk.hash, hash(chunk.text.as_bytes()));
+            assert_eq!(chunk.hash, hash(embedding_text(chunk).as_bytes()));
         }
         let result = chunks(vec![Document {
             path: "symbols.txt".into(),
