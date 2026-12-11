@@ -22,7 +22,9 @@ import { searchCacheFor, type SearchResult } from './search-cache.js';
 import { EMBEDDING_POLICIES } from './embedding-models.js';
 import { buildStructure } from './structure.js';
 import { loadTypeResolver } from './structure-types.js';
-import { GRAPH_TOOL, graphToolsFor } from './graph-tools.js';
+import { GRAPH_TOOL, graphToolsFor, SNAPSHOT_ID } from './graph-tools.js';
+import { pack, validatePack } from './pack.js';
+import type { CodeSymbol } from './graph/index.js';
 
 export interface RuntimeRequestContext {
   gitProfile?: GitReadProfile | null;
@@ -33,6 +35,10 @@ export interface RuntimeRequestContext {
 /** K4 additions to aikido_search and aikido_file (budgeted on their own in tests/server.test.ts). */
 export const CODE_SEARCH_PROPERTIES = { snap: { enum: ['symbol'] }, expand: { enum: ['graph'] } } as const;
 export const CODE_FILE_PROPERTIES = { detail: { enum: ['signatures'] } } as const;
+/** K7 `pack` (E1) on aikido_search, budgeted on its own in tests/server.test.ts. */
+export const PACK_SEARCH_PROPERTIES = {
+  pack: { type: 'boolean', description: 'One query: symbols, signatures, text, callers, neighbours in maxBytes.' },
+} as const;
 
 export const SEARCH_PROPERTIES = {
   ...RETRIEVAL_PROPERTIES,
@@ -49,6 +55,7 @@ export const SEARCH_PROPERTIES = {
   kind: { type: 'string', enum: ['command', 'agent', 'skill', 'workflow', 'knowledge'] },
   limit: { type: 'integer', minimum: 1, maximum: 100, default: 25, description: 'Hits per query.' },
   ...CODE_SEARCH_PROPERTIES,
+  ...PACK_SEARCH_PROPERTIES,
 };
 
 /** PIL-43 work session additions to aikido_snapshot; budgeted on their own (they postdate the v0.6.0 baseline). */
@@ -290,7 +297,19 @@ class RuntimeTools {
     if (name === 'aikido_graph') {
       return snapshotsFor(this.knowledge).withResolvedSnapshot(text(input, 'snapshotId'), async (snapshot, used, source) =>
       {
-        const result = await graphToolsFor(this.knowledge).call(snapshot, input);
+        const tools = graphToolsFor(this.knowledge);
+        // since=<snapshotId> (K7): keep that earlier snapshot open during the call when it still is (exact texts).
+        let result: string | undefined;
+        if (input.operation === 'impact' && typeof input.since === 'string' && SNAPSHOT_ID.test(input.since) && input.since !== used) {
+          let inner: { value?: string; error?: unknown } | undefined;
+          try {
+            inner = await snapshotsFor(this.knowledge).withSnapshot(input.since, (older: KnowledgeSnapshot) =>
+              tools.call(snapshot, input, older).then(value => ({ value }), (error: unknown) => ({ error })));
+          } catch { /* closed or unknown: its cached graph, if any, is used below */ }
+          if (inner && 'error' in inner) throw inner.error;
+          result = inner?.value;
+        }
+        result ??= await tools.call(snapshot, input);
         // find answers the bare tatami-views searchResult array (no envelope); objects carry the snapshotId used.
         return input.operation === 'find' ? result : withSnapshotId(result, used, source);
       });
@@ -311,6 +330,26 @@ class RuntimeTools {
               availability = { error: status.error ?? 'Semantic index is preparing. Poll aikido_index status; lexical search remains available.',
                 index: source.status() };
             }
+          }
+        }
+        if (name === 'aikido_search' && input.pack !== undefined) {
+          validatePack(input);
+          const { pack: packed, ...rest } = input;
+          input = rest;
+          if (packed === true) {
+            integer(rest, 'maxBytes', 16384, 2048, 262144);
+            integer(rest, 'limit', 8, 1, 100);
+            return JSON.stringify(await pack(rest, {
+              graph: await graphToolsFor(this.knowledge).graphFor(snapshot),
+              search: options => runtime.execute('aikido_search', options, {}, availability),
+              read: async file => {
+                try {
+                  const { entry, content } = await snapshot.knowledge.read(file);
+                  return entry.metadata || content.includes('\0') ? undefined : content;
+                } catch { return undefined; }
+              },
+              symbols: (file, content) => runtime.retrieval.code!.symbols(file, content) as Promise<readonly CodeSymbol[] | undefined>,
+            }));
           }
         }
         const result = await runtime.execute(name, input, {}, availability);
