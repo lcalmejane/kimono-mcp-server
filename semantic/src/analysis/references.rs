@@ -579,7 +579,11 @@ pub fn explicit_candidates(
     let relative = raw.starts_with("./") || raw.starts_with("../") || raw.starts_with('/');
     let mut candidates = module_variants(&target, grammar);
     candidates.insert(0, target);
-    if !relative && !looks_like_path(raw, rules().limits.max_path_length) {
+    // Bare specifier (`react`, `os`, or a scoped package `@scope/name/sub.js` in code): weak, never said broken.
+    if !relative
+        && (!looks_like_path(raw, rules().limits.max_path_length)
+            || (grammar.is_some() && scoped_package(raw)))
+    {
         candidates.extend(root_variants(raw, grammar));
         return Some((candidates, true));
     }
@@ -587,6 +591,57 @@ pub fn explicit_candidates(
         candidates.extend(root_variants(raw, grammar));
     }
     Some((candidates, false))
+}
+
+/// npm scoped package specifier: `@scope/name` followed by anything (`@modelcontextprotocol/sdk/types.js`). An alias
+/// such as `@/components/x` has no scope name and stays a path.
+pub fn scoped_package(raw: &str) -> bool {
+    let Some(rest) = raw.strip_prefix('@') else {
+        return false;
+    };
+    let mut parts = rest.splitn(3, '/');
+    let valid = |part: &str| {
+        !part.is_empty()
+            && part
+                .chars()
+                .next()
+                .is_some_and(|c| c.is_ascii_alphanumeric())
+            && part
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+    };
+    matches!((parts.next(), parts.next()), (Some(scope), Some(name)) if valid(scope) && valid(name))
+}
+
+#[cfg(test)]
+mod scoped_tests {
+    use super::*;
+
+    #[test]
+    fn scoped_package_imports_are_bare_specifiers() {
+        assert!(scoped_package("@modelcontextprotocol/sdk/types.js"));
+        assert!(scoped_package("@types/node"));
+        assert!(!scoped_package("@/components/button"));
+        assert!(!scoped_package("./@scope/x.js"));
+        assert!(!scoped_package("@scope"));
+        let (candidates, weak) = explicit_candidates(
+            "src/server.ts",
+            "@modelcontextprotocol/sdk/types.js",
+            Some("typescript.typescript"),
+        )
+        .unwrap();
+        assert!(weak, "{candidates:?}");
+        let (_, weak) = explicit_candidates(
+            "src/server.ts",
+            "./graph/index.js",
+            Some("typescript.typescript"),
+        )
+        .unwrap();
+        assert!(!weak);
+        // Without grammar (Markdown links, attributes), a path starting with `@` stays explicit.
+        let (_, weak) = explicit_candidates("docs/a.md", "@scope/name/page.md", None).unwrap();
+        assert!(!weak);
+    }
 }
 
 /// `mod name;` → `name.rs` or `name/mod.rs`, next to the module file.
