@@ -1,0 +1,154 @@
+{
+  "schema": "code-graph/1",
+  "source": "tatami-views src/core/graph.ts LinkIndex (tests/parity)",
+  "files": [
+    "go.mod",
+    "internal/util/util.go",
+    "main.go",
+    "static/index.html",
+    "templates/base.tmpl"
+  ],
+  "nodes": [
+    {
+      "path": "go.mod",
+      "links": [],
+      "backlinks": [],
+      "broken": [
+        "example.com/app"
+      ]
+    },
+    {
+      "path": "internal/util/util.go",
+      "links": [],
+      "backlinks": [],
+      "broken": []
+    },
+    {
+      "path": "main.go",
+      "links": [
+        "static/index.html",
+        "templates/base.tmpl"
+      ],
+      "backlinks": [],
+      "broken": [
+        "example.com/app/internal/util"
+      ]
+    },
+    {
+      "path": "static/index.html",
+      "links": [],
+      "backlinks": [
+        "main.go"
+      ],
+      "broken": []
+    },
+    {
+      "path": "templates/base.tmpl",
+      "links": [],
+      "backlinks": [
+        "main.go"
+      ],
+      "broken": []
+    }
+  ],
+  "tree": {
+    "root": "",
+    "directories": [
+      "internal",
+      "static"
+    ],
+    "nodes": [
+      {
+        "path": "go.mod",
+        "links": [],
+        "backlinks": [],
+        "broken": [
+          "example.com/app"
+        ]
+      },
+      {
+        "path": "main.go",
+        "links": [
+          "static/index.html",
+          "templates/base.tmpl"
+        ],
+        "backlinks": [],
+        "broken": [
+          "example.com/app/internal/util"
+        ]
+      },
+      {
+        "path": "static/index.html",
+        "links": [],
+        "backlinks": [
+          "main.go"
+        ],
+        "broken": []
+      },
+      {
+        "path": "internal/util/util.go",
+        "links": [],
+        "backlinks": [],
+        "broken": []
+      }
+    ],
+    "truncated": false,
+    "limits": {
+      "depth": 2,
+      "maxFiles": 100
+    }
+  },
+  "focus": [
+    {
+      "focus": "main.go",
+      "nodes": [
+        {
+          "path": "main.go",
+          "links": [
+            "static/index.html",
+            "templates/base.tmpl"
+          ],
+          "backlinks": [],
+          "broken": [
+            "example.com/app/internal/util"
+          ],
+          "rank": 0
+        },
+        {
+          "path": "static/index.html",
+          "links": [],
+          "backlinks": [
+            "main.go"
+          ],
+          "broken": [],
+          "rank": 1
+        },
+        {
+          "path": "templates/base.tmpl",
+          "links": [],
+          "backlinks": [
+            "main.go"
+          ],
+          "broken": [],
+          "rank": 1
+        }
+      ],
+      "truncated": false,
+      "limits": {
+        "depth": 2,
+        "maxFiles": 50
+      }
+    }
+  ],
+  "search": [
+    {
+      "query": "util",
+      "results": [
+        {
+          "path": "internal/util/util.go",
+          "name": "util.go"
+        }
+      ]
+    }
+  ]
+}

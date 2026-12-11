@@ -1,0 +1,128 @@
+{
+  "schema": "code-graph/1",
+  "status": {
+    "references": "generated from tatami-views extractLinks by tests/parity (kind, confidence and line per rules/links.json referenceKinds)",
+    "symbols": "hand-written: expected output of lot K2 (tree-sitter definitions)",
+    "calls": "hand-written: expected output of lot K2 (references of kind call)"
+  },
+  "analysis": {
+    "path": "main.py",
+    "language": "python",
+    "symbols": [
+      {
+        "name": "INPUT",
+        "kind": "constant",
+        "range": {
+          "start": 5,
+          "end": 5
+        }
+      },
+      {
+        "name": "main",
+        "kind": "function",
+        "range": {
+          "start": 8,
+          "end": 9
+        },
+        "signature": "def main()"
+      }
+    ],
+    "references": [
+      {
+        "to": [
+          "os.py",
+          "os.pyi",
+          "os/__init__.py"
+        ],
+        "kind": "import",
+        "confidence": "name",
+        "line": 1,
+        "weak": true
+      },
+      {
+        "to": [
+          "pkg/core.py",
+          "pkg/core.pyi",
+          "pkg/core/__init__.py"
+        ],
+        "kind": "import",
+        "confidence": "name",
+        "line": 2,
+        "weak": true
+      },
+      {
+        "to": [
+          "pkg/sub.py",
+          "pkg/sub.pyi",
+          "pkg/sub/__init__.py"
+        ],
+        "kind": "import",
+        "confidence": "name",
+        "line": 3,
+        "weak": true
+      },
+      {
+        "to": [
+          "pkg/sub/helpers.py",
+          "pkg/sub/helpers/__init__.py"
+        ],
+        "kind": "import",
+        "confidence": "name",
+        "line": 3,
+        "weak": true
+      },
+      {
+        "to": [
+          "assets/input.txt",
+          "assets/input.txt.ts",
+          "assets/input.txt.tsx",
+          "assets/input.txt.d.ts",
+          "assets/input.txt.js",
+          "assets/input.txt.jsx",
+          "assets/input.txt.mjs",
+          "assets/input.txt.cjs",
+          "assets/input.txt.mts",
+          "assets/input.txt.cts",
+          "assets/input.txt.json",
+          "assets/input.txt.vue",
+          "assets/input.txt.svelte",
+          "assets/input.txt.astro",
+          "assets/input.txt/index.ts",
+          "assets/input.txt/index.tsx",
+          "assets/input.txt/index.d.ts",
+          "assets/input.txt/index.js",
+          "assets/input.txt/index.jsx",
+          "assets/input.txt/index.mjs",
+          "assets/input.txt/index.cjs",
+          "assets/input.txt/index.mts",
+          "assets/input.txt/index.cts",
+          "assets/input.txt/index.json",
+          "assets/input.txt/index.vue",
+          "assets/input.txt/index.svelte",
+          "assets/input.txt/index.astro"
+        ],
+        "kind": "import",
+        "confidence": "explicit",
+        "line": 5
+      },
+      {
+        "to": [
+          "pkg/core.py#compute"
+        ],
+        "kind": "call",
+        "confidence": "import",
+        "line": 9,
+        "from": "main"
+      },
+      {
+        "to": [
+          "pkg/sub/helpers.py#run"
+        ],
+        "kind": "call",
+        "confidence": "import",
+        "line": 9,
+        "from": "main"
+      }
+    ]
+  }
+}

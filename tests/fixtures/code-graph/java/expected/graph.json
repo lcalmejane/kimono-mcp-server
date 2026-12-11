@@ -1,0 +1,125 @@
+{
+  "schema": "code-graph/1",
+  "source": "tatami-views src/core/graph.ts LinkIndex (tests/parity)",
+  "files": [
+    "config/app.properties",
+    "docs/design.md",
+    "src/com/acme/App.java",
+    "src/com/acme/util/Helper.java"
+  ],
+  "nodes": [
+    {
+      "path": "config/app.properties",
+      "links": [],
+      "backlinks": [
+        "src/com/acme/App.java"
+      ],
+      "broken": []
+    },
+    {
+      "path": "docs/design.md",
+      "links": [],
+      "backlinks": [
+        "src/com/acme/App.java"
+      ],
+      "broken": []
+    },
+    {
+      "path": "src/com/acme/App.java",
+      "links": [
+        "config/app.properties",
+        "docs/design.md"
+      ],
+      "backlinks": [],
+      "broken": []
+    },
+    {
+      "path": "src/com/acme/util/Helper.java",
+      "links": [],
+      "backlinks": [],
+      "broken": []
+    }
+  ],
+  "tree": {
+    "root": "",
+    "directories": [
+      "config",
+      "docs",
+      "src"
+    ],
+    "nodes": [
+      {
+        "path": "config/app.properties",
+        "links": [],
+        "backlinks": [
+          "src/com/acme/App.java"
+        ],
+        "broken": []
+      },
+      {
+        "path": "docs/design.md",
+        "links": [],
+        "backlinks": [
+          "src/com/acme/App.java"
+        ],
+        "broken": []
+      }
+    ],
+    "truncated": false,
+    "limits": {
+      "depth": 2,
+      "maxFiles": 100
+    }
+  },
+  "focus": [
+    {
+      "focus": "src/com/acme/App.java",
+      "nodes": [
+        {
+          "path": "src/com/acme/App.java",
+          "links": [
+            "config/app.properties",
+            "docs/design.md"
+          ],
+          "backlinks": [],
+          "broken": [],
+          "rank": 0
+        },
+        {
+          "path": "config/app.properties",
+          "links": [],
+          "backlinks": [
+            "src/com/acme/App.java"
+          ],
+          "broken": [],
+          "rank": 1
+        },
+        {
+          "path": "docs/design.md",
+          "links": [],
+          "backlinks": [
+            "src/com/acme/App.java"
+          ],
+          "broken": [],
+          "rank": 1
+        }
+      ],
+      "truncated": false,
+      "limits": {
+        "depth": 2,
+        "maxFiles": 50
+      }
+    }
+  ],
+  "search": [
+    {
+      "query": "helper",
+      "results": [
+        {
+          "path": "src/com/acme/util/Helper.java",
+          "name": "Helper.java"
+        }
+      ]
+    }
+  ]
+}

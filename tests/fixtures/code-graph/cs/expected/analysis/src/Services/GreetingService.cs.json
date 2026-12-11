@@ -1,0 +1,61 @@
+{
+  "schema": "code-graph/1",
+  "status": {
+    "references": "generated from tatami-views extractLinks by tests/parity (kind, confidence and line per rules/links.json referenceKinds)",
+    "symbols": "hand-written: expected output of lot K2 (tree-sitter definitions)",
+    "calls": "hand-written: expected output of lot K2 (references of kind call)"
+  },
+  "analysis": {
+    "path": "src/Services/GreetingService.cs",
+    "language": "c-sharp",
+    "symbols": [
+      {
+        "name": "App.Services",
+        "kind": "namespace",
+        "range": {
+          "start": 1,
+          "end": 12
+        }
+      },
+      {
+        "name": "IGreeter",
+        "kind": "interface",
+        "range": {
+          "start": 3,
+          "end": 6
+        },
+        "parent": "App.Services"
+      },
+      {
+        "name": "Greet",
+        "kind": "method",
+        "range": {
+          "start": 5,
+          "end": 5
+        },
+        "parent": "App.Services.IGreeter",
+        "signature": "string Greet(string name)"
+      },
+      {
+        "name": "GreetingService",
+        "kind": "class",
+        "range": {
+          "start": 8,
+          "end": 11
+        },
+        "parent": "App.Services"
+      },
+      {
+        "name": "Greet",
+        "kind": "method",
+        "range": {
+          "start": 10,
+          "end": 10
+        },
+        "parent": "App.Services.GreetingService",
+        "signature": "public string Greet(string name)"
+      }
+    ],
+    "references": []
+  }
+}

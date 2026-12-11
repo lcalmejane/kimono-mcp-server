@@ -1,0 +1,11 @@
+{
+  "schema": "code-graph/1",
+  "language": "c",
+  "description": "C: quoted includes (relative and nested), system include (looks like a path, reported broken by the current engine), broken include, comment mention, hidden header.",
+  "focus": [
+    "main.c"
+  ],
+  "search": [
+    "math"
+  ]
+}

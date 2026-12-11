@@ -55,6 +55,34 @@ immuable ; en créer un nouveau pour voir les changements de fichiers. La
 [référence de recherche](retrieval.fr.md) décrit les requêtes, budgets et
 reprises de résultats tronqués.
 
+`snapshotId` est facultatif : sans lui, Kimono utilise la session de travail
+liée par l'en-tête `x-kimono-work-session`, sinon votre snapshot vivant, et
+chaque réponse indique le `snapshotId` utilisé. Un orchestrateur ouvre une fois
+la session de la tâche et y lie les connexions de ses agents, qui n'appellent
+alors jamais `begin` ni `end`.
+Une session appartient à l'identité qui l'a ouverte : `status` ne montre que vos
+sessions (les autres sont comptées dans `otherSessions`) et `close` ne ferme que
+les vôtres. `KIMONO_WORK_ROOT_TEMPLATE` peut aussi lier `workRoot` au dossier de
+chaque principal (voir [recherche](retrieval.fr.md)).
+
+Options liées au code : `aikido_search` avec `snap: "symbol"` élargit chaque
+résultat à la fonction, la classe ou la section qui le contient (200 lignes au
+plus) et la nomme dans `symbols` ; `expand: "graph"` ajoute jusqu'à 5 voisins
+directs du graphe (`neighbors`) par fichier. `outline` d'`aikido_file` liste les
+symboles d'un fichier de code (`detail: "signatures"` ajoute leurs signatures).
+`aikido_graph` répond aux questions de structure (arbre, liens, rétroliens, liens
+cassés, focus, recherche, impact avec les tests atteints, changements `since` un
+snapshot ou une révision git, orphelins, cycles d'import, « où est implémenté
+X ») ; voir la [référence de recherche](retrieval.fr.md#graphe-du-code). Pour
+obtenir le contexte en un appel, `aikido_search` avec `pack: true` rend les
+symboles utiles, leurs signatures et leur texte, appelants et appelés et les
+voisins des fichiers dans `maxBytes` ([pack](retrieval.fr.md#contexte-en-un-appel--pack)).
+`rerank: true` demande à un cross-encoder optionnel de réordonner les 20
+premiers résultats d'une recherche `text`, `semantic` ou `hybrid` ; le modèle se
+télécharge une fois avec `aikido_models install`, et le champ `rerank` de la
+réponse dit s'il a été appliqué ([reranker](retrieval.fr.md#reranker-optionnel-d2) ;
+utile sur du français ou de la prose, pas sur du code).
+
 ## Structure du projet
 
 `aikido_structure` renvoie l'arbre des fichiers d'un snapshot en quelques centaines
@@ -78,7 +106,8 @@ et reflète le snapshot de l'appelant, overlay en attente compris.
   `{"v":"…","unchanged":true}`. Le changement d'un autre utilisateur apparaît au prochain
   `begin` de `aikido_snapshot`, et `v` change avec lui.
 
-Les types viennent d'une table intégrée couvrant tout ce que Kimono sait indexer, plus les
+Les types viennent du registre `ontology/1` (hiérarchique : `ts` est un `code`, une
+`function` est un `symbol`) couvrant tout ce que Kimono sait indexer, plus les
 fichiers courants non indexés (images, polices, archives, binaires…), chacun avec un libellé
 et un groupe (`code`, `doc`, `config`, `data`, `media`, `binary`…) utilisable pour
 l'affichage. `KIMONO_TYPES_FILE` (chemin JSON absolu) place vos propres règles en premier :
@@ -178,6 +207,13 @@ son propre cache. Le [guide de distribution](vscode-distribution.fr.md) décrit
 la construction de l'extension VS Code ; le README détaille la configuration du
 serveur, l'image GHCR publiée et son utilisation avec GitHub Copilot cloud
 agent ([français](../README.fr.md), [English](../README.md)).
+
+`KIMONO_TOOLS=agent` (ou l'en-tête `x-kimono-tools: agent`, qui peut seulement
+restreindre) liste seulement `aikido_snapshot` et les outils de recherche ; les outils masqués restent
+appelables. Chaque appel ajoute une ligne au journal d'appels
+(`KIMONO_CALL_LOG`, `off` pour le désactiver), qui ne contient jamais de
+requête, de chemin lu ni de contenu. Voir la
+[référence de recherche](retrieval.fr.md#profils-doutils).
 
 ## Limites et confidentialité
 

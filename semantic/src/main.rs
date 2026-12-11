@@ -1,8 +1,11 @@
+mod analysis;
 mod grammars;
 use embsearch_core::{Database, Embedder, Metric, ModelSpec};
 mod device;
 mod model;
+mod rerank;
 mod resources;
+mod worker;
 use model::load_embedder;
 use resources::Runtime;
 use serde::{Deserialize, Serialize};
@@ -10,21 +13,28 @@ use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::error::Error;
 use std::fs;
-use std::io::{BufRead, BufReader, BufWriter, Write};
+use std::io::{BufReader, BufWriter, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::sync_channel;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Instant, UNIX_EPOCH};
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
-const INDEX_FORMAT_VERSION: &str = "kimono-semantic-v2";
+/// Diagnostic line on stderr, tagged with the worker request running on this thread.
+macro_rules! diag {
+    ($($arg:tt)*) => { crate::worker::diagnostic(&format!($($arg)*)) };
+}
+
+const INDEX_FORMAT_VERSION: &str = "kimono-semantic-v3";
 const CHUNKER_VERSION: &str =
-    "tree-sitter-0.25.10;c0.24.2;cpp0.23.4;go0.25.0;java0.23.5;js0.25.0;php0.25.1;py0.25.0;rs0.24.2;ts0.23.2;lines-v7";
+    "tree-sitter-0.27.2;c0.24.2;cpp0.23.4;go0.25.0;java0.23.5;js0.25.0;php0.25.2;py0.25.0;rs0.24.2;ts0.23.2;lines-v7;symbols-v1;links-v1";
 const DEFAULT_CHUNK_CHARS: usize = 500;
 const MAX_TREE_SITTER_BYTES: usize = 1024 * 1024;
 const MAX_SEARCH_CANDIDATES: usize = 4096;
+/// Texts of one `embed` request (an `aikido_search` batch holds at most 20 queries).
+const MAX_EMBED_TEXTS: usize = 32;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct PassagePolicy {
@@ -78,7 +88,7 @@ fn configure_runtime(model: &Path, device: &str) -> Result<Runtime> {
         if !matches!(device, "auto" | "cpu") {
             return Err("The Model2Vec static backend runs on CPU; select auto or cpu".into());
         }
-        eprintln!(
+        diag!(
             "KIMONO_PROGRESS {}",
             serde_json::json!({"phase":"runtime_configured",
             "completed":0, "total":0, "executionProvider":"cpu",
@@ -98,7 +108,7 @@ fn configure_runtime(model: &Path, device: &str) -> Result<Runtime> {
         .with_execution_providers(providers)
         .with_global_thread_pool(options)
         .commit()?;
-    eprintln!(
+    diag!(
         "KIMONO_PROGRESS {}",
         serde_json::json!({"phase":"runtime_configured",
         "completed":0, "total":0, "executionProvider":device,
@@ -126,18 +136,32 @@ fn embedding_batches(texts: &[&str], batch: usize) -> Vec<Vec<usize>> {
     balanced
 }
 
+#[cfg(test)]
 fn embed_parallel<E: Embedder>(
     primary: &E,
     runtime: Runtime,
     texts: &[&str],
     factory: impl Fn() -> Result<E> + Sync,
+    consume: impl FnMut(usize, Option<Vec<f32>>) -> Result<()>,
+) -> Result<()> {
+    embed_parallel_cancellable(primary, runtime, texts, factory, consume, &AtomicBool::new(false))
+}
+
+/// Embeds `texts` on `runtime.workers` sessions. `cancel` is checked between batches: a cancelled run stops after
+/// the batches in progress and returns an error, so nothing is published.
+fn embed_parallel_cancellable<E: Embedder>(
+    primary: &E,
+    runtime: Runtime,
+    texts: &[&str],
+    factory: impl Fn() -> Result<E> + Sync,
     mut consume: impl FnMut(usize, Option<Vec<f32>>) -> Result<()>,
+    cancel: &AtomicBool,
 ) -> Result<()> {
     let total = texts.len();
     let started = Instant::now();
     let batches = embedding_batches(texts, runtime.batch);
     let workers = runtime.workers.min(batches.len()).max(1);
-    eprintln!(
+    diag!(
         "KIMONO_PROGRESS {}",
         serde_json::json!({"phase": "document_embedding", "completed": 0,
         "total": total, "workers": workers, "batch": runtime.batch, "threads": runtime.threads})
@@ -150,11 +174,15 @@ fn embed_parallel<E: Embedder>(
     let failed = AtomicBool::new(false);
     // Backpressure bounds queued vectors to one batch per worker, not the entire corpus.
     let (sender, receiver) = sync_channel(workers);
+    // Embedding threads report under the request that started them.
+    let tag = crate::worker::current_tag();
     std::thread::scope(|scope| -> std::result::Result<(), String> {
         let handles: Vec<_> = (0..workers).map(|worker| {
             let (next, completed, failed, batches, factory) = (&next, &completed, &failed, &batches, &factory);
             let sender = sender.clone();
+            let tag = tag.clone();
             scope.spawn(move || -> std::result::Result<(), String> {
+                crate::worker::set_tag(tag);
                 let outcome = (|| -> std::result::Result<(), String> {
                     let owned;
                     let embedder = if worker == 0 {
@@ -163,7 +191,7 @@ fn embed_parallel<E: Embedder>(
                         owned = factory().map_err(|error| error.to_string())?;
                         &owned
                     };
-                    while !failed.load(Ordering::Relaxed) {
+                    while !failed.load(Ordering::Relaxed) && !cancel.load(Ordering::Relaxed) {
                         let Some(batch) = batches.get(next.fetch_add(1, Ordering::Relaxed)) else { break };
                         let input: Vec<String> = batch.iter().map(|&index| texts[index].to_string()).collect();
                         let batch_started = Instant::now();
@@ -176,14 +204,14 @@ fn embed_parallel<E: Embedder>(
                             // One bad passage must not discard the batch: retry each one alone.
                             outcome => {
                                 match outcome {
-                                    Err(error) => eprintln!("kimono-semantic: batch embedding failed; retrying passages individually: {error}"),
-                                    Ok(vectors) => eprintln!("kimono-semantic: batch returned {} vectors for {} passages; retrying individually", vectors.len(), batch.len()),
+                                    Err(error) => diag!("kimono-semantic: batch embedding failed; retrying passages individually: {error}"),
+                                    Ok(vectors) => diag!("kimono-semantic: batch returned {} vectors for {} passages; retrying individually", vectors.len(), batch.len()),
                                 }
                                 input.iter().map(|text| match embedder.embed_batch(std::slice::from_ref(text)) {
                                 Ok(mut single) if single.len() == 1 => single.pop().filter(usable),
                                 Ok(_) => None,
                                 Err(error) => {
-                                    eprintln!("kimono-semantic: passage not embeddable: {error}");
+                                    diag!("kimono-semantic: passage not embeddable: {error}");
                                     None
                                 }
                                 }).collect()
@@ -192,7 +220,7 @@ fn embed_parallel<E: Embedder>(
                         sender.send(batch.iter().copied().zip(vectors).collect::<Vec<_>>())
                             .map_err(|_| "Embedding result consumer closed")?;
                         let done = completed.fetch_add(batch.len(), Ordering::Relaxed) + batch.len();
-                        eprintln!("KIMONO_PROGRESS {}", serde_json::json!({
+                        diag!("KIMONO_PROGRESS {}", serde_json::json!({
                             "phase": "document_embedding", "completed": done, "total": total,
                             "workers": workers, "batch": runtime.batch, "threads": runtime.threads,
                             "batchMs": batch_started.elapsed().as_millis(),
@@ -229,19 +257,24 @@ fn embed_parallel<E: Embedder>(
         }
         first
     })?;
+    if cancel.load(Ordering::Relaxed) {
+        return Err(CANCELLED.into());
+    }
     Ok(())
 }
 
+const CANCELLED: &str = "Semantic worker request cancelled";
+
 fn load_embedder_with_progress(model: &Path) -> Result<Box<dyn Embedder>> {
     let started = Instant::now();
-    eprintln!(
+    diag!(
         "KIMONO_PROGRESS {}",
         serde_json::json!({
             "phase": "model_loading", "completed": 0, "total": 0
         })
     );
     let embedder = load_embedder(model)?;
-    eprintln!(
+    diag!(
         "KIMONO_PROGRESS {}",
         serde_json::json!({
             "phase": "model_loaded", "completed": 0, "total": 0,
@@ -254,6 +287,7 @@ fn load_embedder_with_progress(model: &Path) -> Result<Box<dyn Embedder>> {
 #[derive(Deserialize)]
 struct Document {
     path: String,
+    #[serde(default)]
     kind: String,
     content: String,
 }
@@ -261,12 +295,15 @@ struct Document {
 #[derive(Deserialize)]
 struct Request {
     operation: String,
+    #[serde(default)]
     model: PathBuf,
     #[serde(default)]
     cache: PathBuf,
     #[serde(default)]
     documents: Vec<Document>,
     text: Option<String>,
+    /// `embed`: several texts embedded in one model call (instead of `text`).
+    texts: Option<Vec<String>>,
     usage: Option<String>,
     query: Option<String>,
     vector: Option<Vec<f32>>,
@@ -281,15 +318,11 @@ struct Request {
     deleted_paths: Vec<String>,
     #[serde(default)]
     incremental: bool,
-}
-
-#[derive(Deserialize)]
-struct WorkerMessage {
-    version: u8,
-    id: String,
-    operation: String,
-    #[serde(rename = "requestPath")]
-    request_path: Option<PathBuf>,
+    /// `analyze`: repository paths for call resolution (defaults to the documents).
+    files: Option<Vec<String>>,
+    /// `analyze`: symbols of files analysed earlier, for calls into files outside the batch.
+    #[serde(default)]
+    context: Vec<analysis::ContextFile>,
 }
 
 #[derive(Clone, Deserialize, Serialize, PartialEq)]
@@ -299,9 +332,21 @@ struct Chunk {
     line: usize,
     text: String,
     hash: String,
+    /// Context header embedded with the passage (`path › container › symbol` and signature).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    context: String,
 }
 
-#[derive(Default, Deserialize, Serialize)]
+/// Text given to the embedder: the context header, then the passage.
+fn embedding_text(chunk: &Chunk) -> String {
+    if chunk.context.is_empty() {
+        chunk.text.clone()
+    } else {
+        format!("{}\n{}", chunk.context, chunk.text)
+    }
+}
+
+#[derive(Clone, Default, Deserialize, Serialize)]
 struct State {
     generation: String,
     chunks: BTreeMap<String, Chunk>,
@@ -326,8 +371,13 @@ struct Hit {
     excerpt: String,
 }
 
+/// Lowercase hexadecimal of a digest (sha2 0.11 digests no longer implement LowerHex).
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
 fn hash(bytes: &[u8]) -> String {
-    format!("{:x}", Sha256::digest(bytes))
+    hex(&Sha256::digest(bytes))
 }
 
 fn document_hash(kind: &str, content: &str) -> Result<String> {
@@ -350,7 +400,7 @@ impl Write for HashWriter {
 fn serialized_hash(value: &impl Serialize) -> Result<String> {
     let mut writer = HashWriter(Sha256::new());
     serde_json::to_writer(&mut writer, value)?;
-    Ok(format!("{:x}", writer.0.finalize()))
+    Ok(hex(&writer.0.finalize()))
 }
 
 fn model_fingerprint(model: &Path) -> Result<String> {
@@ -366,7 +416,7 @@ fn model_fingerprint(model: &Path) -> Result<String> {
         format!("default_chunk_chars={DEFAULT_CHUNK_CHARS};small_fragment_ratio=2/5;embsearch-core=0.3.4")
             .as_bytes(),
     )?;
-    Ok(format!("{:x}", identity.0.finalize()))
+    Ok(hex(&identity.0.finalize()))
 }
 
 fn chunk_documents(documents: Vec<Document>, policy: PassagePolicy) -> BTreeMap<String, Chunk> {
@@ -385,9 +435,29 @@ fn chunk_documents(documents: Vec<Document>, policy: PassagePolicy) -> BTreeMap<
             .extension()
             .and_then(|value| value.to_str())
             .is_some_and(|value| grammars::language_for(&value.to_ascii_lowercase()).is_some());
+        // One syntax tree per file: definition lines, symbols and passage headers (A1).
+        let analysed = analysis::parse_document(&document.path, &document.content);
         let syntax_lines = (code || json || parsed)
-            .then(|| syntax_definition_lines(&document.path, &document.content))
+            .then(|| match &analysed {
+                Some((_, tree)) if document.content.len() <= MAX_TREE_SITTER_BYTES => {
+                    let extension = Path::new(&document.path)
+                        .extension()
+                        .and_then(|value| value.to_str())
+                        .unwrap_or("")
+                        .to_ascii_lowercase();
+                    definition_lines(tree, &document.content, official_language(&extension).is_none())
+                }
+                _ => syntax_definition_lines(&document.path, &document.content),
+            })
             .flatten();
+        let symbols = analysed
+            .map(|(grammar, tree)| analysis::symbols_of(grammar, &tree, &document.content))
+            .unwrap_or_default();
+        let symbol_lines: BTreeSet<usize> = symbols
+            .iter()
+            .filter(|symbol| analysis::opens_passage(&symbol.kind))
+            .map(|symbol| symbol.range.start)
+            .collect();
         let mut text = String::new();
         let mut start = 1;
         let mut passages = Vec::new();
@@ -398,6 +468,7 @@ fn chunk_documents(documents: Vec<Document>, policy: PassagePolicy) -> BTreeMap<
                 return;
             }
             passages.push(Chunk {
+                context: String::new(),
                 path: document.path.clone(),
                 kind: document.kind.clone(),
                 line,
@@ -406,11 +477,12 @@ fn chunk_documents(documents: Vec<Document>, policy: PassagePolicy) -> BTreeMap<
             });
         };
         for (line, value) in document.content.lines().enumerate() {
-            let definition_start = if let Some(lines) = &syntax_lines {
-                lines.contains(&(line + 1))
-            } else {
-                code && is_definition_start(value)
-            };
+            let definition_start = symbol_lines.contains(&(line + 1))
+                || if let Some(lines) = &syntax_lines {
+                    lines.contains(&(line + 1))
+                } else {
+                    code && is_definition_start(value)
+                };
             if definition_start {
                 emit(&mut text, start);
             }
@@ -438,10 +510,12 @@ fn chunk_documents(documents: Vec<Document>, policy: PassagePolicy) -> BTreeMap<
             }
         }
         emit(&mut text, start);
-        for (ordinal, chunk) in coalesce_small_chunks(passages, policy)
+        for (ordinal, mut chunk) in coalesce_small_chunks(passages, policy)
             .into_iter()
             .enumerate()
         {
+            chunk.context = analysis::passage_context(&document.path, &symbols, chunk.line);
+            chunk.hash = hash(embedding_text(&chunk).as_bytes());
             result.insert(format!("{}#{ordinal}", document.path), chunk);
         }
     }
@@ -499,13 +573,9 @@ fn has_chunk_content(text: &str) -> bool {
         .any(|value| value.is_alphanumeric() || value == '_')
 }
 
-fn syntax_definition_lines(path: &str, content: &str) -> Option<BTreeSet<usize>> {
-    if content.len() > MAX_TREE_SITTER_BYTES {
-        return None;
-    }
-    let extension = Path::new(path).extension()?.to_str()?.to_ascii_lowercase();
-    let mut third_party = false;
-    let language: tree_sitter::Language = match extension.as_str() {
+/// Grammars matched before the third-party table (`grammars.rs`), by lower-case extension.
+fn official_language(extension: &str) -> Option<tree_sitter::Language> {
+    Some(match extension {
         "agda" => tree_sitter_agda::LANGUAGE.into(),
         "c" | "h" => tree_sitter_c::LANGUAGE.into(),
         "css" => tree_sitter_css::LANGUAGE.into(),
@@ -532,14 +602,33 @@ fn syntax_definition_lines(path: &str, content: &str) -> Option<BTreeSet<usize>>
         "sh" | "bash" | "zsh" | "ksh" => tree_sitter_bash::LANGUAGE.into(),
         "ts" | "mts" | "cts" => tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into(),
         "tsx" => tree_sitter_typescript::LANGUAGE_TSX.into(),
-        other => {
-            third_party = true;
-            grammars::language_for(other)?
-        }
+        _ => return None,
+    })
+}
+
+fn syntax_definition_lines(path: &str, content: &str) -> Option<BTreeSet<usize>> {
+    if content.len() > MAX_TREE_SITTER_BYTES {
+        return None;
+    }
+    let extension = Path::new(path).extension()?.to_str()?.to_ascii_lowercase();
+    let official = official_language(&extension);
+    let third_party = official.is_none();
+    let language = match official {
+        Some(language) => language,
+        None => grammars::language_for(&extension)?,
     };
     let mut parser = tree_sitter::Parser::new();
     parser.set_language(&language).ok()?;
     let tree = parser.parse(content, None)?;
+    definition_lines(&tree, content, third_party)
+}
+
+/// Lines that open a definition in an error-free syntax tree.
+fn definition_lines(
+    tree: &tree_sitter::Tree,
+    content: &str,
+    third_party: bool,
+) -> Option<BTreeSet<usize>> {
     let root = tree.root_node();
     if root.has_error() {
         return None;
@@ -871,10 +960,14 @@ impl<E: Embedder> Embedder for SharedEmbedder<E> {
     }
 }
 
+type IndexDatabase = Database<SharedEmbedder<Box<dyn Embedder>>>;
+
+/// An index kept in memory between requests. Readers share it through `Arc`s; maintenance takes it out of the map
+/// and mutates it only when no reader still holds it.
 struct CachedDatabase {
     generation: String,
-    database: Database<SharedEmbedder<Box<dyn Embedder>>>,
-    state: State,
+    database: Arc<IndexDatabase>,
+    state: Arc<State>,
     stamp: Option<StateStamp>,
     estimated_bytes: u64,
     last_used: Instant,
@@ -882,6 +975,68 @@ struct CachedDatabase {
 
 const MAX_HOT_INDEXES: usize = 4;
 const MAX_HOT_INDEX_BYTES: u64 = 512 * 1024 * 1024;
+
+/// Hot indexes of one process, shared by the query and maintenance lanes.
+#[derive(Default)]
+struct HotIndexes {
+    entries: Mutex<HashMap<PathBuf, CachedDatabase>>,
+    /// One loader per cache directory: concurrent readers of a cold index load it once.
+    loading: Mutex<HashMap<PathBuf, Arc<Mutex<()>>>>,
+}
+
+impl HotIndexes {
+    /// The cached index of `cache` if it still matches the published state.
+    fn snapshot(&self, cache: &Path, stamp: &Option<StateStamp>) -> Option<(Arc<IndexDatabase>, Arc<State>)> {
+        let mut entries = worker::lock(&self.entries);
+        let entry = entries.get_mut(cache)?;
+        if &entry.stamp != stamp {
+            return None;
+        }
+        entry.last_used = Instant::now();
+        Some((Arc::clone(&entry.database), Arc::clone(&entry.state)))
+    }
+
+    fn take(&self, cache: &Path) -> Option<CachedDatabase> {
+        worker::lock(&self.entries).remove(cache)
+    }
+
+    fn loader(&self, cache: &Path) -> Arc<Mutex<()>> {
+        Arc::clone(worker::lock(&self.loading).entry(cache.to_path_buf()).or_default())
+    }
+
+    /// Keeps `entry` hot if it fits the budget, evicting the least recently used others. A reader passes
+    /// `only_if_current`: its copy is dropped when maintenance published a newer state meanwhile.
+    fn publish(&self, cache: PathBuf, entry: CachedDatabase, budget: u64, only_if_current: bool) -> (usize, u64) {
+        let mut entries = worker::lock(&self.entries);
+        let current = !only_if_current || state_stamp(&cache).ok().flatten() == entry.stamp;
+        if entry.estimated_bytes <= budget && current {
+            entries.insert(cache.clone(), entry);
+            while entries.len() > MAX_HOT_INDEXES || hot_index_bytes(&entries) > budget {
+                let oldest = entries
+                    .iter()
+                    .filter(|(path, _)| *path != &cache)
+                    .min_by_key(|(_, value)| value.last_used)
+                    .map(|(path, _)| path.clone());
+                if let Some(path) = oldest {
+                    entries.remove(&path);
+                } else {
+                    entries.remove(&cache);
+                    break;
+                }
+            }
+        }
+        (entries.len(), hot_index_bytes(&entries))
+    }
+
+    fn usage(&self) -> (usize, u64) {
+        let entries = worker::lock(&self.entries);
+        (entries.len(), hot_index_bytes(&entries))
+    }
+}
+
+fn hot_budget(runtime: Runtime) -> u64 {
+    (runtime.resources.memory_budget_bytes / 4).min(MAX_HOT_INDEX_BYTES)
+}
 
 fn estimated_index_bytes(state: &State, dimensions: usize) -> u64 {
     let vectors = state.chunks.len() as u64 * (dimensions as u64 * 4 + 64);
@@ -916,17 +1071,27 @@ fn runtime_info(runtime: Runtime, selection: &device::Selection) -> serde_json::
     })
 }
 
-fn execute(
-    request: Request,
+/// Shared engine of one request: the model loaded once, the session that embeds queries, the hot indexes.
+struct Engine<'a> {
     runtime: Runtime,
-    selection: &device::Selection,
-    embedder: &Arc<Box<dyn Embedder>>,
-    fingerprint: &str,
-    databases: &mut HashMap<PathBuf, CachedDatabase>,
-) -> Result<serde_json::Value> {
+    selection: &'a device::Selection,
+    /// Maintenance session; also the embedder recorded in every index.
+    embedder: &'a Arc<Box<dyn Embedder>>,
+    /// Session that embeds query text (a query-lane session in the worker).
+    query_embedder: &'a dyn Embedder,
+    fingerprint: &'a str,
+    hot: &'a HotIndexes,
+    cancel: &'a AtomicBool,
+}
+
+/// Operations served by the worker's query lane: read-only and short.
+const QUERY_OPERATIONS: [&str; 5] = ["search", "stats", "embed", "info", "profile"];
+
+fn execute(request: Request, engine: &Engine) -> Result<serde_json::Value> {
+    let Engine { runtime, selection, embedder, fingerprint, .. } = *engine;
     let passage_policy = PassagePolicy::from_model(&request.model)?;
     let runtime_info = runtime_info(runtime, selection);
-    eprintln!(
+    diag!(
         "KIMONO_PROGRESS {}",
         serde_json::json!({
             "phase":"runtime_configured", "completed":0, "total":0,
@@ -940,7 +1105,7 @@ fn execute(
         for file in backend.weight_files() {
             let mut writer = HashWriter(Sha256::new());
             std::io::copy(&mut fs::File::open(request.model.join(file))?, &mut writer)?;
-            files.insert(file, format!("{:x}", writer.0.finalize()));
+            files.insert(file, hex(&writer.0.finalize()));
         }
         return Ok(serde_json::json!({
             "engine": "embsearch-core", "version": "0.3.4",
@@ -968,55 +1133,78 @@ fn execute(
         }));
     }
     if request.operation == "embed" {
-        let text = request.text.as_deref().ok_or("text is required")?;
-        if text.trim().is_empty() || text.len() > 32768 {
-            return Err("text must be non-empty and at most 32768 UTF-8 bytes".into());
-        }
+        let query_embedder = engine.query_embedder;
         let usage = request.usage.as_deref().unwrap_or("query");
         if !["query", "document"].contains(&usage) {
             return Err("usage must be query or document".into());
         }
-        let vector = if usage == "query" {
-            embedder.embed_query(text)?
-        } else {
-            embedder.embed(text)?
-        };
+        let valid_text = |text: &str| !text.trim().is_empty() && text.len() <= 32768;
         let spec = ModelSpec::from_json(&fs::read(request.model.join("model.json"))?)?;
-        if vector.len() != embedder.dim() || vector.iter().any(|value| !value.is_finite()) {
-            return Err("Invalid embedding vector".into());
-        }
+        let valid_vector = |vector: &Vec<f32>| {
+            vector.len() == query_embedder.dim() && vector.iter().all(|value| value.is_finite())
+        };
         let backend = model::backend_for(&request.model)?;
-        return Ok(serde_json::json!({
+        let mut response = serde_json::json!({
             "engine": "embsearch-core", "version": "0.3.4",
             "backend": backend.as_str(), "truncation": backend != model::Backend::Model2Vec,
-            "model": embedder.model_id(), "usage": usage,
-            "dimensions": embedder.dim(), "normalized": spec.normalize,
-            "maxTokens": spec.max_tokens, "vector": vector
-            , "runtime": runtime_info
-        }));
+            "model": query_embedder.model_id(), "usage": usage,
+            "dimensions": query_embedder.dim(), "normalized": spec.normalize,
+            "maxTokens": spec.max_tokens, "runtime": runtime_info
+        });
+        if let Some(texts) = &request.texts {
+            // Several texts: one model call for the whole batch (query vectors of an `aikido_search` batch).
+            if request.text.is_some() {
+                return Err("Provide exactly one of text or texts".into());
+            }
+            if texts.is_empty() || texts.len() > MAX_EMBED_TEXTS || !texts.iter().all(|text| valid_text(text)) {
+                return Err(format!(
+                    "texts must hold 1-{MAX_EMBED_TEXTS} non-empty texts of at most 32768 UTF-8 bytes"
+                )
+                .into());
+            }
+            let vectors = if usage == "query" {
+                query_embedder.embed_query_batch(texts)?
+            } else {
+                query_embedder.embed_batch(texts)?
+            };
+            if vectors.len() != texts.len() || !vectors.iter().all(valid_vector) {
+                return Err("Invalid embedding vector".into());
+            }
+            response["vectors"] = serde_json::json!(vectors);
+            return Ok(response);
+        }
+        let text = request.text.as_deref().ok_or("text is required")?;
+        if !valid_text(text) {
+            return Err("text must be non-empty and at most 32768 UTF-8 bytes".into());
+        }
+        let vector = if usage == "query" {
+            query_embedder.embed_query(text)?
+        } else {
+            query_embedder.embed(text)?
+        };
+        if !valid_vector(&vector) {
+            return Err("Invalid embedding vector".into());
+        }
+        response["vector"] = serde_json::json!(vector);
+        return Ok(response);
     }
     if !["search", "update", "rebuild", "compact", "stats"].contains(&request.operation.as_str()) {
         return Err("Invalid semantic operation".into());
     }
-    let limit = request.limit.unwrap_or(25);
-    if !(1..=101).contains(&limit) {
-        return Err("limit must be 1-101 (including the server look-ahead)".into());
+    if matches!(request.operation.as_str(), "search" | "stats") {
+        return execute_read(request, engine, runtime_info);
     }
-    if request.operation == "search" {
-        if request.vector.is_some() {
-            if request.query.is_some() {
-                return Err("Provide exactly one of query or vector".into());
-            }
-        } else if request.query.as_deref().unwrap_or("").trim().is_empty() {
-            return Err("search query must not be empty".into());
-        }
+    if request.limit.is_some_and(|limit| !(1..=101).contains(&limit)) {
+        return Err("limit must be 1-101 (including the server look-ahead)".into());
     }
     fs::create_dir_all(&request.cache)?;
     let stamp = state_stamp(&request.cache)?;
-    let mut cached = databases.remove(&request.cache);
+    let mut cached = engine.hot.take(&request.cache);
     let cached_state_matches = cached.as_ref().is_some_and(|value| value.stamp == stamp);
     let previous = if cached_state_matches {
-        std::mem::take(&mut cached.as_mut().unwrap().state)
+        let shared = std::mem::take(&mut cached.as_mut().unwrap().state);
+        // A reader may still hold the published state: copy it rather than wait.
+        Arc::try_unwrap(shared).unwrap_or_else(|shared| (*shared).clone())
     } else {
         read_state(&request.cache)?
     };
@@ -1024,36 +1212,6 @@ fn execute(
         return Err("Invalid semantic generation in state".into());
     }
     let model_id = embedder.model_id().to_string();
-    let search_vector = if let Some(vector) = &request.vector {
-        if request.embedding_model.as_deref() != Some(model_id.as_str()) {
-            return Err("embeddingModel must exactly match the active model identifier returned by aikido_embed; dimensions alone do not establish compatibility".into());
-        }
-        if vector.len() != embedder.dim()
-            || vector.iter().any(|value| !value.is_finite())
-            || !vector.iter().any(|value| value.is_normal())
-        {
-            return Err(format!(
-                "vector must contain {} finite float32 values with non-zero norm",
-                embedder.dim()
-            )
-            .into());
-        }
-        // Normalize in f64 so valid large/small float32 vectors do not
-        // overflow/underflow the index's float32 sum-of-squares.
-        let norm = vector
-            .iter()
-            .map(|value| (*value as f64).powi(2))
-            .sum::<f64>()
-            .sqrt();
-        Some(
-            vector
-                .iter()
-                .map(|value| (*value as f64 / norm) as f32)
-                .collect::<Vec<_>>(),
-        )
-    } else {
-        None
-    };
     if request.sync_paths.is_some() && request.operation != "update" {
         return Err("syncPaths requires update".into());
     }
@@ -1177,10 +1335,11 @@ fn execute(
         .iter()
         .filter(|(id, chunk)| !reuse || previous_hashes.get(*id) != Some(&chunk.hash))
         .collect();
-    let texts: Vec<&str> = updates
+    let embedded_texts: Vec<String> = updates
         .iter()
-        .map(|(_, chunk)| chunk.text.as_str())
+        .map(|(_, chunk)| embedding_text(chunk))
         .collect();
+    let texts: Vec<&str> = embedded_texts.iter().map(String::as_str).collect();
     // The index is built in memory and only persisted after full success, so an
     // interrupted run leaves the published generation untouched.
     let mut db = if reuse {
@@ -1188,7 +1347,14 @@ fn execute(
             .take()
             .filter(|value| cached_state_matches && value.generation == previous.generation)
         {
-            Some(value) => value.database,
+            // Mutate the hot copy in place unless a reader still holds it.
+            Some(value) => match Arc::try_unwrap(value.database) {
+                Ok(database) => database,
+                Err(_) => Database::open(
+                    SharedEmbedder(Arc::clone(embedder)),
+                    request.cache.join(&previous.generation),
+                )?,
+            },
             None => Database::open(
                 SharedEmbedder(Arc::clone(embedder)),
                 request.cache.join(&previous.generation),
@@ -1202,7 +1368,7 @@ fn execute(
     let mut failed: Vec<String> = Vec::new();
     // Each bounded batch goes straight into the index: no temporary vector file
     // grows on disk and consumed vectors are released immediately.
-    embed_parallel(
+    embed_parallel_cancellable(
         &**embedder,
         runtime,
         &texts,
@@ -1222,11 +1388,12 @@ fn execute(
             }
             Ok(())
         },
+        engine.cancel,
     )?;
     drop(updates);
     // Ignored passages are traced and left out; they are retried on the next update.
     for id in &failed {
-        eprintln!("kimono-semantic: chunk ignored (embedding failed): {id}");
+        diag!("kimono-semantic: chunk ignored (embedding failed): {id}");
         current.remove(id);
     }
     // Skipping isolated passages is tolerated; a systemic failure (model/runtime) is not.
@@ -1249,6 +1416,10 @@ fn execute(
     if request.operation == "compact" {
         db.compact();
         changed = true;
+    }
+    // Last checkpoint: a cancelled run publishes nothing and the previous generation stays active.
+    if engine.cancel.load(Ordering::Relaxed) {
+        return Err(CANCELLED.into());
     }
     let mut generation = previous.generation.clone();
     if !read_only
@@ -1286,7 +1457,7 @@ fn execute(
         let state = StateView {
             generation: &generation,
             chunks: &current,
-            model: &fingerprint,
+            model: fingerprint,
             index_version: INDEX_FORMAT_VERSION,
             documents: &documents,
         };
@@ -1305,39 +1476,176 @@ fn execute(
             }
         }
     }
+    let chunks_count = db.len();
+    let cache_path = request.cache.clone();
+    let cached_state = State {
+        generation: generation.clone(),
+        chunks: current,
+        model: fingerprint.to_string(),
+        index_version: INDEX_FORMAT_VERSION.to_string(),
+        documents,
+    };
+    let stamp = state_stamp(&cache_path)?;
+    let estimated_bytes = estimated_index_bytes(&cached_state, embedder.dim());
+    let (hot_indexes, hot_bytes) = engine.hot.publish(
+        cache_path,
+        CachedDatabase {
+            generation: generation.clone(),
+            database: Arc::new(db),
+            state: Arc::new(cached_state),
+            stamp,
+            estimated_bytes,
+            last_used: Instant::now(),
+        },
+        hot_budget(runtime),
+        false,
+    );
+    Ok(serde_json::json!({
+        "engine": "embsearch-core", "version": "0.3.4", "model": model_id,
+        "chunks": chunks_count, "embedded": embedded, "skippedChunks": failed.len(), "generation": generation,
+        "indexVersion": INDEX_FORMAT_VERSION, "chunkerVersion": CHUNKER_VERSION,
+        "candidatesExamined": 0,
+        "hotIndexes": hot_indexes, "hotIndexEstimatedBytes": hot_bytes,
+        "runtime": runtime_info,
+        "count": 0, "results": [],
+        "changes": { "added": added, "modified": modified, "deleted": deleted }
+    }))
+}
+
+/// Validated, normalized query vector of a `search` request (`vector` + `embeddingModel`).
+fn request_vector(request: &Request, embedder: &dyn Embedder) -> Result<Option<Vec<f32>>> {
+    let Some(vector) = &request.vector else { return Ok(None) };
+    if request.embedding_model.as_deref() != Some(embedder.model_id()) {
+        return Err("embeddingModel must exactly match the active model identifier returned by aikido_embed; dimensions alone do not establish compatibility".into());
+    }
+    if vector.len() != embedder.dim()
+        || vector.iter().any(|value| !value.is_finite())
+        || !vector.iter().any(|value| value.is_normal())
+    {
+        return Err(format!(
+            "vector must contain {} finite float32 values with non-zero norm",
+            embedder.dim()
+        )
+        .into());
+    }
+    // Normalize in f64 so valid large/small float32 vectors do not
+    // overflow/underflow the index's float32 sum-of-squares.
+    let norm = vector
+        .iter()
+        .map(|value| (*value as f64).powi(2))
+        .sum::<f64>()
+        .sqrt();
+    Ok(Some(
+        vector
+            .iter()
+            .map(|value| (*value as f64 / norm) as f32)
+            .collect(),
+    ))
+}
+
+/// The published index of `cache`: hot when possible, otherwise loaded once (concurrent readers wait for that one
+/// load) and kept hot. A load that races a publication starts again on the new state.
+fn published_index(cache: &Path, engine: &Engine) -> Result<(Arc<IndexDatabase>, Arc<State>)> {
+    for attempt in 0..3 {
+        let stamp = state_stamp(cache)?;
+        if let Some(found) = engine.hot.snapshot(cache, &stamp) {
+            return Ok(found);
+        }
+        let loader = engine.hot.loader(cache);
+        let _loading = worker::lock(&loader);
+        let stamp = state_stamp(cache)?;
+        if let Some(found) = engine.hot.snapshot(cache, &stamp) {
+            return Ok(found);
+        }
+        let state = read_state(cache)?;
+        if !state.generation.is_empty() && !valid_generation(&state.generation) {
+            return Err("Invalid semantic generation in state".into());
+        }
+        if !state.generation.is_empty() && state.model != engine.fingerprint {
+            return Err("Embedding model changed; run a full update before searching the index".into());
+        }
+        let opened = if state.generation.is_empty() {
+            Ok(Database::new(SharedEmbedder(Arc::clone(engine.embedder)), Metric::Cosine))
+        } else {
+            Database::open(SharedEmbedder(Arc::clone(engine.embedder)), cache.join(&state.generation))
+        };
+        let changed = state_stamp(cache)? != stamp;
+        let database = match opened {
+            Ok(database) if !changed => database,
+            // Maintenance replaced the generation while it was read: read the new one.
+            _ if changed && attempt < 2 => continue,
+            Ok(database) => database,
+            Err(error) => return Err(error.into()),
+        };
+        let estimated_bytes = estimated_index_bytes(&state, engine.embedder.dim());
+        let (database, state) = (Arc::new(database), Arc::new(state));
+        engine.hot.publish(
+            cache.to_path_buf(),
+            CachedDatabase {
+                generation: state.generation.clone(),
+                database: Arc::clone(&database),
+                state: Arc::clone(&state),
+                stamp,
+                estimated_bytes,
+                last_used: Instant::now(),
+            },
+            hot_budget(engine.runtime),
+            true,
+        );
+        return Ok((database, state));
+    }
+    unreachable!("the last attempt always returns")
+}
+
+/// `search` and `stats`: read the published index without blocking other readers or maintenance.
+fn execute_read(request: Request, engine: &Engine, runtime_info: serde_json::Value) -> Result<serde_json::Value> {
+    let limit = request.limit.unwrap_or(25);
+    if !(1..=101).contains(&limit) {
+        return Err("limit must be 1-101 (including the server look-ahead)".into());
+    }
+    if request.operation == "search" {
+        if request.vector.is_some() {
+            if request.query.is_some() {
+                return Err("Provide exactly one of query or vector".into());
+            }
+        } else if request.query.as_deref().unwrap_or("").trim().is_empty() {
+            return Err("search query must not be empty".into());
+        }
+    }
+    if request.sync_paths.is_some() {
+        return Err("syncPaths requires update".into());
+    }
+    if !request.documents.is_empty() {
+        return Err("Read-only semantic operations cannot include documents".into());
+    }
+    if request.incremental {
+        return Err("incremental requires update".into());
+    }
+    if !request.deleted_paths.is_empty() {
+        return Err("deletedPaths requires update".into());
+    }
+    let search_vector = request_vector(&request, engine.query_embedder)?;
+    fs::create_dir_all(&request.cache)?;
+    let (db, state) = published_index(&request.cache, engine)?;
     let mut hits = Vec::new();
     let mut candidates_examined = 0;
-    if request.operation == "search" {
+    if request.operation == "search" && !db.is_empty() {
         // The vector API cannot filter its graph traversal. Over-fetch a bounded
         // pool for filtered searches, then apply filters before the result limit.
         let filtered = request.kind.is_some() || request.paths.is_some();
         let candidate_count = candidate_limit(db.len(), limit, filtered);
-        let candidates = if db.len() == 0 {
-            Vec::new()
-        } else {
-            if let Some(vector) = &search_vector {
-                db.query_vector(vector, candidate_count)?
-            } else {
-                db.query(request.query.as_deref().unwrap(), candidate_count)?
-            }
+        // Query text is embedded on this lane's session, never on the maintenance one.
+        let vector = match search_vector {
+            Some(vector) => vector,
+            None => engine.query_embedder.embed_query(request.query.as_deref().unwrap())?,
         };
-        for hit in candidates {
+        for hit in db.query_vector(&vector, candidate_count)? {
             candidates_examined += 1;
-            let chunk = current
-                .get(&hit.id)
-                .ok_or("Index returned an unknown chunk")?;
-            if request
-                .kind
-                .as_ref()
-                .is_some_and(|kind| kind != &chunk.kind)
-            {
+            let chunk = state.chunks.get(&hit.id).ok_or("Index returned an unknown chunk")?;
+            if request.kind.as_ref().is_some_and(|kind| kind != &chunk.kind) {
                 continue;
             }
-            if request
-                .paths
-                .as_ref()
-                .is_some_and(|paths| !paths.contains(&chunk.path))
-            {
+            if request.paths.as_ref().is_some_and(|paths| !paths.contains(&chunk.path)) {
                 continue;
             }
             hits.push(Hit {
@@ -1351,56 +1659,45 @@ fn execute(
             }
         }
     }
-    let chunks_count = db.len();
-    let cache_path = request.cache.clone();
-    let cached_state = State {
-        generation: generation.clone(),
-        chunks: current,
-        model: fingerprint.to_string(),
-        index_version: INDEX_FORMAT_VERSION.to_string(),
-        documents,
-    };
-    let stamp = state_stamp(&cache_path)?;
-    let estimated_bytes = estimated_index_bytes(&cached_state, embedder.dim());
-    let hot_budget = (runtime.resources.memory_budget_bytes / 4).min(MAX_HOT_INDEX_BYTES);
-    if estimated_bytes <= hot_budget {
-        databases.insert(
-            cache_path.clone(),
-            CachedDatabase {
-                generation: generation.clone(),
-                database: db,
-                state: cached_state,
-                stamp,
-                estimated_bytes,
-                last_used: Instant::now(),
-            },
-        );
-        while databases.len() > MAX_HOT_INDEXES || hot_index_bytes(databases) > hot_budget {
-            let oldest = databases
-                .iter()
-                .filter(|(path, _)| *path != &cache_path)
-                .min_by_key(|(_, value)| value.last_used)
-                .map(|(path, _)| path.clone());
-            if let Some(path) = oldest {
-                databases.remove(&path);
-            } else {
-                databases.remove(&cache_path);
-                break;
-            }
-        }
-    }
-    let hot_indexes = databases.len();
-    let hot_bytes = hot_index_bytes(databases);
+    let (hot_indexes, hot_bytes) = engine.hot.usage();
+    let no_changes: [String; 0] = [];
     Ok(serde_json::json!({
-        "engine": "embsearch-core", "version": "0.3.4", "model": model_id,
-        "chunks": chunks_count, "embedded": embedded, "skippedChunks": failed.len(), "generation": generation,
+        "engine": "embsearch-core", "version": "0.3.4", "model": engine.embedder.model_id(),
+        "chunks": db.len(), "embedded": 0, "skippedChunks": 0, "generation": state.generation,
         "indexVersion": INDEX_FORMAT_VERSION, "chunkerVersion": CHUNKER_VERSION,
         "candidatesExamined": candidates_examined,
         "hotIndexes": hot_indexes, "hotIndexEstimatedBytes": hot_bytes,
         "runtime": runtime_info,
         "count": hits.len(), "results": hits,
-        "changes": { "added": added, "modified": modified, "deleted": deleted }
+        "changes": { "added": no_changes, "modified": no_changes, "deleted": no_changes }
     }))
+}
+
+/// `analyze`: one `code-graph/1` `fileAnalysis` per document (no model needed).
+fn analyze_documents(request: &Request) -> Result<serde_json::Value> {
+    let valid = |path: &str| {
+        !path.is_empty()
+            && !path.starts_with('/')
+            && !path.ends_with('/')
+            && !path.contains(['#', '\0'])
+            && path.split('/').all(|segment| !segment.is_empty() && segment != "." && segment != "..")
+    };
+    if let Some(path) = request
+        .documents
+        .iter()
+        .map(|document| document.path.as_str())
+        .chain(request.files.iter().flatten().map(String::as_str))
+        .find(|path| !valid(path))
+    {
+        return Err(format!("Invalid repository-relative path: {path}").into());
+    }
+    let documents: Vec<analysis::Document> = request
+        .documents
+        .iter()
+        .map(|document| analysis::Document { path: &document.path, content: &document.content })
+        .collect();
+    let analyses = analysis::analyze(&documents, request.files.as_deref(), &request.context);
+    Ok(serde_json::json!({ "analyses": analyses }))
 }
 
 fn valid_generation(value: &str) -> bool {
@@ -1409,75 +1706,92 @@ fn valid_generation(value: &str) -> bool {
         && value[6..].bytes().all(|b| b.is_ascii_hexdigit())
 }
 
+/// The model of one worker process: a maintenance session and a pool of query sessions over the same model files.
+struct WorkerEngine {
+    model: PathBuf,
+    runtime: Runtime,
+    selection: device::Selection,
+    embedder: Arc<Box<dyn Embedder>>,
+    query_sessions: worker::Pool<Arc<Box<dyn Embedder>>>,
+    fingerprint: String,
+    hot: HotIndexes,
+}
+
+impl WorkerEngine {
+    fn run(&self, lane: worker::Lane, job: &worker::Job) -> Result<serde_json::Value> {
+        let request: Request = serde_json::from_reader(BufReader::new(fs::File::open(&job.request_path)?))?;
+        let query = QUERY_OPERATIONS.contains(&request.operation.as_str());
+        if lane == worker::Lane::Query && !query {
+            return Err(format!("{} is not a query operation", request.operation).into());
+        }
+        if request.operation == "analyze" {
+            return analyze_documents(&request);
+        }
+        if request.model != self.model {
+            return Err("Worker request model does not match the initialized model".into());
+        }
+        // Queries (on either lane) embed on a query session, so they never wait for an embedding batch.
+        let session = query.then(|| self.query_sessions.lease());
+        let engine = Engine {
+            runtime: self.runtime,
+            selection: &self.selection,
+            embedder: &self.embedder,
+            query_embedder: session.as_ref().map_or(&**self.embedder, |session| &***session),
+            fingerprint: &self.fingerprint,
+            hot: &self.hot,
+            cancel: &job.cancel,
+        };
+        execute(request, &engine)
+    }
+}
+
+impl worker::Handler for WorkerEngine {
+    fn handle(&self, lane: worker::Lane, job: &worker::Job) -> std::result::Result<serde_json::Value, String> {
+        self.run(lane, job).map_err(|error| error.to_string())
+    }
+}
+
 fn run_worker(model: PathBuf) -> Result<()> {
     if !model.is_absolute() {
         return Err("Worker model directory must be absolute".into());
     }
     let selection = device::select(&model)?;
     let runtime = configure_runtime(&model, &selection.execution_provider)?;
-    let embedder = Arc::new(load_embedder_with_progress(&model)?);
-    let fingerprint = model_fingerprint(&model)?;
-    let mut databases = HashMap::new();
+    let concurrency = worker::query_concurrency(std::env::var("KIMONO_SEMANTIC_QUERY_CONCURRENCY").ok().as_deref())?;
+    let static_model = model::backend_for(&model)? == model::Backend::Model2Vec;
+    let sessions = worker::query_sessions(
+        std::env::var("KIMONO_SEMANTIC_QUERY_SESSIONS").ok().as_deref(),
+        concurrency,
+        selection.execution_provider != "cpu",
+    )?;
+    // The maintenance session and the query sessions load in parallel. A static (Model2Vec) model has no session
+    // state and is shared lock-free by every query; an ONNX session runs one call at a time, so queries get their own.
+    let (embedder, query_sessions) = std::thread::scope(|scope| -> Result<_> {
+        let extra = if static_model { 0 } else { sessions };
+        let loads: Vec<_> = (0..extra)
+            .map(|_| scope.spawn(|| load_embedder(&model).map(Arc::new).map_err(|error| error.to_string())))
+            .collect();
+        let embedder = Arc::new(load_embedder_with_progress(&model)?);
+        let mut query_sessions = Vec::new();
+        for load in loads {
+            query_sessions.push(load.join().map_err(|_| "Query session loading panicked")??);
+        }
+        if static_model {
+            query_sessions = vec![Arc::clone(&embedder); concurrency];
+        }
+        Ok((embedder, query_sessions))
+    })?;
+    let engine = WorkerEngine {
+        fingerprint: model_fingerprint(&model)?,
+        model,
+        runtime,
+        selection,
+        embedder,
+        query_sessions: worker::Pool::new(query_sessions),
+        hot: HotIndexes::default(),
+    };
     let stdin = std::io::stdin();
-    let mut input = stdin.lock();
-    let stdout = std::io::stdout();
-    let mut output = BufWriter::new(stdout.lock());
-    let mut line = String::new();
-    loop {
-        line.clear();
-        if input.read_line(&mut line)? == 0 {
-            break;
-        }
-        let response = (|| -> Result<serde_json::Value> {
-            if line.len() > 8192 {
-                return Err("Worker protocol message exceeds 8192 bytes".into());
-            }
-            let message: WorkerMessage = serde_json::from_str(&line)?;
-            if message.version != 1 || message.id.is_empty() || message.id.len() > 128 {
-                return Err("Invalid worker protocol version or request ID".into());
-            }
-            if message.operation == "shutdown" {
-                return Ok(serde_json::json!({ "shutdown": true }));
-            }
-            if message.operation != "request" {
-                return Err("Invalid worker protocol operation".into());
-            }
-            let request_path = message.request_path.ok_or("requestPath is required")?;
-            if !request_path.is_absolute() {
-                return Err("Worker request path must be absolute".into());
-            }
-            let request: Request =
-                serde_json::from_reader(BufReader::new(fs::File::open(request_path)?))?;
-            if request.model != model {
-                return Err("Worker request model does not match the initialized model".into());
-            }
-            execute(
-                request,
-                runtime,
-                &selection,
-                &embedder,
-                &fingerprint,
-                &mut databases,
-            )
-        })();
-        let id = serde_json::from_str::<WorkerMessage>(&line)
-            .map(|message| message.id)
-            .unwrap_or_default();
-        let envelope = match response {
-            Ok(result) => {
-                serde_json::json!({ "version": 1, "id": id, "ok": true, "result": result })
-            }
-            Err(error) => {
-                serde_json::json!({ "version": 1, "id": id, "ok": false, "error": error.to_string() })
-            }
-        };
-        serde_json::to_writer(&mut output, &envelope)?;
-        output.write_all(b"\n")?;
-        output.flush()?;
-        if envelope["result"]["shutdown"] == true {
-            break;
-        }
-    }
+    worker::serve(stdin.lock(), BufWriter::new(std::io::stdout()), concurrency, Arc::new(engine))?;
     Ok(())
 }
 
@@ -1491,6 +1805,13 @@ fn main() {
                 return Err("Unexpected worker arguments".into());
             }
             return run_worker(PathBuf::from(model));
+        }
+        if first == "--rerank" {
+            let model = args.next().ok_or("Expected a reranker model directory")?;
+            if args.next().is_some() {
+                return Err("Unexpected reranker arguments".into());
+            }
+            return rerank::run(PathBuf::from(model));
         }
         let path = first;
         if path == "--benchmark" {
@@ -1507,6 +1828,10 @@ fn main() {
             return Ok(());
         }
         let request: Request = serde_json::from_reader(BufReader::new(fs::File::open(path)?))?;
+        if request.operation == "analyze" {
+            println!("{}", serde_json::to_string(&analyze_documents(&request)?)?);
+            return Ok(());
+        }
         let selection = device::select(&request.model)?;
         let runtime = configure_runtime(&request.model, &selection.execution_provider)?;
         eprintln!(
@@ -1518,14 +1843,18 @@ fn main() {
         );
         let embedder = Arc::new(load_embedder_with_progress(&request.model)?);
         let fingerprint = model_fingerprint(&request.model)?;
-        let mut databases = HashMap::new();
+        let hot = HotIndexes::default();
         let output = execute(
             request,
-            runtime,
-            &selection,
-            &embedder,
-            &fingerprint,
-            &mut databases,
+            &Engine {
+                runtime,
+                selection: &selection,
+                embedder: &embedder,
+                query_embedder: &**embedder,
+                fingerprint: &fingerprint,
+                hot: &hot,
+                cancel: &AtomicBool::new(false),
+            },
         )?;
         println!("{}", serde_json::to_string(&output)?);
         Ok(())
@@ -1602,6 +1931,7 @@ mod tests {
     #[test]
     fn hot_index_estimate_accounts_for_vectors_and_corpus_metadata() {
         let chunk = Chunk {
+            context: String::new(),
             path: "src/lib.rs".into(),
             kind: "code".into(),
             line: 1,
@@ -1616,6 +1946,29 @@ mod tests {
         let estimate = estimated_index_bytes(&state, 8);
         assert!(estimate >= 8 * 4 + 64);
         assert!(estimate > estimated_index_bytes(&State::default(), 8));
+    }
+
+    #[test]
+    fn passages_follow_symbols_and_embed_a_context_header() {
+        let content = "export class Greeter {\n  greet(name: string): string {\n    return b(name);\n  }\n}\n\n# not markdown\n";
+        let produced = chunks(vec![Document {
+            path: "src/greeter.ts".into(),
+            kind: "code".into(),
+            content: content.into(),
+        }]);
+        let passages: Vec<&Chunk> = produced.values().collect();
+        assert!(passages.iter().all(|chunk| chunk.context.starts_with("src/greeter.ts")));
+        let class = passages.iter().find(|chunk| chunk.text.contains("class Greeter")).unwrap();
+        assert!(class.context.starts_with("src/greeter.ts \u{203a} Greeter"), "{}", class.context);
+        assert_eq!(embedding_text(class), format!("{}\n{}", class.context, class.text));
+        assert_eq!(class.hash, hash(embedding_text(class).as_bytes()));
+        let markdown = chunks(vec![Document {
+            path: "docs/guide.md".into(),
+            kind: "document".into(),
+            content: "# Guide\n\nIntro.\n\n## Install\n\nRun it.\n".into(),
+        }]);
+        let install = markdown.values().find(|chunk| chunk.text.contains("Run it")).unwrap();
+        assert_eq!(install.context, "docs/guide.md \u{203a} Guide");
     }
 
     #[test]
@@ -1850,7 +2203,7 @@ mod tests {
         }]);
         assert_eq!(result.len(), 1);
         assert_eq!(result["src/types.ts#0"].text, content);
-        assert_eq!(result["src/types.ts#0"].hash, hash(content.as_bytes()));
+        assert_eq!(result["src/types.ts#0"].hash, hash(embedding_text(&result["src/types.ts#0"]).as_bytes()));
     }
 
     #[test]
@@ -1906,7 +2259,7 @@ mod tests {
         for chunk in result.values() {
             assert!(has_chunk_content(&chunk.text));
             assert!(chunk.text.chars().count() <= MAX_CHUNK_CHARS);
-            assert_eq!(chunk.hash, hash(chunk.text.as_bytes()));
+            assert_eq!(chunk.hash, hash(embedding_text(chunk).as_bytes()));
         }
         let result = chunks(vec![Document {
             path: "symbols.txt".into(),

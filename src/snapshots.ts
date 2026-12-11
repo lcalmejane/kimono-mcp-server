@@ -6,9 +6,11 @@ import { AikidoKnowledgeBase as KnowledgeBase, classify } from './knowledge.js';
 import { UserOverlay, validateOwner } from './overlay.js';
 import { sourceSnapshot, basisFingerprint } from './index-basis.js';
 import { currentPrincipal } from './principal.js';
+import { currentIdentity, currentRequestContext, ForbiddenError } from './request-context.js';
 import { readRemoteSourceMetadata } from './project-policy.js';
 import { synchronizationPaths, within } from './synchronization.js';
 import { clearSearchCache } from './search-cache.js';
+import { releaseSnapshotGraph } from './graph-tools.js';
 import { authorizeWorkRoot, checkpointWork, uncommittedWork, workDifferences, writeWork, type WorkChange, type WorkView } from './work-view.js';
 
 interface SnapshotManifest {
@@ -91,7 +93,7 @@ interface SnapshotLease { snapshotId: string; holders: number; lastUsed: number 
  * the current capture; writes go through Kimono (serialized, optimistic per file) and the next read sees them; local
  * edits made without Kimono are picked up at the next begin. Closed when the last holder ends.
  */
-interface WorkSession { id: string; key: string; label: string; work: WorkTarget; paths?: string[]; snapshotId: string; holders: number; stale: boolean;
+interface WorkSession { id: string; key: string; label: string; owner?: string; work: WorkTarget; paths?: string[]; snapshotId: string; holders: number; stale: boolean;
   queue: Promise<unknown>; openedAt: number; lastUsed: number }
 /** Closed session journal entry (lease expiry, explicit close, worktree gone): uncommitted files are listed, never committed. */
 export interface ClosedSession { sessionId: string; label: string; reason: 'idle' | 'closed' | 'ended' | 'worktree-gone'; uncommitted: string[]; closedAt: string }
@@ -103,7 +105,8 @@ export class SnapshotManager {
   /** One shared snapshot per user and path scope (prompt/session scopes). */
   private readonly leases = new Map<string, SnapshotLease>();
   private readonly sessions = new Map<string, WorkSession>();
-  private readonly closed: ClosedSession[] = [];
+  /** Closure journal; the owner is kept to show each caller only its own entries (never returned). */
+  private readonly closed: (ClosedSession & { owner?: string })[] = [];
   private sessionSweeper: NodeJS.Timeout | undefined;
   private sweeper: NodeJS.Timeout | undefined;
   private readonly snapshotsRoot: string;
@@ -121,6 +124,7 @@ export class SnapshotManager {
     if (workRoot !== undefined && user !== undefined) throw new Error('workRoot and owner cannot be combined');
     if (session !== undefined && (workRoot === undefined || !/^[\w.:-]{1,128}$/.test(session))) throw new Error('session needs workRoot and a label of 1-128 [A-Za-z0-9_.:-]');
     const work = workRoot === undefined ? undefined : await authorizeWorkRoot(this.source.root, workRoot);
+    if (work) await authorizeCallerWorkRoot(this.source.root, work.root);
     if (session !== undefined) return this.serial(() => this.joinSession(session, work!, scopes, fresh));
     const action = this.pending.then(() => this.lease(scopes, user, fresh, work));
     this.pending = action.then(() => undefined, () => undefined);
@@ -143,7 +147,10 @@ export class SnapshotManager {
   }
 
   private async joinSession(label: string, work: WorkTarget, paths: string[] | undefined, fresh: boolean): Promise<Record<string, unknown>> {
-    const key = JSON.stringify([currentPrincipal() ?? null, label, work.root, paths ?? null]);
+    const owner = currentIdentity();
+    // D-13: a session label belongs to the identity that opened it; nobody else joins it.
+    if ([...this.sessions.values()].some(item => item.label === label && item.owner !== owner)) throw foreignSession(label);
+    const key = JSON.stringify([owner ?? null, label, work.root, paths ?? null]);
     const existing = [...this.sessions.values()].find(item => item.key === key);
     if (existing) {
       existing.holders++;
@@ -154,7 +161,7 @@ export class SnapshotManager {
     }
     const created = await this.captureWithRoom(paths, work);
     const now = Date.now();
-    const item: WorkSession = { id: randomUUID(), key, label, work, paths, snapshotId: String(created.snapshotId), holders: 1, stale: false,
+    const item: WorkSession = { id: randomUUID(), key, label, owner, work, paths, snapshotId: String(created.snapshotId), holders: 1, stale: false,
       queue: Promise.resolve(), openedAt: now, lastUsed: now };
     this.sessions.set(item.id, item);
     this.scheduleSessions();
@@ -177,6 +184,7 @@ export class SnapshotManager {
   private requireSession(id: string): WorkSession {
     const session = this.sessions.get(id);
     if (!session) throw new Error('write and checkpoint need a work session id (begin with session and workRoot)');
+    ownSession(session);
     session.lastUsed = Date.now();
     return session;
   }
@@ -209,8 +217,9 @@ export class SnapshotManager {
    * and its delegates stop opening and closing snapshots when nothing changed. A swarm that must stay on one corpus
    * while files change passes its snapshotId to delegates (search skill).
    */
-  private async lease(paths?: string[], owner?: string, fresh = false, work?: WorkTarget): Promise<Record<string, unknown>> {
-    const scope = snapshotScope();
+  private async lease(paths?: string[], owner?: string, fresh = false, work?: WorkTarget,
+    forced?: SnapshotScope): Promise<Record<string, unknown>> {
+    const scope = forced ?? snapshotScope();
     if (scope === 'call') return this.capture(paths, owner, work);
     this.sweep();
     const key = JSON.stringify([currentPrincipal() ?? null, owner ?? null, paths ?? null, work?.root ?? null]);
@@ -494,6 +503,7 @@ export class SnapshotManager {
   async end(snapshotId: string): Promise<Record<string, unknown>> {
     const session = this.sessions.get(snapshotId);
     if (session) {
+      ownSession(session);
       session.holders = Math.max(0, session.holders - 1);
       if (session.holders > 0) return { operation: 'end', snapshotId, ended: true, retained: true, holders: session.holders };
       const entry = await this.closeSession(session, 'ended');
@@ -514,25 +524,39 @@ export class SnapshotManager {
     return { operation: 'end', snapshotId, ended: true };
   }
 
-  /** Closes a work session whatever its holders (task finished, failed or cancelled): explicit close by the host. */
+  /**
+   * Closes a work session whatever its holders (task finished, failed or cancelled): explicit close by the host.
+   * D-13: only the caller's sessions. An explicit session id of another identity is refused (403, like end and write);
+   * by label, sessions of other identities are skipped silently, so a cleanup in a finally path (end, failure,
+   * cancellation) never fails and never tells whether another identity uses the same label.
+   */
   async close(sessionId: string | undefined, label?: string, workRoot?: string): Promise<Record<string, unknown>> {
-    const root = workRoot ? await realpath(workRoot).catch(() => workRoot) : undefined;
-    const targets = [...this.sessions.values()].filter(item => sessionId ? item.id === sessionId
-      : item.label === label && (root === undefined || item.work.root === root || item.work.root === workRoot));
     if (!sessionId && !label) throw new Error('close needs snapshotId, or session (with optional workRoot)');
+    const explicit = sessionId ? this.sessions.get(sessionId) : undefined;
+    if (explicit) ownSession(explicit);
+    const owner = currentIdentity();
+    const root = workRoot ? await realpath(workRoot).catch(() => workRoot) : undefined;
+    const targets = [...this.sessions.values()].filter(item => item.owner === owner && (sessionId ? item.id === sessionId
+      : item.label === label && (root === undefined || item.work.root === root || item.work.root === workRoot)));
     const closed = [];
     for (const item of targets) closed.push(await this.closeSession(item, 'closed'));
     return { operation: 'close', ...(sessionId ? { sessionId } : { session: label }), closed: closed.length > 0, known: closed.length > 0,
       sessions: closed.map(entry => entry.sessionId), uncommitted: [...new Set(closed.flatMap(entry => entry.uncommitted))] };
   }
 
-  /** Open work sessions (label, worktree, holders, idle time) and the recent closures with their uncommitted files. */
+  /**
+   * The caller's open work sessions (label, worktree, holders, idle time) and recent closures with their uncommitted
+   * files (D-13). Sessions of other identities are only counted (`otherSessions`), without label or path.
+   */
   status(): Record<string, unknown> {
     const now = Date.now();
-    return { operation: 'status', idleMs: sessionIdleMs(),
-      sessions: [...this.sessions.values()].map(item => ({ sessionId: item.id, label: item.label, workRoot: item.work.root, holders: item.holders,
+    const owner = currentIdentity();
+    const all = [...this.sessions.values()];
+    const mine = all.filter(item => item.owner === owner);
+    return { operation: 'status', idleMs: sessionIdleMs(), otherSessions: all.length - mine.length,
+      sessions: mine.map(item => ({ sessionId: item.id, label: item.label, workRoot: item.work.root, holders: item.holders,
         openedAt: new Date(item.openedAt).toISOString(), idleForMs: now - item.lastUsed, expiresInMs: Math.max(0, sessionIdleMs() - (now - item.lastUsed)) })),
-      closed: this.closed.slice(-20) };
+      closed: this.closed.filter(entry => entry.owner === owner).slice(-20).map(({ owner: _owner, ...entry }) => entry) };
   }
 
   /** Lease sweep: closes sessions idle beyond the lease or whose worktree disappeared. */
@@ -554,22 +578,64 @@ export class SnapshotManager {
   }
 
   private async closeSession(session: WorkSession, reason: ClosedSession['reason']): Promise<ClosedSession> {
-    if (!this.sessions.delete(session.id)) return this.closed.find(item => item.sessionId === session.id)!;
+    if (!this.sessions.delete(session.id)) {
+      const { owner: _owner, ...entry } = this.closed.find(item => item.sessionId === session.id)!;
+      return entry;
+    }
     await session.queue;
     const current = this.snapshots.get(session.snapshotId);
     if (current) { current.closing = true; if (current.uses === 0) await this.dispose(current); }
     // Never committed automatically: the journal keeps what was left for the person or the host to decide.
     const entry: ClosedSession = { sessionId: session.id, label: session.label, reason,
       uncommitted: reason === 'worktree-gone' ? [] : await uncommittedWork(session.work.root), closedAt: new Date().toISOString() };
-    this.closed.push(entry);
+    this.closed.push({ ...entry, owner: session.owner });
     if (this.closed.length > 100) this.closed.splice(0, this.closed.length - 100);
     if (entry.uncommitted.length) console.error(`Kimono work session ${session.label} closed (${reason}) with ${entry.uncommitted.length} uncommitted file(s)`);
     return entry;
   }
 
+  /**
+   * Bound sessions (K0b): the work session named by `x-kimono-work-session`, owned by the caller (D-13). Several
+   * captures of one label (other paths or worktree) resolve to the most recently used.
+   */
+  boundSession(label: string): string {
+    const matches = [...this.sessions.values()].filter(item => item.label === label);
+    if (!matches.length) throw new Error(`Work session ${label} is not open; the host opens it with aikido_snapshot begin (session, workRoot)`);
+    const owned = matches.filter(item => item.owner === currentIdentity());
+    if (!owned.length) throw foreignSession(label);
+    return owned.reduce((latest, item) => item.lastUsed > latest.lastUsed ? item : latest).id;
+  }
+
+  /** True when the label names an open session that the caller does not own (transport-level 403). */
+  isForeignSession(label: string): boolean {
+    const owner = currentIdentity();
+    return [...this.sessions.values()].some(item => item.label === label && item.owner !== owner);
+  }
+
+  /**
+   * K0b snapshot resolution: explicit snapshotId, else the bound work session (request header), else the caller's
+   * live snapshot (prompt scope, opened implicitly and released after the call). The action gets the id used.
+   */
+  async withResolvedSnapshot<T>(explicit: string | undefined,
+    action: (snapshot: KnowledgeSnapshot, snapshotId: string, source: 'explicit' | 'session' | 'implicit') => Promise<T>): Promise<T> {
+    if (explicit !== undefined) return this.withSnapshot(explicit, snapshot => action(snapshot, explicit, 'explicit'));
+    const label = currentRequestContext().workSession;
+    if (label !== undefined) {
+      const id = this.boundSession(label);
+      return this.withSnapshot(id, snapshot => action(snapshot, id, 'session'));
+    }
+    const id = String((await this.serial(() => this.lease(undefined, undefined, false, undefined, 'prompt'))).snapshotId);
+    try {
+      return await this.withSnapshot(id, snapshot => action(snapshot, id, 'implicit'));
+    } finally {
+      const leased = this.leaseOf(id);
+      if (leased) leased[1].holders = Math.max(0, leased[1].holders - 1);
+    }
+  }
+
   async withSnapshot<T>(snapshotId: string, action: (snapshot: KnowledgeSnapshot) => Promise<T>): Promise<T> {
     const session = this.sessions.get(snapshotId);
-    if (session) session.lastUsed = Date.now();
+    if (session) { ownSession(session); session.lastUsed = Date.now(); }
     // A long session outlives one capture: an expired or written-to capture is replaced, the id stays.
     const due = (item: WorkSession) => item.stale || !this.snapshots.has(item.snapshotId)
       || Date.now() >= Date.parse(this.snapshots.get(item.snapshotId)!.expiresAt);
@@ -662,6 +728,7 @@ export class SnapshotManager {
     if (this.snapshots.get(snapshot.snapshotId) !== snapshot) return;
     this.snapshots.delete(snapshot.snapshotId);
     clearSearchCache(snapshot.knowledge);
+    releaseSnapshotGraph(this.source, snapshot.snapshotId);
     await this.removeArtifacts(path.join(this.snapshotsRoot, snapshot.snapshotId), snapshot.knowledge.searchIndex.directory);
   }
 
@@ -703,4 +770,44 @@ function isManifest(value: unknown): value is SnapshotManifest {
 
 function missing(error: unknown): boolean {
   return error instanceof Error && 'code' in error && error.code === 'ENOENT';
+}
+
+function foreignSession(label: string): ForbiddenError {
+  return new ForbiddenError(`work session ${label} belongs to another principal`);
+}
+function ownSession(session: WorkSession): void {
+  if (session.owner !== currentIdentity()) throw foreignSession(session.label);
+}
+
+/**
+ * KIMONO_WORK_ROOT_TEMPLATE (off by default): defense in depth for direct clients. When set, every `workRoot` must lie
+ * strictly under the caller's own root, the template with `{principal}` (the trusted `x-kimono-principal`, required)
+ * and `{project}` (ROOT folder name) replaced, for example `/workspaces/{principal}/.{project}.tasks`. Values are
+ * checked before substitution: one path segment each, never `.` or `..`, so no placeholder can climb the tree.
+ */
+export function workRootTemplate(env: NodeJS.ProcessEnv = process.env): string | undefined {
+  const template = env.KIMONO_WORK_ROOT_TEMPLATE;
+  if (template === undefined || template === '') return undefined;
+  const placeholders: string[] = template.match(/\{[^}]*\}/g) ?? [];
+  if (!path.isAbsolute(template) || template.includes('\0') || !placeholders.includes('{principal}')
+    || placeholders.some(item => item !== '{principal}' && item !== '{project}')
+    || template.split('/').some(segment => segment === '.' || segment === '..'))
+    throw new Error('KIMONO_WORK_ROOT_TEMPLATE must be an absolute path holding {principal} (and optionally {project}), without . or .. segments');
+  return template;
+}
+const SEGMENT = /^[A-Za-z0-9_.@:-]{1,128}$/;
+const safeSegment = (value: string) => SEGMENT.test(value) && !/^\.+$/.test(value);
+
+/** Throws unless the canonical work root lies under the caller's own root (KIMONO_WORK_ROOT_TEMPLATE set). */
+export async function authorizeCallerWorkRoot(sourceRoot: string, canonicalWorkRoot: string): Promise<void> {
+  const template = workRootTemplate();
+  if (template === undefined) return;
+  const principal = currentPrincipal();
+  if (principal === undefined) throw new ForbiddenError('workRoot needs a trusted principal (KIMONO_WORK_ROOT_TEMPLATE)');
+  const project = path.basename(await realpath(sourceRoot).catch(() => sourceRoot));
+  if (!safeSegment(principal) || !safeSegment(project)) throw new ForbiddenError('workRoot owner cannot be derived safely');
+  const base = template.replaceAll('{principal}', principal).replaceAll('{project}', project);
+  const real = await realpath(base).catch(() => undefined);
+  if (!real || real === canonicalWorkRoot || !isWithin(real, canonicalWorkRoot))
+    throw new ForbiddenError('workRoot is outside the caller work root (KIMONO_WORK_ROOT_TEMPLATE)');
 }

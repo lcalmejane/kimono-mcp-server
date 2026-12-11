@@ -1,0 +1,119 @@
+{
+  "schema": "code-graph/1",
+  "status": {
+    "references": "generated from tatami-views extractLinks by tests/parity (kind, confidence and line per rules/links.json referenceKinds)",
+    "symbols": "hand-written: expected output of lot K2 (tree-sitter definitions)",
+    "calls": "hand-written: expected output of lot K2 (references of kind call)"
+  },
+  "analysis": {
+    "path": "pkg/core.py",
+    "language": "python",
+    "symbols": [
+      {
+        "name": "Engine",
+        "kind": "class",
+        "range": {
+          "start": 6,
+          "end": 8
+        }
+      },
+      {
+        "name": "start",
+        "kind": "method",
+        "range": {
+          "start": 7,
+          "end": 8
+        },
+        "parent": "Engine",
+        "signature": "def start(self)"
+      },
+      {
+        "name": "compute",
+        "kind": "function",
+        "range": {
+          "start": 11,
+          "end": 12
+        },
+        "signature": "def compute(value)"
+      }
+    ],
+    "references": [
+      {
+        "to": [
+          "pkg/__init__.py"
+        ],
+        "kind": "import",
+        "confidence": "explicit",
+        "line": 1
+      },
+      {
+        "to": [
+          "pkg/sub.py",
+          "pkg/sub/__init__.py"
+        ],
+        "kind": "import",
+        "confidence": "name",
+        "line": 1,
+        "weak": true
+      },
+      {
+        "to": [
+          "pkg/sub/helpers.py",
+          "pkg/sub/helpers.pyi",
+          "pkg/sub/helpers/__init__.py"
+        ],
+        "kind": "import",
+        "confidence": "explicit",
+        "line": 2
+      },
+      {
+        "to": [
+          "pkg/sub/helpers/run.py",
+          "pkg/sub/helpers/run/__init__.py"
+        ],
+        "kind": "import",
+        "confidence": "name",
+        "line": 2,
+        "weak": true
+      },
+      {
+        "to": [
+          "pkg/missing.py",
+          "pkg/missing.pyi",
+          "pkg/missing/__init__.py"
+        ],
+        "kind": "import",
+        "confidence": "explicit",
+        "line": 3
+      },
+      {
+        "to": [
+          "pkg/missing/nothing.py",
+          "pkg/missing/nothing/__init__.py"
+        ],
+        "kind": "import",
+        "confidence": "name",
+        "line": 3,
+        "weak": true
+      },
+      {
+        "to": [
+          "pkg/sub/helpers.py#run"
+        ],
+        "kind": "call",
+        "confidence": "import",
+        "line": 8,
+        "from": "Engine.start"
+      },
+      {
+        "to": [
+          "pkg/core.py#Engine"
+        ],
+        "kind": "call",
+        "confidence": "local",
+        "line": 12,
+        "from": "compute"
+      }
+    ]
+  }
+}

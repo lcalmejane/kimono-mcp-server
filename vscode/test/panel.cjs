@@ -131,6 +131,7 @@ async function fixture(settings = {}, language = "en") {
       },
       showErrorMessage: message => state.errors.push(message),
       showWarningMessage: async (...args) => { state.warning = args; return state.confirmation; },
+      get activeTextEditor() { return state.activeEditor; },
     },
   };
   const context = { extensionPath, secrets: { get: async () => state.secret, onDidChange: () => disposable } };
@@ -400,4 +401,125 @@ test("remote model panel honors endpoint-bound SecretStorage without local launc
     assert.deepEqual(JSON.parse(calls.at(-1).options.body).params,
       { name: "aikido_models", arguments: { operation: "status", detail: true } });
   } finally { global.fetch = originalFetch; await dispose(); }
+});
+
+function fakeGraphServer(requestFile, { graph = true } = {}) {
+  // Newline-delimited JSON-RPC: lists tools, answers aikido_snapshot and aikido_graph, records calls and KIMONO_TOOLS.
+  return { command: process.execPath, env: { ...process.env, KIMONO_TOOLS: "agent" }, args: ["-e", `
+    const fs = require("node:fs");
+    const graph = ${JSON.stringify(graph)};
+    const reply = (id, result) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id, result }) + "\\n");
+    const text = value => ({ content: [{ type: "text", text: JSON.stringify(value) }] });
+    require("node:readline").createInterface({ input: process.stdin }).on("line", line => {
+      const request = JSON.parse(line);
+      if (request.id === undefined) return;
+      if (request.method === "tools/list") return reply(request.id, { tools: ["aikido_snapshot", "aikido_search", ...(graph ? ["aikido_graph"] : [])].map(name => ({ name })) });
+      if (request.method !== "tools/call") return reply(request.id, {});
+      fs.appendFileSync(${JSON.stringify(requestFile)}, JSON.stringify({ ...request.params, tools: process.env.KIMONO_TOOLS }) + "\\n");
+      const { name, arguments: args } = request.params;
+      if (name === "aikido_snapshot") return reply(request.id, text(args.operation === "begin" ? { snapshotId: "s1", version: 3, documents: 2 } : {}));
+      reply(request.id, text({ snapshotId: "s1", focus: args.path, truncated: false, limits: { depth: args.depth, maxFiles: args.maxFiles },
+        nodes: [{ path: args.path, rank: 0, links: ["b.md"], backlinks: [], broken: [] }, { path: "b.md", rank: 1, links: [], backlinks: [args.path], broken: [] }] }));
+    });
+  `] };
+}
+
+test("panel graph focuses the current editor file on the panel's full-profile server", async () => {
+  const { state, directory, folder, dispose } = await fixture();
+  try {
+    const requestFile = path.join(directory, "graph-requests.jsonl");
+    state.launch = { ...fakeGraphServer(requestFile), cwd: directory };
+    await state.commands.get("kimono.openPanel")();
+    const send = input => state.receive({ action: "graph", folder: folder.uri.toString(), input });
+    await send({ operation: "focus", current: true });
+    assert.equal(state.messages.at(-1).type, "error");
+    assert.match(state.messages.at(-1).message, /Open a file of this ROOT/);
+    state.activeEditor = { document: { uri: { scheme: "file", fsPath: path.join(directory, "docs", "a.md") } } };
+    await send({ operation: "focus", current: true, depth: 1, maxFiles: 10 });
+    const message = state.messages.at(-1);
+    assert.equal(message.type, "graph", JSON.stringify(message));
+    assert.equal(message.value.status, "ok");
+    assert.equal(message.value.focus, "docs/a.md");
+    assert.deepEqual(message.value.nodes.map(node => node.path), ["docs/a.md", "b.md"]);
+    const calls = (await fs.readFile(requestFile, "utf8")).trim().split("\n").map(line => JSON.parse(line));
+    assert.deepEqual(calls.map(call => call.name), ["aikido_snapshot", "aikido_graph", "aikido_snapshot"]);
+    assert.deepEqual(calls[1].arguments, { operation: "focus", snapshotId: "s1", path: "docs/a.md", depth: 1, maxFiles: 10 });
+    // Agents keep kimono.tools; the panel's own server always lists every tool.
+    assert.ok(calls.every(call => call.tools === "full"));
+    state.activeEditor = { document: { uri: { scheme: "file", fsPath: path.join(path.dirname(directory), "elsewhere.md") } } };
+    await send({ operation: "focus", current: true });
+    assert.match(state.messages.at(-1).message, /Open a file of this ROOT/);
+  } finally { await dispose(); }
+});
+
+test("panel graph reports an older server without aikido_graph as unavailable, in both languages' view", async () => {
+  const { state, directory, folder, dispose } = await fixture({}, "fr");
+  try {
+    const requestFile = path.join(directory, "graph-requests.jsonl");
+    state.launch = { ...fakeGraphServer(requestFile, { graph: false }), cwd: directory };
+    await state.commands.get("kimono.openPanel")();
+    await state.receive({ action: "graph", folder: folder.uri.toString(), input: { operation: "find", query: "guide" } });
+    assert.deepEqual(state.messages.at(-1), { type: "graph", value: { status: "unavailable", operation: "find" } });
+    await assert.rejects(fs.stat(requestFile), { code: "ENOENT" });
+    const view = require("../management/kimono-view.js");
+    assert.match(view.translator("fr")("graphUnavailable"), /^Graphe indisponible/);
+    assert.match(view.translator("en")("graphUnavailable"), /^Graph unavailable/);
+    await state.receive({ action: "graph", folder: folder.uri.toString(), input: { operation: "focus", path: "../x" } });
+    assert.equal(state.messages.at(-1).type, "error");
+  } finally { await dispose(); }
+});
+
+test("panel saves the agent tool profile and file watching settings", async () => {
+  const { state, dispose } = await fixture();
+  try {
+    await state.commands.get("kimono.openPanel")();
+    await state.receive({ action: "setting", key: "tools", value: "full" });
+    await state.receive({ action: "setting", key: "watch", value: false });
+    assert.deepEqual(state.updates.slice(-2).map(update => [update.key, update.value]), [["tools", "full"], ["watch", false]]);
+    await state.receive({ action: "setting", key: "tools", value: "admin" });
+    await state.receive({ action: "setting", key: "watch", value: "false" });
+    assert.equal(state.updates.length, 2);
+    assert.equal(state.messages.at(-1).type, "error");
+    await state.receive({ action: "refresh" });
+    const view = state.messages.findLast(message => message.type === "state").value;
+    assert.ok(Object.hasOwn(view.settings, "tools") && Object.hasOwn(view.settings, "watch"));
+  } finally { await dispose(); }
+});
+
+test("shared view translates every key it uses, with the same nested tables in both languages", () => {
+  const view = require("../management/kimono-view.js");
+  const source = require("node:fs").readFileSync(path.join(__dirname, "../management/kimono-view.js"), "utf8");
+  const used = new Set([...source.matchAll(/\bt\("(\w+)"/g)].map(match => match[1]));
+  for (const key of used) for (const language of ["en", "fr"]) assert.ok(key in view.strings[language], `${language}.${key}`);
+  for (const [key, value] of Object.entries(view.strings.en)) {
+    if (value && typeof value === "object" && !Array.isArray(value)) assert.deepEqual(Object.keys(view.strings.fr[key]).sort(), Object.keys(value).sort(), key);
+  }
+});
+
+test("graph maps: focus neighbourhood with reciprocal and broken targets, impact by level, both layouts", () => {
+  const view = require("../management/kimono-view.js");
+  const many = Array.from({ length: 12 }, (_, index) => `docs/in-${index}.md`);
+  const focus = { focus: "a.md", nodes: [{ path: "a.md", rank: 0, links: ["b.md", "c.md"], backlinks: ["c.md", ...many], broken: ["x.md"] }] };
+  const map = view.focusMap(focus, { more: count => `+${count} more`, heading: key => key.toUpperCase() });
+  assert.deepEqual(map.layers.map(layer => layer.heading), ["GRAPHINCOMING", "", "GRAPHOUTGOING"]);
+  assert.equal(map.layers[0].nodes.length, 10);
+  assert.deepEqual(map.layers[0].nodes.at(-1), { id: "more:in", path: "", kind: "more", label: "+3 more", clickable: false });
+  assert.deepEqual(map.layers[2].nodes.map(item => [item.path, item.kind, item.clickable]), [["b.md", "file", true], ["c.md", "reciprocal", true], ["x.md", "broken", false]]);
+  assert.deepEqual(map.edges.filter(edge => edge.from === "pivot:a.md").map(edge => edge.kind), ["link", "reciprocal", "broken"]);
+  assert.equal(view.focusMap({ nodes: [] }), undefined);
+  for (const width of [900, 390]) {
+    const layout = view.layoutMap(map, width);
+    assert.equal(layout.vertical, width < 560);
+    assert.equal(layout.edges.length, map.edges.length);
+    assert.ok(layout.nodes.every(item => item.x >= 0 && item.x + item.w <= width + 0.5 && item.y + item.h <= layout.height), String(width));
+    assert.ok(layout.nodes.every(item => item.label.length <= Math.max(4, Math.floor((item.w - 16) / 7.4))), String(width));
+    assert.ok(layout.edges.every(edge => /^M[\d.]+,[\d.]+ C/.test(edge.d) && !edge.reversed));
+  }
+  const impact = view.impactMap({ target: "src/a.ts", nodes: [{ id: "src/b.ts#run", path: "src/b.ts", depth: 1, weak: true },
+    { id: "src/b.ts", path: "src/b.ts", depth: 1, weak: false }, { id: "src/c.ts", path: "src/c.ts", depth: 2 }, { id: "src/a.ts#x", path: "src/a.ts", depth: 1 }],
+  tests: [{ path: "tests/a.test.ts", depth: 1 }] });
+  assert.deepEqual(impact.layers.map(layer => layer.nodes.map(item => `${item.path}${item.test ? "*" : ""}${item.weak ? "~" : ""}`)),
+    [["src/c.ts"], ["tests/a.test.ts*", "src/b.ts"], ["src/a.ts"]]);
+  assert.deepEqual(impact.edges.map(edge => [edge.from, edge.kind]), [["file:tests/a.test.ts", "link"], ["file:src/b.ts", "link"]]);
+  assert.equal(view.impactMap({ target: "a.ts", nodes: [], tests: [] }), undefined);
 });

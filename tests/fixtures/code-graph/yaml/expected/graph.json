@@ -1,0 +1,168 @@
+{
+  "schema": "code-graph/1",
+  "source": "tatami-views src/core/graph.ts LinkIndex (tests/parity)",
+  "files": [
+    "config.yml",
+    "docs/readme.md",
+    "schemas/config.json",
+    "shared/base.yml"
+  ],
+  "nodes": [
+    {
+      "path": "config.yml",
+      "links": [
+        "docs/readme.md",
+        "schemas/config.json",
+        "shared/base.yml"
+      ],
+      "backlinks": [
+        "docs/readme.md"
+      ],
+      "broken": []
+    },
+    {
+      "path": "docs/readme.md",
+      "links": [
+        "config.yml"
+      ],
+      "backlinks": [
+        "config.yml"
+      ],
+      "broken": []
+    },
+    {
+      "path": "schemas/config.json",
+      "links": [],
+      "backlinks": [
+        "config.yml"
+      ],
+      "broken": []
+    },
+    {
+      "path": "shared/base.yml",
+      "links": [],
+      "backlinks": [
+        "config.yml"
+      ],
+      "broken": []
+    }
+  ],
+  "tree": {
+    "root": "",
+    "directories": [
+      "docs",
+      "schemas",
+      "shared"
+    ],
+    "nodes": [
+      {
+        "path": "config.yml",
+        "links": [
+          "docs/readme.md",
+          "schemas/config.json",
+          "shared/base.yml"
+        ],
+        "backlinks": [
+          "docs/readme.md"
+        ],
+        "broken": []
+      },
+      {
+        "path": "docs/readme.md",
+        "links": [
+          "config.yml"
+        ],
+        "backlinks": [
+          "config.yml"
+        ],
+        "broken": []
+      },
+      {
+        "path": "schemas/config.json",
+        "links": [],
+        "backlinks": [
+          "config.yml"
+        ],
+        "broken": []
+      },
+      {
+        "path": "shared/base.yml",
+        "links": [],
+        "backlinks": [
+          "config.yml"
+        ],
+        "broken": []
+      }
+    ],
+    "truncated": false,
+    "limits": {
+      "depth": 2,
+      "maxFiles": 100
+    }
+  },
+  "focus": [
+    {
+      "focus": "config.yml",
+      "nodes": [
+        {
+          "path": "docs/readme.md",
+          "links": [
+            "config.yml"
+          ],
+          "backlinks": [
+            "config.yml"
+          ],
+          "broken": [],
+          "rank": -1
+        },
+        {
+          "path": "config.yml",
+          "links": [
+            "docs/readme.md",
+            "schemas/config.json",
+            "shared/base.yml"
+          ],
+          "backlinks": [
+            "docs/readme.md"
+          ],
+          "broken": [],
+          "rank": 0
+        },
+        {
+          "path": "schemas/config.json",
+          "links": [],
+          "backlinks": [
+            "config.yml"
+          ],
+          "broken": [],
+          "rank": 1
+        },
+        {
+          "path": "shared/base.yml",
+          "links": [],
+          "backlinks": [
+            "config.yml"
+          ],
+          "broken": [],
+          "rank": 1
+        }
+      ],
+      "truncated": false,
+      "limits": {
+        "depth": 2,
+        "maxFiles": 50
+      }
+    }
+  ],
+  "search": [
+    {
+      "query": "base",
+      "results": [
+        {
+          "path": "shared/base.yml",
+          "name": "base.yml"
+        }
+      ]
+    }
+  ]
+}

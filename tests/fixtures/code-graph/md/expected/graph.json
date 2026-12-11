@@ -1,0 +1,248 @@
+{
+  "schema": "code-graph/1",
+  "source": "tatami-views src/core/graph.ts LinkIndex (tests/parity)",
+  "files": [
+    "assets/diagram.png",
+    "docs/other.md",
+    "docs/ref.md",
+    "guide/index.md",
+    "guide/page.html",
+    "index.md"
+  ],
+  "nodes": [
+    {
+      "path": "assets/diagram.png",
+      "links": [],
+      "backlinks": [
+        "index.md"
+      ],
+      "broken": []
+    },
+    {
+      "path": "docs/other.md",
+      "links": [],
+      "backlinks": [
+        "docs/ref.md",
+        "index.md"
+      ],
+      "broken": []
+    },
+    {
+      "path": "docs/ref.md",
+      "links": [
+        "docs/other.md"
+      ],
+      "backlinks": [
+        "index.md"
+      ],
+      "broken": []
+    },
+    {
+      "path": "guide/index.md",
+      "links": [
+        "index.md"
+      ],
+      "backlinks": [
+        "guide/page.html",
+        "index.md"
+      ],
+      "broken": []
+    },
+    {
+      "path": "guide/page.html",
+      "links": [
+        "guide/index.md"
+      ],
+      "backlinks": [
+        "index.md"
+      ],
+      "broken": []
+    },
+    {
+      "path": "index.md",
+      "links": [
+        "assets",
+        "assets/diagram.png",
+        "docs/other.md",
+        "docs/ref.md",
+        "guide/index.md",
+        "guide/page.html"
+      ],
+      "backlinks": [
+        "guide/index.md"
+      ],
+      "broken": [
+        "nope.md"
+      ]
+    }
+  ],
+  "tree": {
+    "root": "",
+    "directories": [
+      "docs",
+      "guide"
+    ],
+    "nodes": [
+      {
+        "path": "index.md",
+        "links": [
+          "assets",
+          "assets/diagram.png",
+          "docs/other.md",
+          "docs/ref.md",
+          "guide/index.md",
+          "guide/page.html"
+        ],
+        "backlinks": [
+          "guide/index.md"
+        ],
+        "broken": [
+          "nope.md"
+        ]
+      },
+      {
+        "path": "docs/other.md",
+        "links": [],
+        "backlinks": [
+          "docs/ref.md",
+          "index.md"
+        ],
+        "broken": []
+      },
+      {
+        "path": "docs/ref.md",
+        "links": [
+          "docs/other.md"
+        ],
+        "backlinks": [
+          "index.md"
+        ],
+        "broken": []
+      },
+      {
+        "path": "guide/index.md",
+        "links": [
+          "index.md"
+        ],
+        "backlinks": [
+          "guide/page.html",
+          "index.md"
+        ],
+        "broken": []
+      },
+      {
+        "path": "guide/page.html",
+        "links": [
+          "guide/index.md"
+        ],
+        "backlinks": [
+          "index.md"
+        ],
+        "broken": []
+      }
+    ],
+    "truncated": false,
+    "limits": {
+      "depth": 2,
+      "maxFiles": 100
+    }
+  },
+  "focus": [
+    {
+      "focus": "index.md",
+      "nodes": [
+        {
+          "path": "guide/index.md",
+          "links": [
+            "index.md"
+          ],
+          "backlinks": [
+            "guide/page.html",
+            "index.md"
+          ],
+          "broken": [],
+          "rank": -1
+        },
+        {
+          "path": "index.md",
+          "links": [
+            "assets",
+            "assets/diagram.png",
+            "docs/other.md",
+            "docs/ref.md",
+            "guide/index.md",
+            "guide/page.html"
+          ],
+          "backlinks": [
+            "guide/index.md"
+          ],
+          "broken": [
+            "nope.md"
+          ],
+          "rank": 0
+        },
+        {
+          "path": "assets/diagram.png",
+          "links": [],
+          "backlinks": [
+            "index.md"
+          ],
+          "broken": [],
+          "rank": 1
+        },
+        {
+          "path": "docs/other.md",
+          "links": [],
+          "backlinks": [
+            "docs/ref.md",
+            "index.md"
+          ],
+          "broken": [],
+          "rank": 1
+        },
+        {
+          "path": "docs/ref.md",
+          "links": [
+            "docs/other.md"
+          ],
+          "backlinks": [
+            "index.md"
+          ],
+          "broken": [],
+          "rank": 1
+        },
+        {
+          "path": "guide/page.html",
+          "links": [
+            "guide/index.md"
+          ],
+          "backlinks": [
+            "index.md"
+          ],
+          "broken": [],
+          "rank": 1
+        }
+      ],
+      "truncated": false,
+      "limits": {
+        "depth": 2,
+        "maxFiles": 50
+      }
+    }
+  ],
+  "search": [
+    {
+      "query": "guide",
+      "results": [
+        {
+          "path": "guide/index.md",
+          "name": "index.md"
+        },
+        {
+          "path": "guide/page.html",
+          "name": "page.html"
+        }
+      ]
+    }
+  ]
+}

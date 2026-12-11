@@ -1,0 +1,86 @@
+{
+  "schema": "code-graph/1",
+  "status": {
+    "references": "generated from tatami-views extractLinks by tests/parity (kind, confidence and line per rules/links.json referenceKinds)",
+    "symbols": "hand-written: expected output of lot K2 (tree-sitter definitions)",
+    "calls": "hand-written: expected output of lot K2 (references of kind call)"
+  },
+  "analysis": {
+    "path": "src/api/index.ts",
+    "language": "typescript.typescript",
+    "symbols": [
+      {
+        "name": "version",
+        "kind": "constant",
+        "range": {
+          "start": 1,
+          "end": 1
+        }
+      }
+    ],
+    "references": [
+      {
+        "to": [
+          "src/api/1.0.0",
+          "src/api/1.0.0.ts",
+          "src/api/1.0.0.tsx",
+          "src/api/1.0.0.d.ts",
+          "src/api/1.0.0.js",
+          "src/api/1.0.0.jsx",
+          "src/api/1.0.0.mjs",
+          "src/api/1.0.0.cjs",
+          "src/api/1.0.0.mts",
+          "src/api/1.0.0.cts",
+          "src/api/1.0.0.json",
+          "src/api/1.0.0.vue",
+          "src/api/1.0.0.svelte",
+          "src/api/1.0.0.astro",
+          "src/api/1.0.0/index.ts",
+          "src/api/1.0.0/index.tsx",
+          "src/api/1.0.0/index.d.ts",
+          "src/api/1.0.0/index.js",
+          "src/api/1.0.0/index.jsx",
+          "src/api/1.0.0/index.mjs",
+          "src/api/1.0.0/index.cjs",
+          "src/api/1.0.0/index.mts",
+          "src/api/1.0.0/index.cts",
+          "src/api/1.0.0/index.json",
+          "src/api/1.0.0/index.vue",
+          "src/api/1.0.0/index.svelte",
+          "src/api/1.0.0/index.astro",
+          "1.0.0",
+          "1.0.0.ts",
+          "1.0.0.tsx",
+          "1.0.0.d.ts",
+          "1.0.0.js",
+          "1.0.0.jsx",
+          "1.0.0.mjs",
+          "1.0.0.cjs",
+          "1.0.0.mts",
+          "1.0.0.cts",
+          "1.0.0.json",
+          "1.0.0.vue",
+          "1.0.0.svelte",
+          "1.0.0.astro",
+          "1.0.0/index.ts",
+          "1.0.0/index.tsx",
+          "1.0.0/index.d.ts",
+          "1.0.0/index.js",
+          "1.0.0/index.jsx",
+          "1.0.0/index.mjs",
+          "1.0.0/index.cjs",
+          "1.0.0/index.mts",
+          "1.0.0/index.cts",
+          "1.0.0/index.json",
+          "1.0.0/index.vue",
+          "1.0.0/index.svelte",
+          "1.0.0/index.astro"
+        ],
+        "kind": "import",
+        "confidence": "name",
+        "line": 1,
+        "weak": true
+      }
+    ]
+  }
+}

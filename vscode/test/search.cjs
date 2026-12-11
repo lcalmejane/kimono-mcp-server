@@ -91,3 +91,53 @@ test("search bench also reads the default compact ranges format", async () => {
     results: [{ path: "a.md", ranges: [[1, 1], [5, 7]] }, { path: "b.md", ranges: [[2, 2]] }],
   });
 });
+
+test("graph options: expand, snap, pack and rerank are booleans; pack excludes expand and snap", () => {
+  const base = { query: "q" };
+  assert.deepEqual(parseSearchBench(base).options, { expand: false, snap: false, pack: false, rerank: false });
+  assert.deepEqual(parseSearchBench({ ...base, expand: true, snap: true, rerank: true }).options, { expand: true, snap: true, pack: false, rerank: true });
+  for (const input of [{ expand: "graph" }, { snap: 1 }, { pack: "yes" }, { rerank: null }, { pack: true, expand: true }, { pack: true, snap: true }]) {
+    assert.throws(() => parseSearchBench({ ...base, ...input }), /option|pack/, JSON.stringify(input));
+  }
+});
+
+test("graph options reach aikido_search; reranker only for text, semantic and hybrid", async () => {
+  const calls = [];
+  const value = await runSearchBench(async (name, args) => {
+    calls.push([name, args]);
+    if (name === "aikido_snapshot") return { snapshotId: "s" };
+    return { results: [{ path: "a.ts", ranges: [[2, 2], [4, 7]], symbols: ["load", 3], neighbors: ["b.ts"] }],
+      ...(args.rerank ? { rerank: { status: "model-missing", model: "m", ms: 0, order: "D0", reason: "install: x" } } : {}) };
+  }, { query: "load", modes: ["literal", "text"], expand: true, snap: true, rerank: true });
+  const searches = calls.filter(([name]) => name === "aikido_search").map(([, args]) => args);
+  assert.deepEqual(searches.map(args => [args.mode, args.expand, args.snap, args.rerank, args.detail]),
+    [["literal", "graph", "symbol", undefined, "compact"], ["text", "graph", "symbol", true, "compact"]]);
+  const text = value.runs.find(run => run.mode === "text");
+  assert.deepEqual(text.results.map(hit => [hit.startLine, hit.symbols, hit.neighbors]), [[2, ["load"], ["b.ts"]], [4, undefined, undefined]]);
+  assert.deepEqual(text.rerank, { status: "model-missing", model: "m", ms: 0, reason: "install: x" });
+  assert.equal(value.runs.find(run => run.mode === "literal").rerank, undefined);
+  assert.deepEqual(value.options, { expand: true, snap: true, pack: false, rerank: true });
+});
+
+test("pack runs one call per mode and is shaped readably, its items and further hits ranked", async () => {
+  const calls = [];
+  const pack = { query: "load", via: "symbol", truncated: true, snapshotId: "s",
+    items: [{ path: "a.ts", lines: [4, 7], symbol: "load", kind: "function", signature: "function load()", symbolLines: [4, 9], textLines: [4, 7],
+      calls: [{ id: "b.ts#read" }], calledBy: [{ id: "c.ts#run" }, { id: "d.ts#x", weak: true }, { nope: 1 }], text: "function load() {}" }, { lines: [1, 1] }],
+    others: [{ path: "docs/a.md", ranges: [[3, 3]] }], neighbors: { "a.ts": { links: ["b.ts"], backlinks: ["c.ts"] } },
+    more: [{ path: "big.ts", startLine: 10, endLine: 40 }] };
+  const value = await runSearchBench(async (name, args) => { calls.push([name, args]); return name === "aikido_snapshot" ? { snapshotId: "s" } : pack; },
+    { query: "load", modes: ["text"], pack: true, limit: 5 });
+  const args = calls.find(([name]) => name === "aikido_search")[1];
+  assert.deepEqual(args, { snapshotId: "s", query: "load", mode: "text", limit: 5, pack: true });
+  const run = value.runs[0];
+  assert.equal(run.pack.via, "symbol");
+  assert.equal(run.pack.truncated, true);
+  assert.deepEqual(run.pack.items[0], { path: "a.ts", startLine: 4, endLine: 7, symbol: "load", kind: "function", signature: "function load()",
+    symbolLines: [4, 9], calls: [{ id: "b.ts#read" }], calledBy: [{ id: "c.ts#run" }, { id: "d.ts#x", weak: true }], text: "function load() {}", textLines: [4, 7] });
+  assert.equal(run.pack.items.length, 1);
+  assert.deepEqual(run.pack.neighbors, [{ path: "a.ts", links: ["b.ts"], backlinks: ["c.ts"] }]);
+  assert.deepEqual(run.pack.more, [{ path: "big.ts", startLine: 10, endLine: 40 }]);
+  assert.deepEqual(run.documents, ["a.ts", "docs/a.md"]);
+  assert.equal(run.payload, pack);
+});

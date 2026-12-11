@@ -1,0 +1,116 @@
+{
+  "schema": "code-graph/1",
+  "status": {
+    "references": "generated from tatami-views extractLinks by tests/parity (kind, confidence and line per rules/links.json referenceKinds)",
+    "symbols": "hand-written: expected output of lot K2 (tree-sitter definitions)",
+    "calls": "hand-written: expected output of lot K2 (references of kind call)"
+  },
+  "analysis": {
+    "path": "index.html",
+    "language": "html",
+    "symbols": [],
+    "references": [
+      {
+        "to": [
+          "about"
+        ],
+        "kind": "link",
+        "confidence": "explicit",
+        "line": 4
+      },
+      {
+        "to": [
+          "css/site.css"
+        ],
+        "kind": "link",
+        "confidence": "explicit",
+        "line": 5
+      },
+      {
+        "to": [
+          "js/app.js"
+        ],
+        "kind": "link",
+        "confidence": "explicit",
+        "line": 6
+      },
+      {
+        "to": [
+          "css/print.css"
+        ],
+        "kind": "link",
+        "confidence": "explicit",
+        "line": 8
+      },
+      {
+        "to": [
+          "img/a.png"
+        ],
+        "kind": "link",
+        "confidence": "explicit",
+        "line": 12
+      },
+      {
+        "to": [
+          "img/b.png"
+        ],
+        "kind": "link",
+        "confidence": "explicit",
+        "line": 12
+      },
+      {
+        "to": [
+          "missing.html"
+        ],
+        "kind": "link",
+        "confidence": "explicit",
+        "line": 13
+      },
+      {
+        "to": [
+          "partials/card.html"
+        ],
+        "kind": "mention",
+        "confidence": "name",
+        "line": 15,
+        "weak": true
+      },
+      {
+        "to": [
+          "js/lazy.js",
+          "js/lazy.ts",
+          "js/lazy.tsx",
+          "js/lazy.js.ts",
+          "js/lazy.js.tsx",
+          "js/lazy.js.d.ts",
+          "js/lazy.js.js",
+          "js/lazy.js.jsx",
+          "js/lazy.js.mjs",
+          "js/lazy.js.cjs",
+          "js/lazy.js.mts",
+          "js/lazy.js.cts",
+          "js/lazy.js.json",
+          "js/lazy.js.vue",
+          "js/lazy.js.svelte",
+          "js/lazy.js.astro",
+          "js/lazy.js/index.ts",
+          "js/lazy.js/index.tsx",
+          "js/lazy.js/index.d.ts",
+          "js/lazy.js/index.js",
+          "js/lazy.js/index.jsx",
+          "js/lazy.js/index.mjs",
+          "js/lazy.js/index.cjs",
+          "js/lazy.js/index.mts",
+          "js/lazy.js/index.cts",
+          "js/lazy.js/index.json",
+          "js/lazy.js/index.vue",
+          "js/lazy.js/index.svelte",
+          "js/lazy.js/index.astro"
+        ],
+        "kind": "import",
+        "confidence": "explicit",
+        "line": 17
+      }
+    ]
+  }
+}

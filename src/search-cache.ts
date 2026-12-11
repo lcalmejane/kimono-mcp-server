@@ -82,3 +82,70 @@ export function clearSearchCache(knowledge: AikidoKnowledgeBase): void {
   caches.get(knowledge)?.clear();
   caches.delete(knowledge);
 }
+
+/** A query embedding: the vector and the model identifier the native engine checks before a vector search. */
+export interface QueryVector { model: string; vector: number[] }
+
+/**
+ * LRU of query embeddings, shared by every snapshot of the process: the same query on another snapshot (or after the
+ * per-snapshot search cache was dropped) skips the embedding. Keyed by model and exact text; a vector is only reused
+ * for the model that produced it, and the native engine refuses any other model identifier.
+ */
+export class QueryVectorCache {
+  private readonly entries = new Map<string, Promise<QueryVector>>();
+
+  constructor(private readonly maxEntries = 256) {}
+
+  get size(): number { return this.entries.size; }
+
+  /** The cached vector of (model, text), or the one `compute` returns; concurrent identical requests share one call. */
+  async get(model: string, text: string, compute: () => Promise<QueryVector>): Promise<QueryVector> {
+    const key = JSON.stringify([model, text]);
+    const existing = this.entries.get(key);
+    if (existing) {
+      this.entries.delete(key);
+      this.entries.set(key, existing);
+      return existing;
+    }
+    const pending = compute();
+    this.entries.set(key, pending);
+    while (this.entries.size > this.maxEntries) this.entries.delete(this.entries.keys().next().value!);
+    try {
+      return await pending;
+    } catch (error) {
+      if (this.entries.get(key) === pending) this.entries.delete(key);
+      throw error;
+    }
+  }
+
+  /**
+   * Caches the vectors of `texts` for `model`, computing the missing ones with ONE `computeMany` call (one native
+   * request for a search batch). Concurrent `get` calls for these texts wait for that call. A failed batch is
+   * forgotten, so each query can still embed itself.
+   */
+  async prime(model: string, texts: string[], computeMany: (texts: string[]) => Promise<QueryVector[]>): Promise<void> {
+    const missing = [...new Set(texts)].filter(text => !this.entries.has(JSON.stringify([model, text])));
+    if (!missing.length) return;
+    const batch = computeMany(missing).then(vectors => {
+      if (vectors.length !== missing.length) throw new Error('Query embedding batch returned the wrong number of vectors');
+      return vectors;
+    });
+    const pending = missing.map((text, index) => {
+      const key = JSON.stringify([model, text]);
+      const vector = batch.then(vectors => vectors[index]!);
+      this.entries.set(key, vector);
+      vector.catch(() => { if (this.entries.get(key) === vector) this.entries.delete(key); });
+      return vector;
+    });
+    while (this.entries.size > this.maxEntries) this.entries.delete(this.entries.keys().next().value!);
+    await Promise.all(pending);
+  }
+
+  /** Forgets a vector the engine refused (model changed under the same name). */
+  delete(model: string, text: string): void { this.entries.delete(JSON.stringify([model, text])); }
+
+  clear(): void { this.entries.clear(); }
+}
+
+/** Process-wide query vector cache (across snapshots and corpora: the key holds the model). */
+export const queryVectors = new QueryVectorCache();

@@ -16,18 +16,36 @@ import {
 import { publishRemoteKnowledge, remoteSyncChanges } from './remote-sync.js';
 import { readGitProfileFile, type GitCredentialResolver, type GitReadProfile } from './git-profile.js';
 import { KnowledgeCollaboration } from './collaboration.js';
-import { plannedSearch } from './planned-search.js';
+import { plannedSearch, primeQueryVectors } from './planned-search.js';
+import { mapBounded, searchBatchConcurrency } from './concurrency.js';
 import { SERVER_INFO } from './server-info.js';
 import { searchCacheFor, type SearchResult } from './search-cache.js';
+import { rerankSettings, type RerankOutcome } from './rerank.js';
 import { EMBEDDING_POLICIES } from './embedding-models.js';
 import { buildStructure } from './structure.js';
 import { loadTypeResolver } from './structure-types.js';
+import { GRAPH_TOOL, graphToolsFor, SNAPSHOT_ID } from './graph-tools.js';
+import { pack, validatePack } from './pack.js';
+import type { CodeSymbol } from './graph/index.js';
 
 export interface RuntimeRequestContext {
   gitProfile?: GitReadProfile | null;
   resolveGitProfile?: GitCredentialResolver;
   allowLocalGitProfile?: boolean;
 }
+
+/** K4 additions to aikido_search and aikido_file (budgeted on their own in tests/server.test.ts). */
+export const CODE_SEARCH_PROPERTIES = { snap: { enum: ['symbol'] }, expand: { enum: ['graph'] } } as const;
+export const CODE_FILE_PROPERTIES = { detail: { enum: ['signatures'] } } as const;
+/** K7 `pack` (E1) on aikido_search, budgeted on its own in tests/server.test.ts. */
+export const PACK_SEARCH_PROPERTIES = {
+  pack: { type: 'boolean', description: 'One query: symbols, signatures, text, callers, neighbours in maxBytes.' },
+} as const;
+
+/** K9b optional reranker (D2) on aikido_search, budgeted on its own in tests/server.test.ts. */
+export const RERANK_SEARCH_PROPERTIES = {
+  rerank: { type: 'boolean', description: 'Reranker reorders top 20 hits.' },
+} as const;
 
 export const SEARCH_PROPERTIES = {
   ...RETRIEVAL_PROPERTIES,
@@ -43,6 +61,9 @@ export const SEARCH_PROPERTIES = {
   enrich: { type: 'boolean', default: true, description: 'Declared vocabulary aliases only; no translation/LLM.' },
   kind: { type: 'string', enum: ['command', 'agent', 'skill', 'workflow', 'knowledge'] },
   limit: { type: 'integer', minimum: 1, maximum: 100, default: 25, description: 'Hits per query.' },
+  ...CODE_SEARCH_PROPERTIES,
+  ...PACK_SEARCH_PROPERTIES,
+  ...RERANK_SEARCH_PROPERTIES,
 };
 
 /** PIL-43 work session additions to aikido_snapshot; budgeted on their own (they postdate the v0.6.0 baseline). */
@@ -53,6 +74,14 @@ export const WORK_SESSION_PROPERTIES = {
   changes: { type: 'array', items: { type: 'object' } },
   message: { type: 'string' },
 } as const;
+
+/** K0b: features a host checks before relying on them (the Core Agent binds sessions only with bound-session). */
+export const CAPABILITIES = ['work-session', 'bound-session', 'tool-profiles', 'call-journal', 'code-graph', 'pack', 'graph-impact'] as const;
+/**
+ * K0b: tools listed in the `agent` profile (KIMONO_TOOLS / x-kimono-tools); aikido_snapshot stays for write, checkpoint
+ * and close of the bound session; aikido_graph joins when it exists.
+ */
+export const AGENT_PROFILE_TOOLS = ['aikido_snapshot', 'aikido_search', 'aikido_file', 'aikido_structure', 'aikido_graph'];
 
 export const RUNTIME_TOOLS: Tool[] = [
   {
@@ -128,7 +157,6 @@ export const RUNTIME_TOOLS: Tool[] = [
         { required: ['queries'] },
         { required: ['vector', 'embeddingModel', 'mode'], properties: { mode: { const: 'semantic' } } },
       ],
-      required: ['snapshotId'],
       properties: {
         ...SEARCH_PROPERTIES,
         snapshotId: { type: 'string' },
@@ -202,7 +230,7 @@ export const RUNTIME_TOOLS: Tool[] = [
     name: 'aikido_structure',
     description: 'Snapshot file tree, indexed or not: "dir/" keys, file=[type,idx,size]. since=v skips unchanged.',
     inputSchema: {
-      type: 'object', additionalProperties: false, required: ['snapshotId'],
+      type: 'object', additionalProperties: false,
       properties: {
         snapshotId: { type: 'string' },
         path: { type: 'string', description: 'ROOT-relative subtree, no glob.' },
@@ -221,7 +249,7 @@ export const RUNTIME_TOOLS: Tool[] = [
     name: 'aikido_file',
     description: 'Read snapshot; prefer ranges[] across files (1-based inclusive, merged); follow remaining if truncated. Also metadata, outline, lines/section; full last.',
     inputSchema: {
-      type: 'object', additionalProperties: false, required: ['operation', 'snapshotId'],
+      type: 'object', additionalProperties: false, required: ['operation'],
       oneOf: [
         { required: ['ranges'], properties: { operation: { const: 'ranges' } } },
         { required: ['path'], properties: { operation: { enum: ['metadata', 'outline', 'read'] } } },
@@ -235,10 +263,12 @@ export const RUNTIME_TOOLS: Tool[] = [
           properties: { path: { type: 'string' }, startLine: { type: 'integer', minimum: 1 }, endLine: { type: 'integer', minimum: 1 } } } },
         contextLines: { type: 'integer', minimum: 0, maximum: 20, default: 0, description: 'ranges only; context before merging.' },
         snapshotId: { type: 'string' },
+        ...CODE_FILE_PROPERTIES,
       },
     },
     annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
   },
+  GRAPH_TOOL,
 ];
 
 const runtimes = new WeakMap<AikidoKnowledgeBase, RuntimeTools>();
@@ -266,15 +296,36 @@ class RuntimeTools {
   async call(name: string, input: Record<string, unknown>, context: RuntimeRequestContext = {}): Promise<string> {
     if (name === 'aikido_snapshot') return this.dispatch(name, input);
     if (name === 'aikido_structure') {
-      const snapshotId = text(input, 'snapshotId', true)!;
-      return snapshotsFor(this.knowledge).withSnapshot(snapshotId, async snapshot => JSON.stringify(await buildStructure({
-        structure: snapshot.structure, structureVersion: snapshot.structureVersion,
-        corpusRoot: snapshot.knowledge.root, sourceRoot: this.knowledge.root,
-      }, input, await loadTypeResolver())));
+      return snapshotsFor(this.knowledge).withResolvedSnapshot(text(input, 'snapshotId'), async (snapshot, used, source) =>
+        withSnapshotId(JSON.stringify(await buildStructure({
+          structure: snapshot.structure, structureVersion: snapshot.structureVersion,
+          corpusRoot: snapshot.knowledge.root, sourceRoot: this.knowledge.root,
+        }, input, await loadTypeResolver())), used, source));
+    }
+    if (name === 'aikido_graph') {
+      return snapshotsFor(this.knowledge).withResolvedSnapshot(text(input, 'snapshotId'), async (snapshot, used, source) =>
+      {
+        const tools = graphToolsFor(this.knowledge);
+        // since=<snapshotId> (K7): keep that earlier snapshot open during the call when it still is (exact texts).
+        let result: string | undefined;
+        if (input.operation === 'impact' && typeof input.since === 'string' && SNAPSHOT_ID.test(input.since) && input.since !== used) {
+          let inner: { value?: string; error?: unknown } | undefined;
+          try {
+            inner = await snapshotsFor(this.knowledge).withSnapshot(input.since, (older: KnowledgeSnapshot) =>
+              tools.call(snapshot, input, older).then(value => ({ value }), (error: unknown) => ({ error })));
+          } catch { /* closed or unknown: its cached graph, if any, is used below */ }
+          if (inner && 'error' in inner) throw inner.error;
+          result = inner?.value;
+        }
+        result ??= await tools.call(snapshot, input);
+        // find answers the bare tatami-views searchResult array (no envelope); objects carry the snapshotId used.
+        return input.operation === 'find' ? result : withSnapshotId(result, used, source);
+      });
     }
     if (name === 'aikido_search' || name === 'aikido_file') {
-      const snapshotId = text(input, 'snapshotId', true)!;
-      return snapshotsFor(this.knowledge).withSnapshot(snapshotId, async snapshot => {
+      return snapshotsFor(this.knowledge).withResolvedSnapshot(text(input, 'snapshotId'), async (snapshot, used, source) => withSnapshotId(await (async () => {
+        const runtime = runtimeFor(snapshot.knowledge, snapshotMetadata(snapshot));
+        runtime.retrieval.code ??= graphToolsFor(this.knowledge).codeContext(snapshot);
         const mode = input.mode;
         const semantic = name === 'aikido_search' && (mode === 'semantic' || mode === 'hybrid');
         let availability: { error: string; index: unknown } | undefined;
@@ -289,13 +340,33 @@ class RuntimeTools {
             }
           }
         }
-        const result = await runtimeFor(snapshot.knowledge, snapshotMetadata(snapshot)).execute(name, input, {}, availability);
+        if (name === 'aikido_search' && input.pack !== undefined) {
+          validatePack(input);
+          const { pack: packed, ...rest } = input;
+          input = rest;
+          if (packed === true) {
+            integer(rest, 'maxBytes', 16384, 2048, 262144);
+            integer(rest, 'limit', 8, 1, 100);
+            return JSON.stringify(await pack(rest, {
+              graph: await graphToolsFor(this.knowledge).graphFor(snapshot),
+              search: options => runtime.execute('aikido_search', options, {}, availability),
+              read: async file => {
+                try {
+                  const { entry, content } = await snapshot.knowledge.read(file);
+                  return entry.metadata || content.includes('\0') ? undefined : content;
+                } catch { return undefined; }
+              },
+              symbols: (file, content) => runtime.retrieval.code!.symbols(file, content) as Promise<readonly CodeSymbol[] | undefined>,
+            }));
+          }
+        }
+        const result = await runtime.execute(name, input, {}, availability);
         const compact = name === 'aikido_search' && (input.queries !== undefined || input.detail === 'compact'
           || input.detail === undefined && input.contextLines === undefined);
         // KM5: reads and ranges are tied to the snapshotId; version and provenance come with begin and metadata.
         const compactFile = name === 'aikido_file' && input.operation !== 'metadata' && input.operation !== 'outline';
         return compact || compactFile ? result : decorateSnapshotResult(result, snapshot);
-      });
+      })(), used, source));
     }
     if (name === 'aikido_index' && (input.operation === 'status' || input.operation === 'cancel' || input.operation === 'reset')) {
       const operation = input.operation;
@@ -375,6 +446,7 @@ class RuntimeTools {
           ...(detail ? {} : { detail: false }),
           policy,
           retarget,
+          capabilities: CAPABILITIES,
           note: 'Knowledge-only MCP: project files and Git remotes are never modified.',
         });
       }
@@ -394,14 +466,34 @@ class RuntimeTools {
       const filter = selection(input, this.knowledge.isMemoryRoot, this.knowledge.config.repositories);
       integer(input, 'contextLines', 2, 0, 20);
       integer(input, 'maxBytes', 16384, 2048, 262144);
+      if (input.rerank !== undefined) {
+        if (typeof input.rerank !== 'boolean') throw new Error('rerank must be boolean');
+        if (input.rerank && (input.vector !== undefined || (mode !== 'text' && mode !== 'semantic' && mode !== 'hybrid'))) {
+          throw new Error('rerank requires a query with mode=text, semantic or hybrid');
+        }
+      }
       const cachedSearch = async (compute: () => Promise<SearchResult>): Promise<string> => {
         const key = JSON.stringify([mode, input.query, input.vector, input.embeddingModel, kind, limit,
           input.enrich !== false, input.scope, input.pathPrefix, input.repository, input.type, input.extension,
           mode === 'semantic' || mode === 'hybrid'
             ? [process.env.KIMONO_MODEL_DIR, process.env.KIMONO_CODE_PROFILE_ENABLED === 'true'
-              ? process.env.KIMONO_CODE_MODEL_DIR : undefined] : undefined]);
-        const result = this.knowledge.immutable && !semanticAvailability
-          ? await searchCacheFor(this.knowledge).search(key, compute) : await compute();
+              ? process.env.KIMONO_CODE_MODEL_DIR : undefined] : undefined,
+          mode === 'text' || mode === 'semantic' || mode === 'hybrid' ? rerankKey(input.rerank as boolean | undefined) : undefined]);
+        let result: SearchResult;
+        if (this.knowledge.immutable && !semanticAvailability) {
+          // A degraded reranker (timeout, missing model, busy, error: D0 order kept) is never cached: the next
+          // search tries again. Throwing makes the cache drop the entry; every waiter gets the result back.
+          try {
+            result = await searchCacheFor(this.knowledge).search(key, async () => {
+              const computed = await compute();
+              if (rerankDegraded(computed)) throw new DegradedSearch(computed);
+              return computed;
+            });
+          } catch (error) {
+            if (!(error instanceof DegradedSearch)) throw error;
+            result = structuredClone(error.result);
+          }
+        } else result = await compute();
         return this.retrieval.search(input, result.results, result.metadata);
       };
       const semanticSearch = async (options: { query?: string; vector?: number[]; embeddingModel?: string }) => {
@@ -434,7 +526,8 @@ class RuntimeTools {
       if (mode === 'text' || mode === 'semantic' || mode === 'hybrid') {
         return cachedSearch(async () => {
           const plan = await this.knowledge.vocabulary.plan(query, input.enrich !== false);
-          return plannedSearch(this.knowledge, plan, mode, kind, filter, limit + 1, semanticAvailability);
+          return plannedSearch(this.knowledge, plan, mode, kind, filter, limit + 1, semanticAvailability,
+            { rerank: input.rerank as boolean | undefined });
         });
       }
       return cachedSearch(async () => {
@@ -460,6 +553,11 @@ class RuntimeTools {
       }
       await this.knowledge.refresh(paths);
       await this.knowledge.vocabulary.refresh();
+      // K4: the shared code graph follows the index (the next snapshot derives from it). Never fails the update.
+      if (operation === 'update') {
+        await graphToolsFor(this.knowledge).advance(paths).catch((error: unknown) =>
+          console.error(`Code graph update failed: ${error instanceof Error ? error.message : String(error)}`));
+      }
       const indexes: Record<string, unknown> = {};
       if (mode !== 'semantic') indexes.literal = await this.knowledge.searchIndex.maintain(operation, paths);
       if (mode !== 'literal') {
@@ -589,26 +687,44 @@ class RuntimeTools {
     const searches: Record<string, unknown>[] = [];
     const output = (nextQuery: number) => JSON.stringify({ searches, ...metadata,
       ...(nextQuery < queries.length ? { truncated: true, nextQuery } : {}) });
-    for (let index = 0; index < queries.length; index++) {
-      // Reserve the envelope and continuation before giving this query the remaining budget.
-      const available = maxBytes - Buffer.byteLength(output(index)) - 64;
-      if (available < 2048) return output(index);
-      let result: Record<string, unknown>;
+    // Reserve the envelope and continuation, then give every query the same share of the budget (at least the
+    // 2048-byte minimum of one search): queries run concurrently, so none can wait for the others' leftovers.
+    const available = maxBytes - Buffer.byteLength(output(0)) - 64;
+    if (available < 2048) return output(0);
+    const share = Math.max(2048, Math.floor(available / queries.length));
+    await this.primeQueryVectors(queries as string[], input, availability);
+    const results = await mapBounded(queries as string[], searchBatchConcurrency(), async query => {
       try {
-        result = JSON.parse(await this.execute('aikido_search', { ...options, query: queries[index], maxBytes: available }, {}, availability));
+        const result = JSON.parse(await this.execute('aikido_search', { ...options, query, maxBytes: share }, {}, availability)) as Record<string, unknown>;
         delete result.snapshotId;
         delete result.version;
         delete result.provenance;
+        return result;
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
-        result = { error: message.length > 512 ? `${message.slice(0, 512)}...` : message };
+        return { error: message.length > 512 ? `${message.slice(0, 512)}...` : message };
       }
-      searches.push(result);
+    });
+    // Results keep the input order; the first one that no longer fits is left for continuation (nextQuery).
+    for (let index = 0; index < results.length; index++) {
+      searches.push(results[index]!);
       if (Buffer.byteLength(output(index + 1)) > maxBytes) {
-        throw new Error('Search batch exceeded maxBytes; increase the response budget');
+        searches.pop();
+        if (!index) throw new Error('Search batch exceeded maxBytes; increase the response budget');
+        return output(index);
       }
     }
     return output(queries.length);
+  }
+
+  /** D: the semantic queries of a batch are embedded in one native request before the searches run. */
+  private async primeQueryVectors(queries: string[], input: Record<string, unknown>,
+    availability?: { error: string; index: unknown }): Promise<void> {
+    if (availability || queries.length < 2 || (input.mode !== 'semantic' && input.mode !== 'hybrid')) return;
+    try {
+      const plans = await Promise.all(queries.map(query => this.knowledge.vocabulary.plan(query, input.enrich !== false)));
+      await primeQueryVectors(this.knowledge, plans);
+    } catch { /* each query then embeds its own text */ }
   }
 
   private async infos() {
@@ -685,13 +801,35 @@ export function compactInfos<T extends Record<string, unknown>>(infos: T, detail
     detail: false };
 }
 
+/** Reranker part of the snapshot search cache key: off, or the model and guards it ran with. */
+function rerankKey(option: boolean | undefined): unknown {
+  try {
+    const settings = rerankSettings(process.env, option);
+    return settings.enabled ? [settings.model.id, settings.model.revision, settings.candidates, settings.tokens, settings.budgetMs] : false;
+  } catch { return 'invalid'; }
+}
+
+const rerankDegraded = (result: SearchResult): boolean => {
+  const status = (result.metadata.rerank as RerankOutcome | undefined)?.status;
+  return status !== undefined && status !== 'applied' && status !== 'skipped';
+};
+
+/** Carries a search result whose reranker was degraded out of the cache, which keeps no failed computation. */
+class DegradedSearch extends Error {
+  constructor(readonly result: SearchResult) { super('Reranker degraded; result not cached.'); }
+}
+
 /** `aikido_models status` without `detail` (KM4): required models only, the full catalogue on option. */
 export function compactModels(status: Record<string, unknown>, detail = false): Record<string, unknown> {
   if (detail || !Array.isArray(status.models)) return status;
   const required = new Set(Array.isArray(status.requiredModels) ? status.requiredModels as string[] : []);
   const models = (status.models as { id: string; installed?: unknown }[])
     .filter(model => required.has(model.id)).map(({ id, installed }) => ({ id, installed }));
-  return { ...status, models, catalogueSize: (status.models as unknown[]).length, detail: false };
+  // Optional rerankers (D2): what a user needs to decide on a download — licence, model card, size, installed.
+  const rerankers = Array.isArray(status.rerankers) ? (status.rerankers as Record<string, unknown>[]).map(model => ({
+    id: model.id, policy: model.policy, license: model.license, card: model.card, downloadBytes: model.downloadBytes,
+    ...(model.requiresLicenseAcceptance ? { requiresLicenseAcceptance: true } : {}), installed: model.installed })) : undefined;
+  return { ...status, models, ...(rerankers ? { rerankers } : {}), catalogueSize: (status.models as unknown[]).length, detail: false };
 }
 
 function text(input: Record<string, unknown>, key: string, required = false): string | undefined {
@@ -700,6 +838,20 @@ function text(input: Record<string, unknown>, key: string, required = false): st
   if (typeof value !== 'string') throw new Error(`${key} must be a string`);
   if (required && !value.trim()) throw new Error(`${key} must not be empty`);
   return value;
+}
+
+/**
+ * K0b: every snapshot-bound response names the snapshotId used. An explicit id is kept as the result gives it; a
+ * bound session or an implicit snapshot reports the id that was resolved (the stable session id for a session).
+ */
+export function withSnapshotId(result: string, used: string, source: 'explicit' | 'session' | 'implicit'): string {
+  let value: unknown;
+  try { value = JSON.parse(result); }
+  catch { return JSON.stringify({ snapshotId: used, content: result }); }
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return JSON.stringify({ snapshotId: used, result: value });
+  const record = value as Record<string, unknown>;
+  if (source === 'explicit' && record.snapshotId !== undefined) return result;
+  return JSON.stringify({ ...record, snapshotId: used });
 }
 
 export function decorateSnapshotResult(result: string, snapshot: KnowledgeSnapshot, compact = false): string {

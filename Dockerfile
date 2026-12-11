@@ -1,4 +1,4 @@
-FROM node:24-trixie-slim AS build
+FROM node:26-trixie-slim AS build
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci
@@ -6,7 +6,7 @@ COPY tsconfig.json ./
 COPY src ./src
 RUN npm run build
 
-FROM node:24-trixie-slim AS production-dependencies
+FROM node:26-trixie-slim AS production-dependencies
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci --omit=dev
@@ -14,7 +14,7 @@ RUN npm ci --omit=dev
 # RTK (https://github.com/rtk-ai/rtk, Apache-2.0) compiled from source: published binaries need glibc >= 2.39.
 # The open-source edition (--no-default-features) has no telemetry endpoint.
 FROM rust:1-trixie AS rtk
-ARG RTK_VERSION=v1.1.0
+ARG RTK_VERSION=v1.3.0
 ENV PATH="/opt/rtk/bin:${PATH}"
 RUN cargo install --git https://github.com/rtk-ai/rtk --tag "${RTK_VERSION}" rtk --no-default-features --locked --root /opt/rtk
 
@@ -67,6 +67,8 @@ COPY tests ./tests
 COPY semantic ./semantic
 COPY scripts ./scripts
 COPY benchmarks ./benchmarks
+COPY schemas ./schemas
+COPY rules ./rules
 # tests/native-env.ts loads vscode/native.cjs (shared native-tooling environment)
 COPY vscode ./vscode
 

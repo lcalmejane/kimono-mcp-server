@@ -1,0 +1,206 @@
+{
+  "schema": "code-graph/1",
+  "status": {
+    "references": "generated from tatami-views extractLinks by tests/parity (kind, confidence and line per rules/links.json referenceKinds)",
+    "symbols": "hand-written: expected output of lot K2 (tree-sitter definitions)",
+    "calls": "hand-written: expected output of lot K2 (references of kind call)"
+  },
+  "analysis": {
+    "path": "app.rb",
+    "language": "ruby",
+    "symbols": [
+      {
+        "name": "TEMPLATE",
+        "kind": "constant",
+        "range": {
+          "start": 7,
+          "end": 7
+        }
+      },
+      {
+        "name": "App",
+        "kind": "class",
+        "range": {
+          "start": 9,
+          "end": 13
+        }
+      },
+      {
+        "name": "call",
+        "kind": "method",
+        "range": {
+          "start": 10,
+          "end": 12
+        },
+        "parent": "App",
+        "signature": "def call"
+      }
+    ],
+    "references": [
+      {
+        "to": [
+          "json",
+          "json.ts",
+          "json.tsx",
+          "json.d.ts",
+          "json.js",
+          "json.jsx",
+          "json.mjs",
+          "json.cjs",
+          "json.mts",
+          "json.cts",
+          "json.json",
+          "json.vue",
+          "json.svelte",
+          "json.astro",
+          "json/index.ts",
+          "json/index.tsx",
+          "json/index.d.ts",
+          "json/index.js",
+          "json/index.jsx",
+          "json/index.mjs",
+          "json/index.cjs",
+          "json/index.mts",
+          "json/index.cts",
+          "json/index.json",
+          "json/index.vue",
+          "json/index.svelte",
+          "json/index.astro"
+        ],
+        "kind": "import",
+        "confidence": "name",
+        "line": 1,
+        "weak": true
+      },
+      {
+        "to": [
+          "lib/helper.rb",
+          "lib/helper.rb.ts",
+          "lib/helper.rb.tsx",
+          "lib/helper.rb.d.ts",
+          "lib/helper.rb.js",
+          "lib/helper.rb.jsx",
+          "lib/helper.rb.mjs",
+          "lib/helper.rb.cjs",
+          "lib/helper.rb.mts",
+          "lib/helper.rb.cts",
+          "lib/helper.rb.json",
+          "lib/helper.rb.vue",
+          "lib/helper.rb.svelte",
+          "lib/helper.rb.astro",
+          "lib/helper.rb/index.ts",
+          "lib/helper.rb/index.tsx",
+          "lib/helper.rb/index.d.ts",
+          "lib/helper.rb/index.js",
+          "lib/helper.rb/index.jsx",
+          "lib/helper.rb/index.mjs",
+          "lib/helper.rb/index.cjs",
+          "lib/helper.rb/index.mts",
+          "lib/helper.rb/index.cts",
+          "lib/helper.rb/index.json",
+          "lib/helper.rb/index.vue",
+          "lib/helper.rb/index.svelte",
+          "lib/helper.rb/index.astro"
+        ],
+        "kind": "import",
+        "confidence": "explicit",
+        "line": 2
+      },
+      {
+        "to": [
+          "lib/format",
+          "lib/format.ts",
+          "lib/format.tsx",
+          "lib/format.d.ts",
+          "lib/format.js",
+          "lib/format.jsx",
+          "lib/format.mjs",
+          "lib/format.cjs",
+          "lib/format.mts",
+          "lib/format.cts",
+          "lib/format.json",
+          "lib/format.vue",
+          "lib/format.svelte",
+          "lib/format.astro",
+          "lib/format/index.ts",
+          "lib/format/index.tsx",
+          "lib/format/index.d.ts",
+          "lib/format/index.js",
+          "lib/format/index.jsx",
+          "lib/format/index.mjs",
+          "lib/format/index.cjs",
+          "lib/format/index.mts",
+          "lib/format/index.cts",
+          "lib/format/index.json",
+          "lib/format/index.vue",
+          "lib/format/index.svelte",
+          "lib/format/index.astro"
+        ],
+        "kind": "import",
+        "confidence": "explicit",
+        "line": 3
+      },
+      {
+        "to": [
+          "tasks/setup.rb",
+          "tasks/setup.rb.ts",
+          "tasks/setup.rb.tsx",
+          "tasks/setup.rb.d.ts",
+          "tasks/setup.rb.js",
+          "tasks/setup.rb.jsx",
+          "tasks/setup.rb.mjs",
+          "tasks/setup.rb.cjs",
+          "tasks/setup.rb.mts",
+          "tasks/setup.rb.cts",
+          "tasks/setup.rb.json",
+          "tasks/setup.rb.vue",
+          "tasks/setup.rb.svelte",
+          "tasks/setup.rb.astro",
+          "tasks/setup.rb/index.ts",
+          "tasks/setup.rb/index.tsx",
+          "tasks/setup.rb/index.d.ts",
+          "tasks/setup.rb/index.js",
+          "tasks/setup.rb/index.jsx",
+          "tasks/setup.rb/index.mjs",
+          "tasks/setup.rb/index.cjs",
+          "tasks/setup.rb/index.mts",
+          "tasks/setup.rb/index.cts",
+          "tasks/setup.rb/index.json",
+          "tasks/setup.rb/index.vue",
+          "tasks/setup.rb/index.svelte",
+          "tasks/setup.rb/index.astro"
+        ],
+        "kind": "import",
+        "confidence": "explicit",
+        "line": 4
+      },
+      {
+        "to": [
+          "docs/usage.md"
+        ],
+        "kind": "mention",
+        "confidence": "name",
+        "line": 6,
+        "weak": true
+      },
+      {
+        "to": [
+          "views/page.erb"
+        ],
+        "kind": "mention",
+        "confidence": "name",
+        "line": 7,
+        "weak": true
+      },
+      {
+        "to": [
+          "lib/helper.rb#Helper.greet"
+        ],
+        "kind": "call",
+        "confidence": "import",
+        "line": 11,
+        "from": "App.call"
+      }
+    ]
+  }
+}

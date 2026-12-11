@@ -395,17 +395,28 @@ it('bounds the entire search batch and exposes continuation without dropping que
   }
   const runtime = runtimeFor(knowledge);
   const { snapshotId } = JSON.parse(await runtime.call('aikido_snapshot', { operation: 'begin' }));
-  const queries = ['needle', 'Docker', 'no-match'];
+  // Every query gets a fair share of the budget: a large first result no longer crowds out the small ones.
+  const shared = await runtime.call('aikido_search', { snapshotId, queries: ['needle', 'Docker', 'no-match'], limit: 100, maxBytes: 4096 });
+  const fair = JSON.parse(shared);
+  expect(Buffer.byteLength(shared)).toBeLessThanOrEqual(4096);
+  expect(fair.nextQuery).toBeUndefined();
+  expect(fair.searches).toHaveLength(3);
+  expect(fair.searches[0].truncated).toBe(true);
+  expect(fair.searches[1].results[0].path).toBe(docPath);
+  // Large results that do not fit together: the first that no longer fits is left for continuation, in input order.
+  const queries = ['needle', 'needle', 'needle', 'Docker'];
   const raw = await runtime.call('aikido_search', { snapshotId, queries, limit: 100, maxBytes: 4096 });
   const batch = JSON.parse(raw);
   expect(Buffer.byteLength(raw)).toBeLessThanOrEqual(4096);
-  expect(batch).toMatchObject({ truncated: true, nextQuery: 1 });
-  expect(batch.searches).toHaveLength(1);
-  expect(batch.searches[0].truncated).toBe(true);
-  const rest = JSON.parse(await runtime.call('aikido_search', { snapshotId, queries: queries.slice(batch.nextQuery), maxBytes: 4096 }));
-  expect(rest.searches).toHaveLength(2);
+  expect(batch.truncated).toBe(true);
+  expect(batch.nextQuery).toBeGreaterThanOrEqual(1);
+  expect(batch.nextQuery).toBeLessThan(3);
+  expect(batch.searches).toHaveLength(batch.nextQuery);
+  expect(batch.searches.every((item: { truncated?: boolean }) => item.truncated)).toBe(true);
+  const rest = JSON.parse(await runtime.call('aikido_search', { snapshotId, queries: queries.slice(batch.nextQuery), maxBytes: 8192 }));
+  expect(rest.searches).toHaveLength(queries.length - batch.nextQuery);
   expect(rest.nextQuery).toBeUndefined();
-  expect(rest.searches[0].results[0].path).toBe(docPath);
+  expect(rest.searches.at(-1).results[0].path).toBe(docPath);
   await runtime.call('aikido_snapshot', { operation: 'end', snapshotId });
 });
 

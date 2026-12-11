@@ -1,0 +1,214 @@
+{
+  "schema": "code-graph/1",
+  "source": "tatami-views src/core/graph.ts LinkIndex (tests/parity)",
+  "files": [
+    "assets/config.ini",
+    "docs/build.md",
+    "lib/math.h",
+    "main.c",
+    "util.c",
+    "util.h"
+  ],
+  "nodes": [
+    {
+      "path": "assets/config.ini",
+      "links": [],
+      "backlinks": [
+        "main.c"
+      ],
+      "broken": []
+    },
+    {
+      "path": "docs/build.md",
+      "links": [],
+      "backlinks": [
+        "main.c"
+      ],
+      "broken": []
+    },
+    {
+      "path": "lib/math.h",
+      "links": [],
+      "backlinks": [
+        "main.c"
+      ],
+      "broken": []
+    },
+    {
+      "path": "main.c",
+      "links": [
+        "assets/config.ini",
+        "docs/build.md",
+        "lib/math.h",
+        "util.h"
+      ],
+      "backlinks": [],
+      "broken": [
+        "missing.h",
+        "stdio.h"
+      ]
+    },
+    {
+      "path": "util.c",
+      "links": [
+        "util.h"
+      ],
+      "backlinks": [],
+      "broken": []
+    },
+    {
+      "path": "util.h",
+      "links": [],
+      "backlinks": [
+        "main.c",
+        "util.c"
+      ],
+      "broken": []
+    }
+  ],
+  "tree": {
+    "root": "",
+    "directories": [
+      "assets",
+      "docs",
+      "lib"
+    ],
+    "nodes": [
+      {
+        "path": "main.c",
+        "links": [
+          "assets/config.ini",
+          "docs/build.md",
+          "lib/math.h",
+          "util.h"
+        ],
+        "backlinks": [],
+        "broken": [
+          "missing.h",
+          "stdio.h"
+        ]
+      },
+      {
+        "path": "util.c",
+        "links": [
+          "util.h"
+        ],
+        "backlinks": [],
+        "broken": []
+      },
+      {
+        "path": "util.h",
+        "links": [],
+        "backlinks": [
+          "main.c",
+          "util.c"
+        ],
+        "broken": []
+      },
+      {
+        "path": "assets/config.ini",
+        "links": [],
+        "backlinks": [
+          "main.c"
+        ],
+        "broken": []
+      },
+      {
+        "path": "docs/build.md",
+        "links": [],
+        "backlinks": [
+          "main.c"
+        ],
+        "broken": []
+      },
+      {
+        "path": "lib/math.h",
+        "links": [],
+        "backlinks": [
+          "main.c"
+        ],
+        "broken": []
+      }
+    ],
+    "truncated": false,
+    "limits": {
+      "depth": 2,
+      "maxFiles": 100
+    }
+  },
+  "focus": [
+    {
+      "focus": "main.c",
+      "nodes": [
+        {
+          "path": "main.c",
+          "links": [
+            "assets/config.ini",
+            "docs/build.md",
+            "lib/math.h",
+            "util.h"
+          ],
+          "backlinks": [],
+          "broken": [
+            "missing.h",
+            "stdio.h"
+          ],
+          "rank": 0
+        },
+        {
+          "path": "assets/config.ini",
+          "links": [],
+          "backlinks": [
+            "main.c"
+          ],
+          "broken": [],
+          "rank": 1
+        },
+        {
+          "path": "docs/build.md",
+          "links": [],
+          "backlinks": [
+            "main.c"
+          ],
+          "broken": [],
+          "rank": 1
+        },
+        {
+          "path": "lib/math.h",
+          "links": [],
+          "backlinks": [
+            "main.c"
+          ],
+          "broken": [],
+          "rank": 1
+        },
+        {
+          "path": "util.h",
+          "links": [],
+          "backlinks": [
+            "main.c",
+            "util.c"
+          ],
+          "broken": [],
+          "rank": 1
+        }
+      ],
+      "truncated": false,
+      "limits": {
+        "depth": 2,
+        "maxFiles": 50
+      }
+    }
+  ],
+  "search": [
+    {
+      "query": "math",
+      "results": [
+        {
+          "path": "lib/math.h",
+          "name": "math.h"
+        }
+      ]
+    }
+  ]
+}

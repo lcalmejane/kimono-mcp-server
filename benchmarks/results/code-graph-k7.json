@@ -1,0 +1,858 @@
+{
+  "corpusRef": "a6f69f00dfc7d634c9a775d408518412d204d2e2",
+  "mode": "text",
+  "rows": [
+    {
+      "id": "session-expiry-fr",
+      "category": "code",
+      "k0": {
+        "calls": 3,
+        "bytes": 13359,
+        "done": false
+      },
+      "pack": {
+        "calls": 4,
+        "bytes": 32758,
+        "done": false
+      },
+      "via": "search",
+      "k0Top": [
+        "docs/harness-benchmark.md:73-73,246-246,373-373",
+        "docs/local-rag.fr.md:202-202,207-207,225-225,314-314",
+        "README.fr.md:158-158",
+        "docs/vscode-distribution.fr.md:120-120",
+        "docs/usage.fr.md:118-118"
+      ],
+      "packItems": [
+        "docs/harness-benchmark.md:5-27*",
+        "docs/local-rag.fr.md:196-208*",
+        "README.fr.md:27-39*",
+        "docs/vscode-distribution.fr.md:114-125*",
+        "docs/usage.fr.md:115-124*",
+        "CHANGELOG.md:8-10*"
+      ]
+    },
+    {
+      "id": "fgr-launch-fr",
+      "category": "code",
+      "k0": {
+        "calls": 4,
+        "bytes": 13687,
+        "done": false
+      },
+      "pack": {
+        "calls": 4,
+        "bytes": 21647,
+        "done": false
+      },
+      "via": "search",
+      "k0Top": [
+        "README.fr.md:144-144,208-208",
+        "docs/harness-benchmark.md:16-16,350-350",
+        "docs/usage.fr.md:102-102",
+        "CHANGELOG.md:101-101",
+        "Dockerfile:87-87"
+      ],
+      "packItems": [
+        "README.fr.md:138-150*",
+        "docs/harness-benchmark.md:5-27*",
+        "docs/usage.fr.md:98-108*",
+        "CHANGELOG.md:99-103*",
+        "Dockerfile:81-93*",
+        "docs/local-rag.fr.md:473-496*"
+      ]
+    },
+    {
+      "id": "rrf-fusion-en",
+      "category": "code",
+      "k0": {
+        "calls": 2,
+        "bytes": 10668,
+        "done": true
+      },
+      "pack": {
+        "calls": 1,
+        "bytes": 9403,
+        "done": true
+      },
+      "via": "search",
+      "k0Top": [
+        "src/planned-search.ts:149-149,167-167,170-170",
+        "scripts/bench-embedding.mjs:40-40,134-134,137-137",
+        "vscode/search.cjs:42-42,92-92",
+        "vscode/management/kimono-view.js:35-35",
+        "src/semantic.ts:725-725"
+      ],
+      "packItems": [
+        "src/planned-search.ts:143-155*",
+        "scripts/bench-embedding.mjs:20-32*",
+        "vscode/search.cjs:36-47*",
+        "vscode/management/kimono-view.js:29-41*",
+        "src/semantic.ts:716-728*",
+        "docs/usage.en.md:132-138*"
+      ]
+    },
+    {
+      "id": "query-terms-en",
+      "category": "code",
+      "k0": {
+        "calls": 3,
+        "bytes": 14030,
+        "done": false
+      },
+      "pack": {
+        "calls": 4,
+        "bytes": 26658,
+        "done": false
+      },
+      "via": "search",
+      "k0Top": [
+        "src/query-plan.ts:109-109,112-112,134-134",
+        "scripts/bench-embedding.mjs:38-38",
+        "src/planned-search.ts:55-55,118-118",
+        "scripts/bench-search.ts:14-14,47-47",
+        "vscode/test/search.cjs:75-75"
+      ],
+      "packItems": [
+        "src/query-plan.ts:107-115*",
+        "scripts/bench-embedding.mjs:30-47*",
+        "src/planned-search.ts:38-50*",
+        "scripts/bench-search.ts:8-20*",
+        "vscode/test/search.cjs:69-81*",
+        "src/runtime-tools.ts:117-129*"
+      ]
+    },
+    {
+      "id": "bearer-auth-en",
+      "category": "code",
+      "k0": {
+        "calls": 4,
+        "bytes": 14596,
+        "done": false
+      },
+      "pack": {
+        "calls": 4,
+        "bytes": 24650,
+        "done": false
+      },
+      "via": "search",
+      "k0Top": [
+        "CHANGELOG.md:22-22,344-344",
+        "package-lock.json:2196-2196",
+        "vscode/README.md:132-132",
+        "docs/local-rag.md:174-174",
+        "scripts/ci-validation.mjs:16-16"
+      ],
+      "packItems": [
+        "CHANGELOG.md:20-22*",
+        "package-lock.json:2190-2202*",
+        "vscode/README.md:118-134*",
+        "docs/local-rag.md:174-182*",
+        "scripts/ci-validation.mjs:10-22*",
+        "README.md:108-120*"
+      ]
+    },
+    {
+      "id": "model-checksum-fr",
+      "category": "code",
+      "k0": {
+        "calls": 3,
+        "bytes": 15348,
+        "done": false
+      },
+      "pack": {
+        "calls": 4,
+        "bytes": 32194,
+        "done": false
+      },
+      "via": "search",
+      "k0Top": [
+        "vscode/management/status-format.js:40-40,53-53,60-60",
+        "vscode/management/kimono-view.js:228-228,229-229",
+        "docs/local-rag.fr.md:292-292,333-333",
+        "docs/vscode-distribution.fr.md:106-106",
+        "docs/harness-benchmark.md:148-148"
+      ],
+      "packItems": [
+        "vscode/management/status-format.js:34-46*",
+        "vscode/management/kimono-view.js:37-49*",
+        "docs/local-rag.fr.md:286-298*",
+        "docs/vscode-distribution.fr.md:100-112*",
+        "docs/harness-benchmark.md:148-161*",
+        "README.fr.md:36-56*"
+      ]
+    },
+    {
+      "id": "sensitive-path-en",
+      "category": "code",
+      "k0": {
+        "calls": 4,
+        "bytes": 15523,
+        "done": false
+      },
+      "pack": {
+        "calls": 4,
+        "bytes": 26280,
+        "done": false
+      },
+      "via": "search",
+      "k0Top": [
+        "src/knowledge.ts:59-59,413-413",
+        "src/remote-sync.ts:369-369",
+        "src/runtime-tools.ts:169-169,203-203",
+        "scripts/bench-harness.ts:179-179",
+        "vscode/collaboration.cjs:42-42"
+      ],
+      "packItems": [
+        "src/knowledge.ts:53-65*",
+        "src/remote-sync.ts:359-379*",
+        "src/runtime-tools.ts:163-175*",
+        "scripts/bench-harness.ts:9-21*",
+        "vscode/collaboration.cjs:36-48*",
+        "CHANGELOG.md:85-92*"
+      ]
+    },
+    {
+      "id": "pdftotext-fr",
+      "category": "code",
+      "k0": {
+        "calls": 3,
+        "bytes": 10392,
+        "done": true
+      },
+      "pack": {
+        "calls": 1,
+        "bytes": 11038,
+        "done": true
+      },
+      "via": "search",
+      "k0Top": [
+        "README.fr.md:250-250,261-261",
+        "docs/local-rag.fr.md:56-56,59-59",
+        "docs/local-rag.md:81-81",
+        "README.md:240-240,250-250",
+        "src/documents.ts:64-64"
+      ],
+      "packItems": [
+        "README.fr.md:238-244*",
+        "docs/local-rag.fr.md:8-35*",
+        "docs/local-rag.md:69-90*",
+        "README.md:229-255*",
+        "src/documents.ts:54-68*",
+        "vscode/README.fr.md:22-46*"
+      ]
+    },
+    {
+      "id": "shutdown-signals-en",
+      "category": "code",
+      "k0": {
+        "calls": 2,
+        "bytes": 5019,
+        "done": true
+      },
+      "pack": {
+        "calls": 1,
+        "bytes": 8420,
+        "done": true
+      },
+      "via": "search",
+      "k0Top": [
+        "CHANGELOG.md:370-370",
+        "src/lifecycle.ts:47-47,50-50",
+        "src/semantic.ts:1039-1039",
+        "tests/shutdown.test.ts:8-8",
+        "src/server.ts:311-311"
+      ],
+      "packItems": [
+        "CHANGELOG.md:8-10*",
+        "src/lifecycle.ts:39-52*",
+        "src/semantic.ts:1024-1036*",
+        "tests/shutdown.test.ts:2-14*",
+        "src/server.ts:305-317*",
+        "vscode/stdio.cjs:7-26*"
+      ]
+    },
+    {
+      "id": "worktree-authorize-fr",
+      "category": "code",
+      "k0": {
+        "calls": 2,
+        "bytes": 7499,
+        "done": true
+      },
+      "pack": {
+        "calls": 1,
+        "bytes": 7591,
+        "done": true
+      },
+      "via": "search",
+      "k0Top": [
+        "src/work-view.ts:34-34,48-48,63-63",
+        "src/snapshots.ts:87-87,97-97",
+        "docs/harness-benchmark.md:371-371",
+        "src/runtime-tools.ts:76-76",
+        "CHANGELOG.md:14-14,18-18"
+      ],
+      "packItems": [
+        "src/work-view.ts:27-39*",
+        "src/snapshots.ts:55-65*",
+        "docs/harness-benchmark.md:39-51*",
+        "src/runtime-tools.ts:70-82*",
+        "CHANGELOG.md:12-14*",
+        "docs/local-rag.fr.md:44-56*"
+      ]
+    },
+    {
+      "id": "checkpoint-commit-en",
+      "category": "code",
+      "k0": {
+        "calls": 3,
+        "bytes": 10795,
+        "done": false
+      },
+      "pack": {
+        "calls": 3,
+        "bytes": 23419,
+        "done": true
+      },
+      "via": "search",
+      "k0Top": [
+        "CHANGELOG.md:14-14",
+        "src/snapshots.ts:199-199,202-202,203-203",
+        "tests/work-session.test.ts:93-93,117-117",
+        "src/runtime-tools.ts:49-49,50-50",
+        "src/work-view.ts:10-10,48-48"
+      ],
+      "packItems": [
+        "CHANGELOG.md:8-10*",
+        "src/snapshots.ts:177-182*",
+        "tests/work-session.test.ts:87-99*",
+        "src/runtime-tools.ts:43-55*",
+        "src/work-view.ts:4-16*",
+        "docs/local-rag.md:8-32*"
+      ]
+    },
+    {
+      "id": "principal-header-en",
+      "category": "code",
+      "k0": {
+        "calls": 2,
+        "bytes": 7362,
+        "done": true
+      },
+      "pack": {
+        "calls": 1,
+        "bytes": 9680,
+        "done": true
+      },
+      "via": "search",
+      "k0Top": [
+        "docs/retrieval.md:49-49,50-50",
+        "CHANGELOG.md:59-59",
+        "src/principal.ts:8-8,12-12",
+        "src/server.ts:472-472",
+        "docs/retrieval.fr.md:53-53"
+      ],
+      "packItems": [
+        "docs/retrieval.md:31-55*",
+        "CHANGELOG.md:51-55*",
+        "src/principal.ts:2-14*",
+        "src/server.ts:21-33*",
+        "docs/retrieval.fr.md:31-58*",
+        "src/runtime-tools.ts:3-15*"
+      ]
+    },
+    {
+      "id": "semantic-worker-fr",
+      "category": "code",
+      "k0": {
+        "calls": 3,
+        "bytes": 10693,
+        "done": false
+      },
+      "pack": {
+        "calls": 4,
+        "bytes": 32069,
+        "done": false
+      },
+      "via": "search",
+      "k0Top": [
+        "docs/local-rag.fr.md:178-178,186-186,196-196",
+        "docs/usage.fr.md:1-1,40-40,102-102",
+        "docs/harness-benchmark.md:148-148,170-170",
+        "README.fr.md:1-1",
+        "docs/vscode-distribution.fr.md:152-152"
+      ],
+      "packItems": [
+        "docs/local-rag.fr.md:174-184*",
+        "docs/usage.fr.md:1-7*",
+        "docs/harness-benchmark.md:148-161*",
+        "README.fr.md:1-7*",
+        "docs/vscode-distribution.fr.md:109-121*",
+        "vscode/management/kimono-view.js:37-49*"
+      ]
+    },
+    {
+      "id": "chunk-definitions-en",
+      "category": "code",
+      "k0": {
+        "calls": 4,
+        "bytes": 12684,
+        "done": false
+      },
+      "pack": {
+        "calls": 3,
+        "bytes": 21251,
+        "done": true
+      },
+      "via": "search",
+      "k0Top": [
+        "CHANGELOG.md:6-6,65-65",
+        "semantic/README.md:8-8",
+        "scripts/tree-sitter-grammars.json:2-2,3-3",
+        "THIRD_PARTY_NOTICES.md:31-31,33-33",
+        "semantic/src/main.rs:24-24"
+      ],
+      "packItems": [
+        "CHANGELOG.md:3-6*",
+        "semantic/README.md:2-14*",
+        "scripts/tree-sitter-grammars.json:1-8*",
+        "THIRD_PARTY_NOTICES.md:31-37*",
+        "semantic/src/main.rs:18-30*",
+        "Dockerfile:35-47*"
+      ]
+    },
+    {
+      "id": "available-memory-fr",
+      "category": "code",
+      "k0": {
+        "calls": 4,
+        "bytes": 16967,
+        "done": true
+      },
+      "pack": {
+        "calls": 3,
+        "bytes": 28802,
+        "done": true
+      },
+      "via": "search",
+      "k0Top": [
+        "docs/local-rag.fr.md:174-174,198-198,538-538",
+        "README.fr.md:26-26,122-122",
+        "docs/harness-benchmark.md:368-368",
+        "vscode/management/kimono-view.js:50-50",
+        "vscode/README.fr.md:114-114"
+      ],
+      "packItems": [
+        "docs/local-rag.fr.md:174-180*",
+        "README.fr.md:20-32*",
+        "docs/harness-benchmark.md:54-71*",
+        "vscode/management/kimono-view.js:37-49*",
+        "vscode/README.fr.md:63-89*",
+        "semantic/README.md:55-83*"
+      ]
+    },
+    {
+      "id": "fastest-device-en",
+      "category": "code",
+      "k0": {
+        "calls": 3,
+        "bytes": 10946,
+        "done": true
+      },
+      "pack": {
+        "calls": 1,
+        "bytes": 10477,
+        "done": true
+      },
+      "via": "search",
+      "k0Top": [
+        "scripts/bench-embedding.mjs:44-44",
+        "vscode/package.json:279-279",
+        "vscode/management/status-format.js:217-217",
+        "semantic/src/device.rs:96-96,216-216",
+        "docs/local-rag.md:211-211"
+      ],
+      "packItems": [
+        "scripts/bench-embedding.mjs:30-47*",
+        "vscode/package.json:273-285*",
+        "vscode/management/status-format.js:16-28*",
+        "semantic/src/device.rs:96-108*",
+        "docs/local-rag.md:205-217*",
+        "CHANGELOG.md:202-219*"
+      ]
+    },
+    {
+      "id": "git-url-fr",
+      "category": "code",
+      "k0": {
+        "calls": 3,
+        "bytes": 13934,
+        "done": false
+      },
+      "pack": {
+        "calls": 4,
+        "bytes": 28164,
+        "done": false
+      },
+      "via": "search",
+      "k0Top": [
+        "vscode/management/kimono.js:35-35,41-41,46-46",
+        "docs/harness-benchmark.md:170-170,405-405",
+        "README.fr.md:279-279,326-326",
+        "docs/usage.fr.md:150-150",
+        "docs/local-rag.fr.md:442-442"
+      ],
+      "packItems": [
+        "vscode/management/kimono.js:29-41*",
+        "docs/harness-benchmark.md:29-40*",
+        "README.fr.md:72-88*",
+        "docs/usage.fr.md:144-153*",
+        "docs/local-rag.fr.md:440-448*",
+        "vscode/README.fr.md:91-106*"
+      ]
+    },
+    {
+      "id": "search-cache-en",
+      "category": "code",
+      "k0": {
+        "calls": 4,
+        "bytes": 14776,
+        "done": true
+      },
+      "pack": {
+        "calls": 3,
+        "bytes": 18727,
+        "done": true
+      },
+      "via": "search",
+      "k0Top": [
+        "CHANGELOG.md:182-182",
+        "docs/retrieval.md:174-174",
+        "docs/local-rag.md:154-154",
+        "src/search.ts:125-125",
+        "src/server.ts:43-43"
+      ],
+      "packItems": [
+        "CHANGELOG.md:180-193*",
+        "docs/retrieval.md:174-184*",
+        "docs/local-rag.md:92-114*",
+        "src/search.ts:25-37*",
+        "src/server.ts:40-46*",
+        "docs/usage.en.md:35-50*"
+      ]
+    },
+    {
+      "id": "glossary-aliases-fr",
+      "category": "code",
+      "k0": {
+        "calls": 3,
+        "bytes": 12296,
+        "done": false
+      },
+      "pack": {
+        "calls": 4,
+        "bytes": 32996,
+        "done": false
+      },
+      "via": "search",
+      "k0Top": [
+        "docs/retrieval.fr.md:17-17,67-67,123-123",
+        "docs/harness-benchmark.md:128-128,170-170",
+        "docs/usage.fr.md:37-37,88-88",
+        "docs/local-rag.fr.md:91-91,369-369",
+        "scripts/bench-cases.aikido.json:12-12"
+      ],
+      "packItems": [
+        "docs/retrieval.fr.md:11-23*",
+        "docs/harness-benchmark.md:122-134*",
+        "docs/usage.fr.md:37-56*",
+        "docs/local-rag.fr.md:77-101*",
+        "scripts/bench-cases.aikido.json:5-16*",
+        "vscode/management/kimono-view.js:45-57*"
+      ]
+    },
+    {
+      "id": "sync-mode-en",
+      "category": "code",
+      "k0": {
+        "calls": 2,
+        "bytes": 7951,
+        "done": true
+      },
+      "pack": {
+        "calls": 2,
+        "bytes": 18464,
+        "done": true
+      },
+      "via": "search",
+      "k0Top": [
+        "scripts/bench-embedding.mjs:45-45",
+        "src/collaboration.ts:69-69,71-71",
+        "src/sync-mode.ts:9-9,32-32",
+        "docs/usage.en.md:105-105",
+        "src/runtime-tools.ts:178-178"
+      ],
+      "packItems": [
+        "scripts/bench-embedding.mjs:30-47*",
+        "src/collaboration.ts:63-75*",
+        "src/sync-mode.ts:3-15*",
+        "docs/usage.en.md:22-33*",
+        "src/runtime-tools.ts:172-184*",
+        "src/snapshots.ts:4-16*"
+      ]
+    },
+    {
+      "id": "callers-runprocess-fr",
+      "category": "graph",
+      "k0": {
+        "calls": 1,
+        "bytes": 706,
+        "done": true
+      },
+      "pack": {
+        "calls": 1,
+        "bytes": 7573,
+        "done": true
+      },
+      "via": "search",
+      "k0Top": [
+        "docs/harness-benchmark.md:334-334",
+        "docs/vscode-distribution.fr.md:79-79",
+        "src/process.ts:16-16",
+        "src/documents.ts:6-6,60-60",
+        "src/git-profile.ts:5-5"
+      ],
+      "packItems": [
+        "docs/harness-benchmark.md:328-340*",
+        "docs/vscode-distribution.fr.md:73-85*",
+        "src/process.ts:16-22*",
+        "src/documents.ts:1-12*",
+        "src/git-profile.ts:1-11*",
+        "src/remote-sync.ts:2-14*"
+      ]
+    },
+    {
+      "id": "dependents-snapshots-en",
+      "category": "graph",
+      "k0": {
+        "calls": 4,
+        "bytes": 15238,
+        "done": false
+      },
+      "pack": {
+        "calls": 1,
+        "bytes": 9423,
+        "done": true
+      },
+      "via": "search",
+      "k0Top": [
+        "src/snapshots.ts:29-29,209-209",
+        "tests/corpus.test.ts:138-138,194-194",
+        "tests/rag-native.test.ts:109-109",
+        "docs/local-rag.fr.md:292-292",
+        "docs/retrieval.md:27-27"
+      ],
+      "packItems": [
+        "src/snapshots.ts:23-35*",
+        "tests/corpus.test.ts:132-144*",
+        "tests/rag-native.test.ts:103-115*",
+        "docs/local-rag.fr.md:286-298*",
+        "docs/retrieval.md:21-33*",
+        "scripts/bench-embedding.mjs:30-47*"
+      ]
+    },
+    {
+      "id": "callers-principal-fr",
+      "category": "graph",
+      "k0": {
+        "calls": 1,
+        "bytes": 690,
+        "done": true
+      },
+      "pack": {
+        "calls": 1,
+        "bytes": 7235,
+        "done": true
+      },
+      "via": "search",
+      "k0Top": [
+        "src/principal.ts:18-18",
+        "src/runtime-tools.ts:9-9,349-349",
+        "src/snapshots.ts:8-8,146-146",
+        "docs/local-rag.fr.md:37-37",
+        "README.fr.md:238-238"
+      ],
+      "packItems": [
+        "src/principal.ts:18-20*",
+        "src/runtime-tools.ts:3-15*",
+        "src/snapshots.ts:2-14*",
+        "docs/local-rag.fr.md:37-43*",
+        "README.fr.md:21-33*",
+        "docs/harness-benchmark.md:29-37*"
+      ]
+    },
+    {
+      "id": "callers-planned-search-en",
+      "category": "graph",
+      "k0": {
+        "calls": 1,
+        "bytes": 614,
+        "done": true
+      },
+      "pack": {
+        "calls": 1,
+        "bytes": 7440,
+        "done": true
+      },
+      "via": "search",
+      "k0Top": [
+        "src/planned-search.ts:33-33",
+        "vscode/fiche.md:49-49",
+        "scripts/bench-search.ts:13-13,73-73,79-79",
+        "src/runtime-tools.ts:19-19,437-437",
+        "tests/lexical-search.test.ts:7-7,34-34"
+      ],
+      "packItems": [
+        "src/planned-search.ts:33-39*",
+        "vscode/fiche.md:29-50*",
+        "scripts/bench-search.ts:7-19*",
+        "src/runtime-tools.ts:13-25*",
+        "tests/lexical-search.test.ts:1-13*",
+        "tests/planned-search.test.ts:1-13*"
+      ]
+    },
+    {
+      "id": "concept-work-session-fr",
+      "category": "concept",
+      "k0": {
+        "calls": 3,
+        "bytes": 11708,
+        "done": false
+      },
+      "pack": {
+        "calls": 2,
+        "bytes": 21538,
+        "done": true
+      },
+      "via": "search",
+      "k0Top": [
+        "docs/local-rag.fr.md:202-202,207-207,225-225",
+        "CHANGELOG.md:10-10,14-14",
+        "src/runtime-tools.ts:76-76",
+        "src/snapshots.ts:90-90,96-96",
+        "README.fr.md:158-158"
+      ],
+      "packItems": [
+        "docs/local-rag.fr.md:196-208*",
+        "CHANGELOG.md:8-10*",
+        "src/runtime-tools.ts:70-82*",
+        "src/snapshots.ts:84-96*",
+        "README.fr.md:152-164*",
+        "docs/usage.fr.md:115-124*"
+      ]
+    },
+    {
+      "id": "concept-overlay-en",
+      "category": "concept",
+      "k0": {
+        "calls": 4,
+        "bytes": 18123,
+        "done": false
+      },
+      "pack": {
+        "calls": 4,
+        "bytes": 27495,
+        "done": false
+      },
+      "via": "search",
+      "k0Top": [
+        "src/overlay.ts:9-9",
+        "CHANGELOG.md:59-59",
+        "docs/retrieval.md:52-52",
+        "docs/usage.en.md:114-114",
+        "scripts/bench-embedding.mjs:35-35"
+      ],
+      "packItems": [
+        "src/overlay.ts:3-15*",
+        "CHANGELOG.md:57-66*",
+        "docs/retrieval.md:31-55*",
+        "docs/usage.en.md:108-120*",
+        "scripts/bench-embedding.mjs:30-47*",
+        "src/collaboration.ts:65-77*"
+      ]
+    },
+    {
+      "id": "concept-hybrid-fr",
+      "category": "concept",
+      "k0": {
+        "calls": 3,
+        "bytes": 13649,
+        "done": false
+      },
+      "pack": {
+        "calls": 4,
+        "bytes": 31470,
+        "done": false
+      },
+      "via": "search",
+      "k0Top": [
+        "docs/harness-benchmark.md:11-11,337-337,350-350",
+        "vscode/fiche.fr.md:16-16,32-32",
+        "vscode/management/kimono-view.js:43-43,53-53,56-56",
+        "docs/local-rag.fr.md:141-141",
+        "docs/retrieval.fr.md:1-1"
+      ],
+      "packItems": [
+        "docs/harness-benchmark.md:5-27*",
+        "vscode/fiche.fr.md:14-17*",
+        "vscode/management/kimono-view.js:37-49*",
+        "docs/local-rag.fr.md:141-147*",
+        "docs/retrieval.fr.md:1-7*",
+        "docs/usage.fr.md:3-15*"
+      ]
+    },
+    {
+      "id": "concept-vocabulary-en",
+      "category": "concept",
+      "k0": {
+        "calls": 2,
+        "bytes": 7249,
+        "done": true
+      },
+      "pack": {
+        "calls": 1,
+        "bytes": 8757,
+        "done": true
+      },
+      "via": "search",
+      "k0Top": [
+        "src/query-plan.ts:37-37,139-139",
+        "vscode/test/search.cjs:75-75,78-78",
+        "src/knowledge.ts:73-73,90-90",
+        "src/runtime-tools.ts:43-43",
+        "scripts/bench-search.ts:73-73"
+      ],
+      "packItems": [
+        "src/query-plan.ts:31-43*",
+        "vscode/test/search.cjs:65-77*",
+        "src/knowledge.ts:69-79*",
+        "src/runtime-tools.ts:32-46*",
+        "scripts/bench-search.ts:67-79*",
+        "semantic/src/model.rs:207-219*"
+      ]
+    }
+  ],
+  "totals": {
+    "k0": {
+      "calls": 80,
+      "bytes": 306502,
+      "done": 13
+    },
+    "pack": {
+      "calls": 71,
+      "bytes": 545619,
+      "done": 17
+    }
+  }
+}

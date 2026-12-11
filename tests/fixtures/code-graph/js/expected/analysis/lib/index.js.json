@@ -1,0 +1,51 @@
+{
+  "schema": "code-graph/1",
+  "status": {
+    "references": "generated from tatami-views extractLinks by tests/parity (kind, confidence and line per rules/links.json referenceKinds)",
+    "symbols": "hand-written: expected output of lot K2 (tree-sitter definitions)",
+    "calls": "hand-written: expected output of lot K2 (references of kind call)"
+  },
+  "analysis": {
+    "path": "lib/index.js",
+    "language": "javascript",
+    "symbols": [],
+    "references": [
+      {
+        "to": [
+          "lib/util.js",
+          "lib/util.ts",
+          "lib/util.tsx",
+          "lib/util.js.ts",
+          "lib/util.js.tsx",
+          "lib/util.js.d.ts",
+          "lib/util.js.js",
+          "lib/util.js.jsx",
+          "lib/util.js.mjs",
+          "lib/util.js.cjs",
+          "lib/util.js.mts",
+          "lib/util.js.cts",
+          "lib/util.js.json",
+          "lib/util.js.vue",
+          "lib/util.js.svelte",
+          "lib/util.js.astro",
+          "lib/util.js/index.ts",
+          "lib/util.js/index.tsx",
+          "lib/util.js/index.d.ts",
+          "lib/util.js/index.js",
+          "lib/util.js/index.jsx",
+          "lib/util.js/index.mjs",
+          "lib/util.js/index.cjs",
+          "lib/util.js/index.mts",
+          "lib/util.js/index.cts",
+          "lib/util.js/index.json",
+          "lib/util.js/index.vue",
+          "lib/util.js/index.svelte",
+          "lib/util.js/index.astro"
+        ],
+        "kind": "import",
+        "confidence": "explicit",
+        "line": 1
+      }
+    ]
+  }
+}

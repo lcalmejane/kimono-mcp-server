@@ -1,0 +1,11 @@
+{
+  "schema": "code-graph/1",
+  "language": "js",
+  "description": "JavaScript: require, dynamic import, re-export from a directory index, bare require, broken require, JSDoc mention, weak path string, hidden file.",
+  "focus": [
+    "app.js"
+  ],
+  "search": [
+    "lib"
+  ]
+}

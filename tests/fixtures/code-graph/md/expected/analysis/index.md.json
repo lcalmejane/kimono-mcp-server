@@ -1,0 +1,98 @@
+{
+  "schema": "code-graph/1",
+  "status": {
+    "references": "generated from tatami-views extractLinks by tests/parity (kind, confidence and line per rules/links.json referenceKinds)",
+    "symbols": "hand-written: expected output of lot K2 (tree-sitter definitions)",
+    "calls": "hand-written: expected output of lot K2 (references of kind call)"
+  },
+  "analysis": {
+    "path": "index.md",
+    "language": "md",
+    "symbols": [
+      {
+        "name": "Home",
+        "kind": "heading",
+        "range": {
+          "start": 1,
+          "end": 18
+        }
+      }
+    ],
+    "references": [
+      {
+        "to": [
+          "guide"
+        ],
+        "kind": "link",
+        "confidence": "explicit",
+        "line": 3
+      },
+      {
+        "to": [
+          "docs/ref.md"
+        ],
+        "kind": "link",
+        "confidence": "explicit",
+        "line": 4
+      },
+      {
+        "to": [
+          "assets"
+        ],
+        "kind": "link",
+        "confidence": "explicit",
+        "line": 5
+      },
+      {
+        "to": [
+          "nope.md"
+        ],
+        "kind": "link",
+        "confidence": "explicit",
+        "line": 6
+      },
+      {
+        "to": [
+          ".private/notes.md"
+        ],
+        "kind": "link",
+        "confidence": "explicit",
+        "line": 9
+      },
+      {
+        "to": [
+          "assets/diagram.png"
+        ],
+        "kind": "link",
+        "confidence": "explicit",
+        "line": 12
+      },
+      {
+        "to": [
+          "docs/absent.md"
+        ],
+        "kind": "mention",
+        "confidence": "name",
+        "line": 14,
+        "weak": true
+      },
+      {
+        "to": [
+          "docs/other.md"
+        ],
+        "kind": "mention",
+        "confidence": "name",
+        "line": 14,
+        "weak": true
+      },
+      {
+        "to": [
+          "guide/page.html"
+        ],
+        "kind": "link",
+        "confidence": "explicit",
+        "line": 16
+      }
+    ]
+  }
+}

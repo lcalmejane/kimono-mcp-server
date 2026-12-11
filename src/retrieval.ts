@@ -1,12 +1,14 @@
 import path from 'node:path';
 import { inRepository, resolveRepository, type DeclaredRepository } from './repositories.js';
 import { AikidoKnowledgeBase, fileId, type KnowledgeEntry, type SearchMatch } from './knowledge.js';
+import { RETRIEVAL_TYPES, retrievalType, retrievalTypeFilter } from './ontology.js';
+import { expandConcurrency, Semaphore } from './concurrency.js';
 
 export const RETRIEVAL_PROPERTIES = {
   pathPrefix: { type: 'string', description: 'ROOT-relative file/subtree, no glob.' },
   repository: { type: 'string', description: 'Declared repo name/path.' },
   scope: { type: 'string', enum: ['all', 'memory', 'code'], default: 'all' },
-  type: { type: 'string', enum: ['agent', 'concept', 'technique', 'use_case', 'hard_point', 'markdown', 'script', 'config', 'file'] },
+  type: { type: 'string', enum: [...RETRIEVAL_TYPES] },
   extension: { type: 'string', description: 'Without dot.' },
   maxBytes: { type: 'integer', minimum: 2048, maximum: 262144, default: 16384, description: 'Total response UTF-8 bytes.' },
 };
@@ -17,6 +19,23 @@ export const READ_PROPERTIES = {
   full: { type: 'boolean', default: false, description: 'Whole file; no lines/section. Default budget 16 MiB.' },
   maxBytes: { type: 'integer', minimum: 2048, maximum: 16777216, default: 16384 },
 };
+
+/** One symbol of a code outline (code-graph/1 `symbol`). */
+export interface OutlineSymbol { name: string; kind: string; range: { start: number; end: number }; parent?: string; signature?: string }
+
+/**
+ * Code view of a snapshot (lot K4), plugged by the runtime: symbols of a file (native `analyze`) and its graph
+ * neighbours. Without it, outlines stay Markdown-only and `snap`/`expand` are refused.
+ */
+export interface CodeContext {
+  symbols(file: string, content: string): Promise<readonly OutlineSymbol[] | undefined>;
+  neighbors(file: string, limit: number): Promise<string[]>;
+}
+
+/** snap=symbol widens a hit to its innermost enclosing symbol up to this many lines (a default read window). */
+export const SNAP_MAX_LINES = 200;
+/** expand=graph: direct neighbours listed per result file. */
+export const EXPAND_NEIGHBORS = 5;
 
 interface Passage {
   startLine: number;
@@ -39,6 +58,26 @@ export function integer(input: Record<string, unknown>, key: string, fallback: n
   return value;
 }
 
+/** Multipliers whose neutral value is 1: shown only when they move the score. */
+const NEUTRAL_MULTIPLIERS = new Set(['roleMultiplier', 'documentMultiplier']);
+
+/**
+ * Score decomposition as shown with detail=locations and excerpts (§5.1): the non-null fields only, numbers rounded
+ * to 3 decimals (a zero, or a neutral multiplier of 1, is left out). Undefined when nothing remains.
+ */
+export function shownScoreDetails(details: unknown): Record<string, number | string> | undefined {
+  if (!details || typeof details !== 'object' || Array.isArray(details)) return undefined;
+  const shown: Record<string, number | string> = {};
+  for (const [key, value] of Object.entries(details)) {
+    if (typeof value === 'string' && value) shown[key] = value;
+    else if (typeof value === 'number' && Number.isFinite(value)) {
+      const rounded = Number(value.toFixed(3));
+      if (rounded !== 0 && !(NEUTRAL_MULTIPLIERS.has(key) && rounded === 1)) shown[key] = rounded;
+    }
+  }
+  return Object.keys(shown).length ? shown : undefined;
+}
+
 function optionalText(input: Record<string, unknown>, key: string): string | undefined {
   const value = input[key];
   if (value === undefined) return undefined;
@@ -46,18 +85,9 @@ function optionalText(input: Record<string, unknown>, key: string): string | und
   return value;
 }
 
+/** Legacy `type` of a search hit: a compatibility view of the ontology/1 registry (see src/ontology.ts). */
 export function structureType(file: string): string {
-  if (/\.(md|mdx|mdc)$/i.test(file)) {
-    if (/(^|\/)(personas|agents)\//.test(file)) return 'agent';
-    if (/(^|\/)concepts\//.test(file)) return 'concept';
-    if (/(^|\/)techniques\//.test(file)) return 'technique';
-    if (/(^|\/)use_cases\//.test(file)) return 'use_case';
-    if (/(^|\/)hard_points\//.test(file)) return 'hard_point';
-    return 'markdown';
-  }
-  if (file.endsWith('.sh')) return 'script';
-  if (/\.(json|ya?ml|toml)$/i.test(file)) return 'config';
-  return 'file';
+  return retrievalType(file);
 }
 
 export function selection(input: Record<string, unknown>, memoryRoot = false,
@@ -69,7 +99,7 @@ export function selection(input: Record<string, unknown>, memoryRoot = false,
   const scope = input.scope ?? 'all';
   if (!['all', 'memory', 'code'].includes(String(scope))) throw new Error('scope must be all, memory or code');
   const type = optionalText(input, 'type');
-  if (type && !['agent', 'concept', 'technique', 'use_case', 'hard_point', 'markdown', 'script', 'config', 'file'].includes(type)) throw new Error('Invalid structure type');
+  const ofType = type === undefined ? undefined : retrievalTypeFilter(type);
   const extension = optionalText(input, 'extension');
   if (extension && !/^[a-z0-9]+$/i.test(extension)) throw new Error('extension must omit the leading dot');
   return entry => {
@@ -77,7 +107,7 @@ export function selection(input: Record<string, unknown>, memoryRoot = false,
     return (!prefix || entry.path === prefix || entry.path.startsWith(`${prefix}/`)) &&
       (!repository || inRepository(entry.path, repository, repositories)) &&
       (scope === 'all' || (scope === 'memory' ? memory : !memory)) &&
-      (!type || structureType(entry.path) === type) &&
+      (!ofType || ofType(entry.path)) &&
       (!extension || path.posix.extname(entry.path).slice(1).toLowerCase() === extension.toLowerCase());
   };
 }
@@ -133,6 +163,26 @@ function headings(lines: string[], headerEnd: number): Heading[] {
 
 type QueryPlanLike = { terms?: unknown; expansions?: Array<{ term: string; relation: string; concept: string; path: string; line: number }>; warnings?: unknown };
 
+type RerankLike = { status?: unknown; model?: unknown; candidates?: unknown; budgetMs?: unknown; ms?: unknown;
+  firstFromRank?: unknown; error?: unknown; install?: unknown };
+
+/**
+ * K9b: what the client is told of the optional reranker (`metadata.rerank`), at every detail level: applied or not,
+ * why not (the D0 order is then kept) and how long it took. Absent when the reranker was not asked for.
+ */
+export function shownRerank(value: unknown): Record<string, unknown> | undefined {
+  if (!value || typeof value !== 'object') return undefined;
+  const rerank = value as RerankLike;
+  const reason = rerank.status === 'timeout' ? `budget ${rerank.budgetMs} ms exceeded (the first search also loads the model)`
+    : rerank.status === 'model-missing' ? `install: ${rerank.install}`
+      : rerank.status === 'busy' ? 'reranker queue full'
+        : rerank.status === 'skipped' ? 'fewer than 2 candidates' : typeof rerank.error === 'string' ? rerank.error : undefined;
+  return { status: rerank.status, ...(rerank.model ? { model: rerank.model } : {}),
+    ms: typeof rerank.ms === 'number' ? Math.round(rerank.ms) : rerank.ms,
+    ...(rerank.status === 'applied' ? { candidates: rerank.candidates, firstFromRank: rerank.firstFromRank } : { order: 'D0' }),
+    ...(reason ? { reason } : {}) };
+}
+
 function compactMetadata(extra: Record<string, unknown>): Record<string, unknown> {
   const result: Record<string, unknown> = {};
   for (const key of ['engine', 'model', 'status', 'error', 'index', 'chunks', 'embedded', 'skippedChunks']) if (extra[key] !== undefined) result[key] = extra[key];
@@ -144,6 +194,8 @@ function compactMetadata(extra: Record<string, unknown>): Record<string, unknown
       ...(Array.isArray(plan.warnings) && plan.warnings.length ? { warnings: plan.warnings } : {}),
     };
   }
+  const rerank = shownRerank(extra.rerank);
+  if (rerank) result.rerank = rerank;
   if (Array.isArray(extra.branches) && extra.branches.length > 1 || (Array.isArray(extra.branches) && extra.branches.some(branch => (branch as Record<string, unknown>).status !== 'ok'))) {
     result.branches = (extra.branches as Array<Record<string, unknown>>).map(branch => ({ mode: branch.mode, status: branch.status,
       ms: typeof branch.ms === 'number' ? Math.round(branch.ms) : branch.ms, count: branch.count, ...(branch.error ? { error: branch.error } : {}) }));
@@ -153,6 +205,8 @@ function compactMetadata(extra: Record<string, unknown>): Record<string, unknown
 
 export class Retrieval {
   private readonly immutableLineCounts = new Map<string, number>();
+  /** Code view of this corpus (symbols, graph); set by the runtime for snapshots. */
+  code?: CodeContext;
 
   constructor(private readonly knowledge: AikidoKnowledgeBase,
     private readonly responseMetadata: Record<string, unknown> = {}) {}
@@ -227,6 +281,10 @@ export class Retrieval {
     await this.knowledge.refresh();
     const document = await this.document(id);
     if (operation === 'metadata') return this.json(document.metadata, maxBytes);
+    if (input.detail === 'signatures' && operation !== 'outline') throw new Error('detail=signatures requires operation=outline');
+    if (operation === 'outline' && !/\.(md|mdx|mdc)$/i.test(document.metadata.path) && this.code) {
+      return this.codeOutline(input, document, maxBytes);
+    }
     if (operation === 'outline') {
       const offset = integer(input, 'offset', 0, 0, Number.MAX_SAFE_INTEGER);
       const limit = integer(input, 'limit', 25, 1, 100);
@@ -268,7 +326,57 @@ export class Retrieval {
     return this.json(result, maxBytes, true);
   }
 
-  async search(input: Record<string, unknown>, matches: Array<SearchMatch & { score?: number }>, extra: Record<string, unknown>): Promise<string> {
+  /** Outline of a code file: its symbols from the native analysis, with signatures when detail=signatures. */
+  private async codeOutline(input: Record<string, unknown>, document: Awaited<ReturnType<Retrieval['document']>>, maxBytes: number) {
+    const offset = integer(input, 'offset', 0, 0, Number.MAX_SAFE_INTEGER);
+    const limit = integer(input, 'limit', 25, 1, 100);
+    const signatures = input.detail === 'signatures';
+    const all = await this.code!.symbols(document.metadata.path, document.content) ?? [];
+    const symbols = all.slice(offset, offset + limit).map(symbol => ({ name: symbol.name, kind: symbol.kind,
+      startLine: symbol.range.start, endLine: symbol.range.end, ...(symbol.parent ? { parent: symbol.parent } : {}),
+      ...(signatures && symbol.signature ? { signature: symbol.signature } : {}) }));
+    const { header: _header, ...metadata } = document.metadata;
+    const result = { document: metadata, count: symbols.length, total: all.length,
+      nextOffset: offset + symbols.length < all.length ? offset + symbols.length : null, headings: [] as unknown[], symbols };
+    while (Buffer.byteLength(this.json(result)) > maxBytes && result.symbols.length) {
+      result.symbols.pop(); result.count--;
+      result.nextOffset = offset + result.count;
+    }
+    if (!result.count && offset < result.total) throw new Error('Outline metadata exceeds maxBytes; increase the response budget');
+    return this.json(result, maxBytes);
+  }
+
+  /**
+   * snap=symbol (A3): each hit is widened to the innermost symbol that encloses it, when that symbol spans at most
+   * SNAP_MAX_LINES lines. Hits outside any symbol, or in files without analysis, stay as they are.
+   */
+  private async snapped<T extends SearchMatch>(matches: T[]): Promise<Array<T & { endLine?: number; symbol?: string }>> {
+    const symbols = new Map<string, readonly OutlineSymbol[]>();
+    const output: Array<T & { endLine?: number; symbol?: string }> = [];
+    for (const hit of matches) {
+      let list = symbols.get(hit.path);
+      if (!list) {
+        list = [];
+        if (!hit.metadata) {
+          const { content } = await this.knowledge.read(hit.path);
+          list = await this.code!.symbols(hit.path, content).catch(() => undefined) ?? [];
+        }
+        symbols.set(hit.path, list);
+      }
+      const enclosing = list.filter(symbol => symbol.range.start <= hit.line && symbol.range.end >= hit.line
+        && symbol.range.end - symbol.range.start < SNAP_MAX_LINES)
+        .sort((a, b) => (a.range.end - a.range.start) - (b.range.end - b.range.start))[0];
+      output.push(enclosing ? { ...hit, line: enclosing.range.start, endLine: enclosing.range.end,
+        symbol: enclosing.parent ? `${enclosing.parent}.${enclosing.name}` : enclosing.name } : hit);
+    }
+    return output;
+  }
+
+  async search(input: Record<string, unknown>, found: Array<SearchMatch & { score?: number }>, extra: Record<string, unknown>): Promise<string> {
+    if (input.snap !== undefined && input.snap !== 'symbol') throw new Error('snap must be symbol');
+    if (input.expand !== undefined && input.expand !== 'graph') throw new Error('expand must be graph');
+    if ((input.snap !== undefined || input.expand !== undefined) && !this.code) throw new Error('snap and expand need the code graph of a snapshot');
+    const matches = input.snap === 'symbol' ? await this.snapped(found) : found;
     const detail = input.detail ?? (input.contextLines !== undefined ? 'excerpts' : 'compact');
     if (detail !== 'compact' && detail !== 'locations' && detail !== 'excerpts') throw new Error('detail must be compact, locations or excerpts');
     if (detail === 'compact' || detail === 'locations') {
@@ -279,12 +387,23 @@ export class Retrieval {
   }
 
   // Token-frugal default: where to look, not what is there. Passages are fetched afterwards in one aikido_file ranges batch.
-  private async locations(input: Record<string, unknown>, matches: Array<SearchMatch & { score?: number; matchedTerms?: string[] }>, extra: Record<string, unknown>, compact = false): Promise<string> {
+  private async locations(input: Record<string, unknown>, matches: Array<SearchMatch & { score?: number; matchedTerms?: string[]; endLine?: number; symbol?: string; scoreDetails?: unknown }>, extra: Record<string, unknown>, compact = false): Promise<string> {
     const limit = integer(input, 'limit', 25, 1, 100);
     const maxBytes = integer(input, 'maxBytes', 16384, 2048, 262144);
     const head = compactMetadata(extra);
-    type Located = { path: string; lines: number; score?: number; hits: Array<number | [number, number]>; terms?: string[];
-      contentStatus?: 'metadata-only' };
+    type Located = { path: string; lines: number; score?: number; scoreDetails?: Record<string, number | string>; hits: Array<number | [number, number]>; terms?: string[];
+      contentStatus?: 'metadata-only'; symbols?: string[]; neighbors?: string[] };
+    const expand = input.expand === 'graph';
+    // expand=graph: the neighbours of every candidate file are fetched concurrently (bounded), then read in order.
+    const neighbours = new Map<string, Promise<string[]>>();
+    if (expand) {
+      const pool = new Semaphore(expandConcurrency());
+      for (const file of new Set(matches.map(hit => hit.path))) {
+        const pending = pool.run(() => this.code!.neighbors(file, EXPAND_NEIGHBORS));
+        pending.catch(() => undefined);
+        neighbours.set(file, pending);
+      }
+    }
     const files: Located[] = [];
     const byPath = new Map<string, Located>();
     const sizes = this.knowledge.immutable ? this.immutableLineCounts : new Map<string, number>();
@@ -296,10 +415,12 @@ export class Retrieval {
         ? { branches: extra.branches.filter(branch => branch.status !== 'ok').map(branch => ({ mode: branch.mode, status: branch.status, error: branch.error })) } : {}),
       ...(Array.isArray((extra.queryPlan as QueryPlanLike | undefined)?.warnings)
         && ((extra.queryPlan as QueryPlanLike).warnings as unknown[]).length ? { warnings: (extra.queryPlan as QueryPlanLike).warnings } : {}),
+      ...(extra.rerank ? { rerank: shownRerank(extra.rerank) } : {}),
     };
     const output = () => compact ? { ...warnings, ...(omitted ? { truncated: true } : {}),
       results: files.map(file => ({ path: file.path, ...(file.contentStatus ? { contentStatus: file.contentStatus } : {}), ranges: [...file.hits]
-        .map(item => Array.isArray(item) ? item : [item, item]).sort((a, b) => a[0] - b[0]) })) }
+        .map(item => Array.isArray(item) ? item : [item, item]).sort((a, b) => a[0] - b[0]),
+        ...(file.symbols ? { symbols: file.symbols } : {}), ...(file.neighbors ? { neighbors: file.neighbors } : {}) })) }
       : { ...head, count: hits, files: files.length, truncated: omitted,
         results: files.map(file => ({ ...file, hits: [...file.hits].sort((a, b) => (Array.isArray(a) ? a[0] : a) - (Array.isArray(b) ? b[0] : b)) })) };
     for (const hit of matches) {
@@ -311,21 +432,27 @@ export class Retrieval {
         sizes.set(hit.path, total);
       }
       if (hit.line < 1 || hit.line > total) throw new Error('Search engine returned an invalid source line');
-      const end = Math.min(total, hit.line + Math.max(1, documentLines(hit.excerpt).length) - 1);
+      const end = Math.min(total, hit.endLine ?? hit.line + Math.max(1, documentLines(hit.excerpt).length) - 1);
       let file = byPath.get(hit.path);
       const created = !file;
+      // detail=locations: the decomposition of the file's best passage (the first one, results being ranked).
+      const details = compact ? undefined : shownScoreDetails(hit.scoreDetails);
       if (!file) {
-        file = { path: hit.path, lines: total, ...(typeof hit.score === 'number' ? { score: Number(hit.score.toFixed(4)) } : {}), hits: [],
-          ...(hit.metadata ? { contentStatus: hit.metadata.contentStatus } : {}) };
+        file = { path: hit.path, lines: total, ...(typeof hit.score === 'number' ? { score: Number(hit.score.toFixed(4)) } : {}),
+          ...(details ? { scoreDetails: details } : {}), hits: [],
+          ...(hit.metadata ? { contentStatus: hit.metadata.contentStatus } : {}),
+          ...(expand ? { neighbors: await neighbours.get(hit.path)! } : {}) };
         byPath.set(hit.path, file); files.push(file);
       }
       if (file.hits.some(item => Array.isArray(item) ? item[0] <= hit.line && item[1] >= end : item === hit.line && end === hit.line)) continue;
       const previousTerms = file.terms;
+      const previousSymbols = file.symbols;
+      if (hit.symbol) file.symbols = [...new Set([...(file.symbols ?? []), hit.symbol])];
       file.hits.push(end > hit.line ? [hit.line, end] : hit.line);
       if (Array.isArray(hit.matchedTerms) && hit.matchedTerms.length) file.terms = [...new Set([...(file.terms ?? []), ...hit.matchedTerms])];
       hits++;
       if (Buffer.byteLength(this.json(output(), undefined, compact)) > maxBytes) {
-        file.hits.pop(); file.terms = previousTerms; hits--; omitted = true;
+        file.hits.pop(); file.terms = previousTerms; file.symbols = previousSymbols; hits--; omitted = true;
         if (created) { files.pop(); byPath.delete(hit.path); }
         break;
       }
@@ -402,7 +529,7 @@ export class Retrieval {
     return this.json(output(returned, []), maxBytes, true);
   }
 
-  private async excerpts(input: Record<string, unknown>, matches: Array<SearchMatch & { score?: number }>, extra: Record<string, unknown>): Promise<string> {
+  private async excerpts(input: Record<string, unknown>, matches: Array<SearchMatch & { score?: number; endLine?: number; symbol?: string; scoreDetails?: unknown }>, extra: Record<string, unknown>): Promise<string> {
     const limit = integer(input, 'limit', 25, 1, 100);
     const context = integer(input, 'contextLines', 2, 0, 20);
     const maxBytes = integer(input, 'maxBytes', 16384, 2048, 262144);
@@ -414,7 +541,7 @@ export class Retrieval {
       let doc = loaded.get(hit.path);
       if (!doc) { doc = await this.document(hit.path); loaded.set(hit.path, doc); }
       if (hit.line < 1 || hit.line > doc.lines.length) throw new Error('Search engine returned an invalid source line');
-      const hitEnd = Math.min(doc.lines.length, hit.line + Math.max(1, documentLines(hit.excerpt).length) - 1);
+      const hitEnd = Math.min(doc.lines.length, hit.endLine ?? hit.line + Math.max(1, documentLines(hit.excerpt).length) - 1);
       let start = Math.max(1, hit.line - context), end = Math.min(doc.lines.length, hitEnd + context);
       while (start < hit.line && doc.lines.slice(start - 1, end).join('\n').length > 2000) start++;
       while (end > hitEnd && doc.lines.slice(start - 1, end).join('\n').length > 2000) end--;
@@ -425,8 +552,10 @@ export class Retrieval {
       const excerpt = text.slice(0, 2000);
       const file_id = doc.metadata.file_id;
       documents[file_id] = doc.metadata;
-      results.push({ ...hit, file_id, startLine: start, endLine: start + documentLines(excerpt).length - 1,
-        excerpt, excerptTruncated: excerpt.length < text.length });
+      const { scoreDetails: rawDetails, ...rest } = hit;
+      const details = shownScoreDetails(rawDetails);
+      results.push({ ...rest, ...(details ? { scoreDetails: details } : {}), file_id, startLine: start,
+        endLine: start + documentLines(excerpt).length - 1, excerpt, excerptTruncated: excerpt.length < text.length });
       if (Buffer.byteLength(this.json({ ...extra, count: results.length, truncated: true, documents, results }, undefined, true)) > maxBytes) {
         results.pop();
         if (!results.some(result => result.file_id === file_id)) delete documents[file_id];
@@ -434,6 +563,16 @@ export class Retrieval {
       }
     }
     if (!results.length && matches.length) throw new Error('Search metadata exceeds maxBytes; increase the response budget');
+    if (input.expand === 'graph') {
+      const plain = structuredClone(documents);
+      for (const metadata of Object.values(documents) as Array<{ path: string; neighbors?: string[] }>) {
+        metadata.neighbors = await this.code!.neighbors(metadata.path, EXPAND_NEIGHBORS);
+      }
+      // Neighbours never push a result out: past the budget they are dropped.
+      if (Buffer.byteLength(this.json({ ...extra, count: results.length, truncated: omitted, documents, results }, undefined, true)) > maxBytes) {
+        return this.json({ ...extra, count: results.length, truncated: omitted, documents: plain, neighborsOmitted: true, results }, maxBytes, true);
+      }
+    }
     return this.json({ ...extra, count: results.length, truncated: omitted, documents, results }, maxBytes, true);
   }
 }

@@ -1,0 +1,191 @@
+{
+  "schema": "code-graph/1",
+  "source": "tatami-views src/core/graph.ts LinkIndex (tests/parity)",
+  "files": [
+    "docs/palette.md",
+    "img/bg.png",
+    "styles/base.css",
+    "styles/site.css",
+    "styles/theme/dark.css"
+  ],
+  "nodes": [
+    {
+      "path": "docs/palette.md",
+      "links": [],
+      "backlinks": [
+        "styles/site.css"
+      ],
+      "broken": []
+    },
+    {
+      "path": "img/bg.png",
+      "links": [],
+      "backlinks": [
+        "styles/site.css"
+      ],
+      "broken": []
+    },
+    {
+      "path": "styles/base.css",
+      "links": [],
+      "backlinks": [
+        "styles/site.css",
+        "styles/theme/dark.css"
+      ],
+      "broken": []
+    },
+    {
+      "path": "styles/site.css",
+      "links": [
+        "docs/palette.md",
+        "img/bg.png",
+        "styles/base.css",
+        "styles/theme/dark.css"
+      ],
+      "backlinks": [],
+      "broken": [
+        "styles/cursor.cur"
+      ]
+    },
+    {
+      "path": "styles/theme/dark.css",
+      "links": [
+        "styles/base.css"
+      ],
+      "backlinks": [
+        "styles/site.css"
+      ],
+      "broken": []
+    }
+  ],
+  "tree": {
+    "root": "",
+    "directories": [
+      "docs",
+      "styles"
+    ],
+    "nodes": [
+      {
+        "path": "docs/palette.md",
+        "links": [],
+        "backlinks": [
+          "styles/site.css"
+        ],
+        "broken": []
+      },
+      {
+        "path": "styles/base.css",
+        "links": [],
+        "backlinks": [
+          "styles/site.css",
+          "styles/theme/dark.css"
+        ],
+        "broken": []
+      },
+      {
+        "path": "styles/site.css",
+        "links": [
+          "docs/palette.md",
+          "img/bg.png",
+          "styles/base.css",
+          "styles/theme/dark.css"
+        ],
+        "backlinks": [],
+        "broken": [
+          "styles/cursor.cur"
+        ]
+      },
+      {
+        "path": "styles/theme/dark.css",
+        "links": [
+          "styles/base.css"
+        ],
+        "backlinks": [
+          "styles/site.css"
+        ],
+        "broken": []
+      }
+    ],
+    "truncated": false,
+    "limits": {
+      "depth": 2,
+      "maxFiles": 100
+    }
+  },
+  "focus": [
+    {
+      "focus": "styles/site.css",
+      "nodes": [
+        {
+          "path": "styles/site.css",
+          "links": [
+            "docs/palette.md",
+            "img/bg.png",
+            "styles/base.css",
+            "styles/theme/dark.css"
+          ],
+          "backlinks": [],
+          "broken": [
+            "styles/cursor.cur"
+          ],
+          "rank": 0
+        },
+        {
+          "path": "docs/palette.md",
+          "links": [],
+          "backlinks": [
+            "styles/site.css"
+          ],
+          "broken": [],
+          "rank": 1
+        },
+        {
+          "path": "img/bg.png",
+          "links": [],
+          "backlinks": [
+            "styles/site.css"
+          ],
+          "broken": [],
+          "rank": 1
+        },
+        {
+          "path": "styles/base.css",
+          "links": [],
+          "backlinks": [
+            "styles/site.css",
+            "styles/theme/dark.css"
+          ],
+          "broken": [],
+          "rank": 1
+        },
+        {
+          "path": "styles/theme/dark.css",
+          "links": [
+            "styles/base.css"
+          ],
+          "backlinks": [
+            "styles/site.css"
+          ],
+          "broken": [],
+          "rank": 1
+        }
+      ],
+      "truncated": false,
+      "limits": {
+        "depth": 2,
+        "maxFiles": 50
+      }
+    }
+  ],
+  "search": [
+    {
+      "query": "theme",
+      "results": [
+        {
+          "path": "styles/theme/dark.css",
+          "name": "dark.css"
+        }
+      ]
+    }
+  ]
+}

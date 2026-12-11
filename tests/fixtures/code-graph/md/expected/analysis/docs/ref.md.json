@@ -1,0 +1,42 @@
+{
+  "schema": "code-graph/1",
+  "status": {
+    "references": "generated from tatami-views extractLinks by tests/parity (kind, confidence and line per rules/links.json referenceKinds)",
+    "symbols": "hand-written: expected output of lot K2 (tree-sitter definitions)",
+    "calls": "hand-written: expected output of lot K2 (references of kind call)"
+  },
+  "analysis": {
+    "path": "docs/ref.md",
+    "language": "md",
+    "symbols": [
+      {
+        "name": "Reference",
+        "kind": "heading",
+        "range": {
+          "start": 1,
+          "end": 5
+        }
+      },
+      {
+        "name": "Section",
+        "kind": "heading",
+        "range": {
+          "start": 3,
+          "end": 5
+        },
+        "parent": "Reference"
+      }
+    ],
+    "references": [
+      {
+        "to": [
+          "docs/other.md",
+          "other.md"
+        ],
+        "kind": "link",
+        "confidence": "explicit",
+        "line": 5
+      }
+    ]
+  }
+}

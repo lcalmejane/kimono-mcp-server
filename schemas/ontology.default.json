@@ -1,0 +1,2225 @@
+{
+  "schema": "ontology/1",
+  "id": "default",
+  "label": "Kimono default ontology",
+  "root": "default",
+  "fallback": "file",
+  "evaluation": "File type = first rule that matches, rules ordered by priority (descending), then registry order. Conditions of a rule are all required. `head` is tested (multiline) on the first 2048 bytes. No match → `fallback`. Project registries (`extends`) and KIMONO_TYPES_FILE rules are evaluated first.",
+  "nodeTypes": [
+    {
+      "id": "default",
+      "label": "Anything",
+      "description": "Root of the hierarchy."
+    },
+    {
+      "id": "file",
+      "label": "File",
+      "parent": "default",
+      "group": "other",
+      "description": "Any file; also the type of a file no rule matches."
+    },
+    {
+      "id": "directory",
+      "label": "Directory",
+      "parent": "default",
+      "group": "other"
+    },
+    {
+      "id": "documents",
+      "label": "Documentation",
+      "parent": "file",
+      "group": "doc",
+      "abstract": true
+    },
+    {
+      "id": "aikido",
+      "label": "AI-KIDO Memory Bank",
+      "parent": "documents",
+      "group": "aikido",
+      "abstract": true
+    },
+    {
+      "id": "web",
+      "label": "Web",
+      "parent": "file",
+      "group": "web",
+      "abstract": true
+    },
+    {
+      "id": "code",
+      "label": "Source code",
+      "parent": "file",
+      "group": "code",
+      "abstract": true
+    },
+    {
+      "id": "scripts",
+      "label": "Scripts",
+      "parent": "file",
+      "group": "script",
+      "abstract": true
+    },
+    {
+      "id": "build_files",
+      "label": "Build and packaging",
+      "parent": "file",
+      "group": "build",
+      "abstract": true
+    },
+    {
+      "id": "configuration",
+      "label": "Configuration",
+      "parent": "file",
+      "group": "config",
+      "abstract": true
+    },
+    {
+      "id": "data_files",
+      "label": "Data and schemas",
+      "parent": "file",
+      "group": "data",
+      "abstract": true
+    },
+    {
+      "id": "infrastructure",
+      "label": "Infrastructure",
+      "parent": "file",
+      "group": "infra",
+      "abstract": true
+    },
+    {
+      "id": "media",
+      "label": "Media",
+      "parent": "file",
+      "group": "media",
+      "abstract": true
+    },
+    {
+      "id": "binaries",
+      "label": "Binaries and archives",
+      "parent": "file",
+      "group": "binary",
+      "abstract": true
+    },
+    {
+      "id": "generated",
+      "label": "Generated files",
+      "parent": "file",
+      "group": "generated",
+      "abstract": true
+    },
+    {
+      "id": "md",
+      "label": "Markdown",
+      "parent": "documents",
+      "group": "doc",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "md",
+            "mdx",
+            "mdc",
+            "markdown"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "txt",
+      "label": "Text",
+      "parent": "documents",
+      "group": "doc",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "txt",
+            "text"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "markup",
+      "label": "Markup document",
+      "parent": "documents",
+      "group": "doc",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "rst",
+            "adoc",
+            "tex",
+            "bib",
+            "org"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "pdf",
+      "label": "PDF",
+      "parent": "documents",
+      "group": "doc",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "pdf"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "office",
+      "label": "Office document",
+      "parent": "documents",
+      "group": "doc",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "docx",
+            "xlsx",
+            "pptx",
+            "doc",
+            "xls",
+            "ppt",
+            "odt",
+            "ods",
+            "odp",
+            "rtf",
+            "pages",
+            "numbers",
+            "key"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "html",
+      "label": "HTML",
+      "parent": "web",
+      "group": "web",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "html",
+            "htm",
+            "xhtml"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "style",
+      "label": "Stylesheet",
+      "parent": "web",
+      "group": "web",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "css",
+            "scss",
+            "sass",
+            "less",
+            "styl"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "component",
+      "label": "UI component",
+      "parent": "web",
+      "group": "web",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "vue",
+            "svelte",
+            "astro"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "template",
+      "label": "Template",
+      "parent": "web",
+      "group": "web",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "pug",
+            "hbs",
+            "handlebars",
+            "ejs",
+            "njk",
+            "twig",
+            "liquid",
+            "mustache",
+            "jinja",
+            "jinja2",
+            "j2",
+            "erb",
+            "haml",
+            "slim",
+            "tmpl",
+            "gotmpl",
+            "jsp",
+            "jspx",
+            "cshtml",
+            "razor",
+            "heex",
+            "eex",
+            "phtml"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ts",
+      "label": "TypeScript",
+      "parent": "code",
+      "group": "code",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "ts",
+            "mts",
+            "cts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "tsx",
+      "label": "TypeScript JSX",
+      "parent": "code",
+      "group": "code",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "tsx"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "js",
+      "label": "JavaScript",
+      "parent": "code",
+      "group": "code",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "js",
+            "mjs",
+            "cjs",
+            "coffee"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "jsx",
+      "label": "JavaScript JSX",
+      "parent": "code",
+      "group": "code",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "jsx"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "py",
+      "label": "Python",
+      "parent": "code",
+      "group": "code",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "py",
+            "pyi",
+            "pyw"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "java",
+      "label": "Java",
+      "parent": "code",
+      "group": "code",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "java"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "kotlin",
+      "label": "Kotlin",
+      "parent": "code",
+      "group": "code",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "kt",
+            "kts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "groovy",
+      "label": "Groovy",
+      "parent": "code",
+      "group": "code",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "groovy",
+            "gvy",
+            "gradle"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "scala",
+      "label": "Scala",
+      "parent": "code",
+      "group": "code",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "scala",
+            "sc",
+            "sbt"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "clojure",
+      "label": "Clojure",
+      "parent": "code",
+      "group": "code",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "clj",
+            "cljs",
+            "cljc",
+            "edn"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cs",
+      "label": "C#",
+      "parent": "code",
+      "group": "code",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "cs",
+            "csx"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fs",
+      "label": "F#",
+      "parent": "code",
+      "group": "code",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "fs",
+            "fsx",
+            "fsi"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "vb",
+      "label": "Visual Basic",
+      "parent": "code",
+      "group": "code",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "vb"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "go",
+      "label": "Go",
+      "parent": "code",
+      "group": "code",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "go"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rust",
+      "label": "Rust",
+      "parent": "code",
+      "group": "code",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "rs"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "c",
+      "label": "C",
+      "parent": "code",
+      "group": "code",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "c",
+            "h"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cpp",
+      "label": "C++",
+      "parent": "code",
+      "group": "code",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "cc",
+            "cpp",
+            "cxx",
+            "hh",
+            "hpp",
+            "hxx",
+            "inl",
+            "ipp",
+            "cu",
+            "cuh",
+            "ino"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "zig",
+      "label": "Zig",
+      "parent": "code",
+      "group": "code",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "zig"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "nim",
+      "label": "Nim",
+      "parent": "code",
+      "group": "code",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "nim"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "crystal",
+      "label": "Crystal",
+      "parent": "code",
+      "group": "code",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "cr"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "odin",
+      "label": "Odin",
+      "parent": "code",
+      "group": "code",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "odin"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "asm",
+      "label": "Assembly",
+      "parent": "code",
+      "group": "code",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "asm",
+            "s"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "vala",
+      "label": "Vala",
+      "parent": "code",
+      "group": "code",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "vala"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "swift",
+      "label": "Swift",
+      "parent": "code",
+      "group": "code",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "swift"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "objc",
+      "label": "Objective-C",
+      "parent": "code",
+      "group": "code",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "m",
+            "mm"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dart",
+      "label": "Dart",
+      "parent": "code",
+      "group": "code",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "dart"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "gdscript",
+      "label": "GDScript",
+      "parent": "code",
+      "group": "code",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "gd"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "php",
+      "label": "PHP",
+      "parent": "code",
+      "group": "code",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "php"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ruby",
+      "label": "Ruby",
+      "parent": "code",
+      "group": "code",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "rb",
+            "rake",
+            "gemspec"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "perl",
+      "label": "Perl",
+      "parent": "code",
+      "group": "code",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "pl",
+            "pm",
+            "t"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "lua",
+      "label": "Lua",
+      "parent": "code",
+      "group": "code",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "lua"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "r",
+      "label": "R",
+      "parent": "code",
+      "group": "code",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "r",
+            "rmd"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "julia",
+      "label": "Julia",
+      "parent": "code",
+      "group": "code",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "jl"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "tcl",
+      "label": "Tcl",
+      "parent": "code",
+      "group": "code",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "tcl"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "elixir",
+      "label": "Elixir",
+      "parent": "code",
+      "group": "code",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "ex",
+            "exs"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "erlang",
+      "label": "Erlang",
+      "parent": "code",
+      "group": "code",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "erl",
+            "hrl"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "haskell",
+      "label": "Haskell",
+      "parent": "code",
+      "group": "code",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "hs",
+            "lhs",
+            "cabal"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ocaml",
+      "label": "OCaml",
+      "parent": "code",
+      "group": "code",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "ml",
+            "mli"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "elm",
+      "label": "Elm",
+      "parent": "code",
+      "group": "code",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "elm"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "purescript",
+      "label": "PureScript",
+      "parent": "code",
+      "group": "code",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "purs"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "lisp",
+      "label": "Lisp",
+      "parent": "code",
+      "group": "code",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "lisp",
+            "cl",
+            "el",
+            "scm",
+            "rkt"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fortran",
+      "label": "Fortran",
+      "parent": "code",
+      "group": "code",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "f",
+            "f90",
+            "f95",
+            "for"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cobol",
+      "label": "COBOL",
+      "parent": "code",
+      "group": "code",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "cob",
+            "cbl"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "pascal",
+      "label": "Pascal",
+      "parent": "code",
+      "group": "code",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "pas",
+            "pp",
+            "dpr"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ada",
+      "label": "Ada",
+      "parent": "code",
+      "group": "code",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "adb",
+            "ads"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "contract",
+      "label": "Smart contract",
+      "parent": "code",
+      "group": "code",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "sol",
+            "vy"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "hdl",
+      "label": "Hardware description",
+      "parent": "code",
+      "group": "code",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "sv",
+            "svh",
+            "vhd",
+            "vhdl"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "shader",
+      "label": "Shader",
+      "parent": "code",
+      "group": "code",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "glsl",
+            "vert",
+            "frag",
+            "hlsl",
+            "wgsl",
+            "shader",
+            "cginc"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "shell",
+      "label": "Shell script",
+      "parent": "scripts",
+      "group": "script",
+      "rules": [
+        {
+          "priority": 500,
+          "names": [
+            "gradlew",
+            "mvnw"
+          ]
+        },
+        {
+          "priority": 100,
+          "extensions": [
+            "sh",
+            "bash",
+            "zsh",
+            "fish",
+            "ksh",
+            "nu"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "powershell",
+      "label": "PowerShell",
+      "parent": "scripts",
+      "group": "script",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "ps1",
+            "psm1",
+            "psd1"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "batch",
+      "label": "Batch script",
+      "parent": "scripts",
+      "group": "script",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "bat",
+            "cmd"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "script",
+      "label": "Script",
+      "parent": "scripts",
+      "group": "script",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "awk",
+            "sed",
+            "vim",
+            "ahk"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "build",
+      "label": "Build file",
+      "parent": "build_files",
+      "group": "build",
+      "rules": [
+        {
+          "priority": 500,
+          "names": [
+            "Makefile",
+            "GNUmakefile",
+            "Justfile",
+            "Rakefile",
+            "Jenkinsfile",
+            "CMakeLists.txt",
+            "BUILD",
+            "WORKSPACE",
+            "Taskfile",
+            "Tiltfile",
+            "Earthfile",
+            "Vagrantfile",
+            "Brewfile",
+            "Guardfile",
+            "Capfile",
+            "Fastfile",
+            "Appfile"
+          ]
+        },
+        {
+          "priority": 100,
+          "extensions": [
+            "mk",
+            "make",
+            "just",
+            "bzl",
+            "bazel",
+            "star",
+            "cmake"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "project",
+      "label": "Project file",
+      "parent": "build_files",
+      "group": "build",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "csproj",
+            "fsproj",
+            "vbproj",
+            "sln",
+            "slnx",
+            "props",
+            "targets",
+            "pbxproj"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "manifest",
+      "label": "Package manifest",
+      "parent": "build_files",
+      "group": "build",
+      "rules": [
+        {
+          "priority": 500,
+          "names": [
+            "package.json",
+            "Cargo.toml",
+            "pom.xml",
+            "build.gradle",
+            "settings.gradle",
+            "gradle.properties",
+            "Gemfile",
+            "Pipfile",
+            "Podfile",
+            "Cartfile",
+            "mix.exs",
+            "pubspec.yaml",
+            "Package.swift",
+            "go.mod",
+            "go.work",
+            "composer.json",
+            "pyproject.toml",
+            "requirements.txt",
+            "setup.py",
+            "setup.cfg",
+            "global.json",
+            "nuget.config",
+            "NuGet.Config",
+            "Directory.Build.props",
+            "Directory.Build.targets",
+            "Directory.Packages.props",
+            "packages.config",
+            "dotnet-tools.json",
+            "MODULE.bazel"
+          ]
+        },
+        {
+          "priority": 100,
+          "extensions": [
+            "mod",
+            "work"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "lock",
+      "label": "Lock file",
+      "parent": "build_files",
+      "group": "build",
+      "rules": [
+        {
+          "priority": 500,
+          "names": [
+            "package-lock.json",
+            "yarn.lock",
+            "pnpm-lock.yaml",
+            "Cargo.lock",
+            "go.sum",
+            "go.work.sum",
+            "Pipfile.lock",
+            "poetry.lock",
+            "composer.lock",
+            "Gemfile.lock",
+            "Podfile.lock",
+            "bun.lockb"
+          ]
+        },
+        {
+          "priority": 100,
+          "extensions": [
+            "lock",
+            "sum"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "json",
+      "label": "JSON",
+      "parent": "configuration",
+      "group": "config",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "json",
+            "jsonc",
+            "json5"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "yaml",
+      "label": "YAML",
+      "parent": "configuration",
+      "group": "config",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "yaml",
+            "yml"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "toml",
+      "label": "TOML",
+      "parent": "configuration",
+      "group": "config",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "toml"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "config",
+      "label": "Configuration",
+      "parent": "configuration",
+      "group": "config",
+      "rules": [
+        {
+          "priority": 500,
+          "names": [
+            ".editorconfig",
+            ".gitattributes",
+            ".nvmrc",
+            ".prettierrc",
+            ".eslintrc",
+            ".babelrc",
+            ".clang-format",
+            ".clang-tidy",
+            ".rubocop.yml",
+            ".tool-versions",
+            ".node-version",
+            ".python-version",
+            ".ruby-version",
+            "Procfile",
+            "Caddyfile",
+            "launchSettings.json"
+          ]
+        },
+        {
+          "priority": 100,
+          "extensions": [
+            "ini",
+            "cfg",
+            "conf",
+            "properties",
+            "config",
+            "runsettings",
+            "ruleset",
+            "ld"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "xml",
+      "label": "XML",
+      "parent": "data_files",
+      "group": "data",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "xml",
+            "xsl",
+            "xslt",
+            "xsd",
+            "wsdl",
+            "resx",
+            "xaml",
+            "axaml",
+            "storyboard",
+            "plist",
+            "entitlements",
+            "nuspec"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "table",
+      "label": "Table data",
+      "parent": "data_files",
+      "group": "data",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "csv",
+            "tsv"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dataset",
+      "label": "Dataset",
+      "parent": "data_files",
+      "group": "data",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "jsonl",
+            "ndjson",
+            "parquet",
+            "feather",
+            "arrow",
+            "avro",
+            "orc"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sql",
+      "label": "SQL",
+      "parent": "data_files",
+      "group": "data",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "sql"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "database",
+      "label": "Database",
+      "parent": "data_files",
+      "group": "data",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "sqlite",
+            "sqlite3",
+            "db",
+            "mdb",
+            "accdb",
+            "realm"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "schema",
+      "label": "Schema",
+      "parent": "data_files",
+      "group": "data",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "graphql",
+            "gql",
+            "proto",
+            "thrift",
+            "avsc",
+            "prisma"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "iac",
+      "label": "Infrastructure as code",
+      "parent": "infrastructure",
+      "group": "infra",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "tf",
+            "tfvars",
+            "nomad",
+            "hcl",
+            "bicep",
+            "cue",
+            "rego",
+            "nix",
+            "dhall"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "docker",
+      "label": "Dockerfile",
+      "parent": "infrastructure",
+      "group": "infra",
+      "rules": [
+        {
+          "priority": 500,
+          "names": [
+            "Dockerfile",
+            "Containerfile"
+          ]
+        },
+        {
+          "priority": 406,
+          "namePattern": "^(?:Dockerfile|Containerfile)\\."
+        },
+        {
+          "priority": 100,
+          "extensions": [
+            "dockerfile"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "image",
+      "label": "Image",
+      "parent": "media",
+      "group": "media",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "png",
+            "jpg",
+            "jpeg",
+            "gif",
+            "webp",
+            "avif",
+            "ico",
+            "bmp",
+            "tif",
+            "tiff",
+            "heic",
+            "heif",
+            "icns",
+            "svg",
+            "psd",
+            "ai",
+            "sketch",
+            "fig"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "audio",
+      "label": "Audio",
+      "parent": "media",
+      "group": "media",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "mp3",
+            "wav",
+            "ogg",
+            "flac",
+            "m4a",
+            "aac",
+            "opus",
+            "aiff",
+            "mid",
+            "midi"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "video",
+      "label": "Video",
+      "parent": "media",
+      "group": "media",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "mp4",
+            "mov",
+            "avi",
+            "mkv",
+            "webm",
+            "m4v",
+            "wmv",
+            "flv"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "font",
+      "label": "Font",
+      "parent": "media",
+      "group": "media",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "woff",
+            "woff2",
+            "ttf",
+            "otf",
+            "eot"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "model3d",
+      "label": "3D model",
+      "parent": "media",
+      "group": "media",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "glb",
+            "gltf",
+            "obj",
+            "fbx",
+            "stl",
+            "blend",
+            "usdz"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "archive",
+      "label": "Archive",
+      "parent": "binaries",
+      "group": "binary",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "zip",
+            "tar",
+            "gz",
+            "tgz",
+            "bz2",
+            "xz",
+            "7z",
+            "rar",
+            "vsix",
+            "jar",
+            "war",
+            "ear",
+            "nupkg",
+            "whl",
+            "apk",
+            "aab",
+            "ipa",
+            "deb",
+            "rpm"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "binary",
+      "label": "Binary",
+      "parent": "binaries",
+      "group": "binary",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "exe",
+            "dll",
+            "so",
+            "dylib",
+            "a",
+            "o",
+            "class",
+            "wasm",
+            "bin",
+            "node",
+            "pyc",
+            "dmg",
+            "iso",
+            "pdb",
+            "lib",
+            "obj"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "map",
+      "label": "Source map",
+      "parent": "generated",
+      "group": "generated",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "map"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "readme",
+      "label": "Readme",
+      "parent": "documents",
+      "group": "doc",
+      "rules": [
+        {
+          "priority": 409,
+          "namePattern": "^README(?:\\.|$)",
+          "flags": "i"
+        }
+      ]
+    },
+    {
+      "id": "license",
+      "label": "License or notice",
+      "parent": "documents",
+      "group": "doc",
+      "rules": [
+        {
+          "priority": 408,
+          "namePattern": "^(?:LICENSE|LICENCE|COPYING|NOTICE|THIRD_PARTY_NOTICES)(?:\\.|$)",
+          "flags": "i"
+        }
+      ]
+    },
+    {
+      "id": "changelog",
+      "label": "Changelog",
+      "parent": "documents",
+      "group": "doc",
+      "rules": [
+        {
+          "priority": 407,
+          "namePattern": "^(?:CHANGELOG|CHANGES|HISTORY|RELEASES)(?:\\.|$)",
+          "flags": "i"
+        }
+      ]
+    },
+    {
+      "id": "instructions",
+      "label": "Agent instructions",
+      "parent": "documents",
+      "group": "doc",
+      "rules": [
+        {
+          "priority": 500,
+          "names": [
+            "AGENTS.md",
+            "CLAUDE.md",
+            "GEMINI.md",
+            ".cursorrules",
+            ".clinerules",
+            ".roorules",
+            ".windsurfrules",
+            "copilot-instructions.md"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "agent",
+      "label": "Agent or persona",
+      "parent": "aikido",
+      "group": "aikido",
+      "rules": [
+        {
+          "priority": 200,
+          "extensions": [
+            "md",
+            "mdx",
+            "mdc",
+            "markdown"
+          ],
+          "pathPattern": "(^|/)(?:personas|agents)/"
+        }
+      ]
+    },
+    {
+      "id": "concept",
+      "label": "Concept",
+      "parent": "aikido",
+      "group": "aikido",
+      "rules": [
+        {
+          "priority": 199,
+          "extensions": [
+            "md",
+            "mdx",
+            "mdc",
+            "markdown"
+          ],
+          "pathPattern": "(^|/)concepts/"
+        }
+      ]
+    },
+    {
+      "id": "technique",
+      "label": "Technique",
+      "parent": "aikido",
+      "group": "aikido",
+      "rules": [
+        {
+          "priority": 198,
+          "extensions": [
+            "md",
+            "mdx",
+            "mdc",
+            "markdown"
+          ],
+          "pathPattern": "(^|/)techniques/"
+        }
+      ]
+    },
+    {
+      "id": "use_case",
+      "label": "Use case",
+      "parent": "aikido",
+      "group": "aikido",
+      "rules": [
+        {
+          "priority": 197,
+          "extensions": [
+            "md",
+            "mdx",
+            "mdc",
+            "markdown"
+          ],
+          "pathPattern": "(^|/)use_cases/"
+        }
+      ]
+    },
+    {
+      "id": "hard_point",
+      "label": "Hard point",
+      "parent": "aikido",
+      "group": "aikido",
+      "rules": [
+        {
+          "priority": 196,
+          "extensions": [
+            "md",
+            "mdx",
+            "mdc",
+            "markdown"
+          ],
+          "pathPattern": "(^|/)hard_points/"
+        }
+      ]
+    },
+    {
+      "id": "command",
+      "label": "Command",
+      "parent": "aikido",
+      "group": "aikido",
+      "rules": [
+        {
+          "priority": 195,
+          "extensions": [
+            "md",
+            "mdx",
+            "mdc",
+            "markdown"
+          ],
+          "pathPattern": "(^|/)commands/"
+        }
+      ]
+    },
+    {
+      "id": "skill",
+      "label": "Skill",
+      "parent": "aikido",
+      "group": "aikido",
+      "rules": [
+        {
+          "priority": 404,
+          "namePattern": "^SKILL\\.md$"
+        }
+      ]
+    },
+    {
+      "id": "workflow",
+      "label": "Workflow",
+      "parent": "aikido",
+      "group": "aikido",
+      "description": "New in ontology/1 (knowledge kind `workflow`); Markdown under a workflows/ folder.",
+      "rules": [
+        {
+          "priority": 194,
+          "extensions": [
+            "md",
+            "mdx",
+            "mdc",
+            "markdown"
+          ],
+          "pathPattern": "(^|/)workflows/"
+        }
+      ]
+    },
+    {
+      "id": "test",
+      "label": "Test",
+      "parent": "code",
+      "group": "code",
+      "rules": [
+        {
+          "priority": 403,
+          "namePattern": "\\.(?:test|spec)\\.[a-z0-9]+$",
+          "flags": "i"
+        }
+      ]
+    },
+    {
+      "id": "ci",
+      "label": "CI workflow",
+      "parent": "infrastructure",
+      "group": "infra",
+      "rules": [
+        {
+          "priority": 300,
+          "pathPattern": "^\\.github/workflows/"
+        }
+      ]
+    },
+    {
+      "id": "compose",
+      "label": "Compose file",
+      "parent": "infrastructure",
+      "group": "infra",
+      "rules": [
+        {
+          "priority": 405,
+          "namePattern": "^(?:docker-)?compose(?:\\..+)?\\.ya?ml$",
+          "flags": "i"
+        }
+      ]
+    },
+    {
+      "id": "ignore",
+      "label": "Ignore rules",
+      "parent": "configuration",
+      "group": "config",
+      "rules": [
+        {
+          "priority": 500,
+          "names": [
+            ".gitignore",
+            ".dockerignore",
+            ".npmignore",
+            ".eslintignore",
+            ".prettierignore"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "symbol",
+      "label": "Symbol",
+      "parent": "default",
+      "abstract": true,
+      "description": "Definition found in a file (code-graph/1 symbol kinds)."
+    },
+    {
+      "id": "module",
+      "label": "Module",
+      "parent": "symbol"
+    },
+    {
+      "id": "namespace",
+      "label": "Namespace",
+      "parent": "symbol"
+    },
+    {
+      "id": "class",
+      "label": "Class",
+      "parent": "symbol"
+    },
+    {
+      "id": "type_alias",
+      "label": "Type alias",
+      "parent": "symbol"
+    },
+    {
+      "id": "function",
+      "label": "Function",
+      "parent": "symbol"
+    },
+    {
+      "id": "variable",
+      "label": "Variable",
+      "parent": "symbol"
+    },
+    {
+      "id": "macro",
+      "label": "Macro",
+      "parent": "symbol"
+    },
+    {
+      "id": "heading",
+      "label": "Heading",
+      "parent": "symbol"
+    },
+    {
+      "id": "section",
+      "label": "Section",
+      "parent": "symbol"
+    },
+    {
+      "id": "key",
+      "label": "Key",
+      "parent": "symbol"
+    },
+    {
+      "id": "struct",
+      "label": "Struct",
+      "parent": "class"
+    },
+    {
+      "id": "interface",
+      "label": "Interface",
+      "parent": "class"
+    },
+    {
+      "id": "trait",
+      "label": "Trait",
+      "parent": "class"
+    },
+    {
+      "id": "enum",
+      "label": "Enum",
+      "parent": "class"
+    },
+    {
+      "id": "enum_member",
+      "label": "Enum member",
+      "parent": "constant"
+    },
+    {
+      "id": "method",
+      "label": "Method",
+      "parent": "function"
+    },
+    {
+      "id": "constructor",
+      "label": "Constructor",
+      "parent": "function"
+    },
+    {
+      "id": "property",
+      "label": "Property",
+      "parent": "variable"
+    },
+    {
+      "id": "field",
+      "label": "Field",
+      "parent": "variable"
+    },
+    {
+      "id": "constant",
+      "label": "Constant",
+      "parent": "variable"
+    },
+    {
+      "id": "term",
+      "label": "Concept term",
+      "parent": "default",
+      "description": "Glossary concept turned into a node (lot O1); `is_a` and `see_also` come from the optional Parent and See also columns."
+    }
+  ],
+  "edgeTypes": [
+    {
+      "id": "imports",
+      "label": "imports",
+      "from": [
+        "file",
+        "symbol"
+      ],
+      "to": [
+        "file",
+        "directory"
+      ],
+      "description": "Reference kind import."
+    },
+    {
+      "id": "includes",
+      "label": "includes",
+      "from": [
+        "file"
+      ],
+      "to": [
+        "file"
+      ],
+      "description": "Reference kind include."
+    },
+    {
+      "id": "links_to",
+      "label": "links to",
+      "from": [
+        "file",
+        "symbol"
+      ],
+      "to": [
+        "file",
+        "directory"
+      ],
+      "description": "Reference kind link."
+    },
+    {
+      "id": "contains",
+      "label": "contains",
+      "from": [
+        "directory",
+        "symbol"
+      ],
+      "to": [
+        "directory",
+        "file",
+        "symbol"
+      ],
+      "inverse": "contained in"
+    },
+    {
+      "id": "defines",
+      "label": "defines",
+      "from": [
+        "file"
+      ],
+      "to": [
+        "symbol"
+      ],
+      "inverse": "defined in"
+    },
+    {
+      "id": "calls",
+      "label": "calls",
+      "from": [
+        "file",
+        "symbol"
+      ],
+      "to": [
+        "symbol"
+      ],
+      "inverse": "called by"
+    },
+    {
+      "id": "mentions",
+      "label": "mentions",
+      "from": [
+        "file",
+        "symbol"
+      ],
+      "to": [
+        "file",
+        "directory",
+        "symbol",
+        "term"
+      ],
+      "description": "Weak reference (reference kind mention) or ontology term found in names, titles and docstrings (lot O2)."
+    },
+    {
+      "id": "is_a",
+      "label": "is a",
+      "from": [
+        "term",
+        "default"
+      ],
+      "to": [
+        "term",
+        "default"
+      ],
+      "description": "Hierarchy of terms (glossary Parent column) and of node types."
+    },
+    {
+      "id": "see_also",
+      "label": "see also",
+      "from": [
+        "term"
+      ],
+      "to": [
+        "term"
+      ],
+      "symmetric": true
+    }
+  ],
+  "legacy": {
+    "structure.type": {
+      "description": "Every id of src/structure-types.ts is a node type id of this registry (identity)."
+    },
+    "retrieval.type": {
+      "description": "Values of the `type` filter of aikido_search (src/retrieval.ts structureType). A legacy value selects these types and their descendants.",
+      "values": {
+        "agent": [
+          "agent"
+        ],
+        "concept": [
+          "concept"
+        ],
+        "technique": [
+          "technique"
+        ],
+        "use_case": [
+          "use_case"
+        ],
+        "hard_point": [
+          "hard_point"
+        ],
+        "markdown": [
+          "md",
+          "readme",
+          "license",
+          "changelog",
+          "instructions",
+          "command",
+          "skill",
+          "workflow"
+        ],
+        "script": [
+          "shell"
+        ],
+        "config": [
+          "json",
+          "yaml",
+          "toml"
+        ],
+        "file": [
+          "file"
+        ]
+      },
+      "note": "markdown, script, config and file approximate the old extension tests (.md/.mdx/.mdc outside AI-KIDO folders; .sh; .json/.yaml/.yml/.toml; anything else)."
+    },
+    "knowledge.kind": {
+      "description": "KnowledgeKind of src/knowledge.ts classify().",
+      "values": {
+        "command": [
+          "command"
+        ],
+        "workflow": [
+          "workflow"
+        ],
+        "agent": [
+          "agent"
+        ],
+        "skill": [
+          "skill"
+        ],
+        "knowledge": [
+          "default"
+        ]
+      },
+      "note": "classify() matched any extension under commands/, workflows/, agents|personas/, skills/; the registry types match Markdown there (structure view rules)."
+    }
+  }
+}

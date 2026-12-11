@@ -7,6 +7,7 @@ import { runProcess } from './process.js';
 import { within, type ChangeReport } from './synchronization.js';
 import { trackIndex } from './index-basis.js';
 import { corpusConfig } from './corpus-config.js';
+import { grepPool, ReadWriteLock } from './concurrency.js';
 
 type Owners = Record<string, string>;
 type Candidates = { matches: SearchMatch[]; truncated: boolean };
@@ -17,7 +18,8 @@ export class FastGrepIndex {
   readonly directory: string;
   private readonly documents: string;
   private readonly binary: string;
-  private pending: Promise<unknown> = Promise.resolve();
+  /** Queries share the index; updates hold it alone. */
+  private readonly lock = new ReadWriteLock();
   private prepared = false;
   // stat signature (size + mtime) of the known corpus at the last successful full update.
   private freshSignature: string | undefined;
@@ -49,7 +51,7 @@ export class FastGrepIndex {
       const details: string[] = [];
       if (operation === 'compact' || operation === 'stats') {
         for (const shard of indexes) {
-          const result = await runProcess(this.binary, [operation, '--index', this.index(shard)], this.directory);
+          const result = await this.fgr([operation, '--index', this.index(shard)], this.directory);
           details.push(result.stdout || result.stderr);
         }
       }
@@ -64,6 +66,13 @@ export class FastGrepIndex {
 
   async searchCandidates(query: string, kind: KnowledgeKind | undefined, limit: number, regex = false,
     filter?: (entry: KnowledgeEntry) => boolean, perFile?: number): Promise<Candidates> {
+    if (!this.knowledge.immutable) {
+      // Unchanged corpus since the last update: concurrent queries read the index together.
+      const signature = await this.statSignature();
+      if (signature !== undefined && signature === this.freshSignature) {
+        return this.lock.read(() => this.queryCandidates(query, kind, limit, regex, filter, perFile));
+      }
+    }
     if (!this.knowledge.immutable) return this.exclusive(async () => {
       // Unchanged files since the last full update: skip the full rescan, re-read and git status.
       const signature = await this.statSignature();
@@ -82,7 +91,7 @@ export class FastGrepIndex {
         await mkdir(this.directory, { recursive: true, mode: 0o700 });
         const paths = this.knowledge.list().map(entry => entry.path);
         if (paths.length) {
-          await runProcess(this.binary, ['index', '-i', this.knowledge.root, '--output', this.index('base'), '--hidden', '--no-ignore'], this.knowledge.root);
+          await this.fgr(['index', '-i', this.knowledge.root, '--output', this.index('base'), '--hidden', '--no-ignore'], this.knowledge.root);
         }
         await this.save('literal-state.json', Object.fromEntries(paths.map(file => [file, 'base'])));
         this.prepared = true;
@@ -127,7 +136,7 @@ export class FastGrepIndex {
         // A bare basename glob matches every nested README.md too, leaking across query batches/scopes.
         for (const entry of selected ?? []) args.push('--include', `/${entry.path.replace(/([*?[\]{}])/g, '\\$1')}`);
         args.push('--', query, directory);
-        const result = await runProcess(this.binary, args, directory, [0, 1]);
+        const result = await this.fgr(args, directory, [0, 1]);
         if (result.exitCode === 1) return undefined;
         const data: unknown = JSON.parse(result.stdout);
         if (!isRecord(data) || !Array.isArray(data.files)) throw new Error('Invalid fast-grep JSON response');
@@ -279,7 +288,7 @@ export class FastGrepIndex {
       // Immutable batch shards avoid full-root rebuilds for paths-scoped updates.
       if (contents.size) {
         const documents = path.join(this.directory, shard, 'documents');
-        await runProcess(this.binary, ['index', '-i', documents, '--output', this.index(shard), '--hidden', '--no-ignore'], documents);
+        await this.fgr(['index', '-i', documents, '--output', this.index(shard), '--hidden', '--no-ignore'], documents);
         for (const file of contents) owners[file] = shard;
       }
     } catch (error) {
@@ -314,10 +323,13 @@ export class FastGrepIndex {
     }
   }
 
-  private async exclusive<T>(action: () => Promise<T>): Promise<T> {
-    const next = this.pending.then(action, action);
-    this.pending = next.then(() => undefined, () => undefined);
-    return next;
+  private exclusive<T>(action: () => Promise<T>): Promise<T> {
+    return this.lock.write(action);
+  }
+
+  /** Every fgr process of the instance goes through the shared grep pool. */
+  private fgr(args: string[], cwd: string, codes?: number[]) {
+    return grepPool().run(() => runProcess(this.binary, args, cwd, codes));
   }
 }
 

@@ -1,0 +1,11 @@
+{
+  "schema": "code-graph/1",
+  "language": "cpp",
+  "description": "C++: quoted includes across directories, parent-relative include, broken include, namespace and class definitions, comment mention, hidden header.",
+  "focus": [
+    "src/main.cpp"
+  ],
+  "search": [
+    "engine"
+  ]
+}

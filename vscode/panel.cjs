@@ -6,6 +6,7 @@ const { randomBytes } = require("node:crypto");
 const { startMcpClient, startRemoteMcpClient } = require("./mcp-client.cjs");
 const modelActions = require("./management/model-actions.js");
 const { runSearchBench } = require("./search.cjs");
+const { runGraph } = require("./graph.cjs");
 const { lines, readIndexStatus, summarize } = require("./status.cjs");
 
 const website = "https://ai-kido.fr";
@@ -40,7 +41,9 @@ function registerManagement(vscode, context, host) {
   async function client(selected) {
     const existing = clients.get(selected.identity);
     if (existing?.running) return existing;
-    const started = startMcpClient(await embeddedLaunch(selected), { version });
+    const launch = await embeddedLaunch(selected);
+    // The panel tests and administers Kimono: it keeps every tool (agents get kimono.tools, agent by default).
+    const started = startMcpClient({ ...launch, env: { ...launch.env, KIMONO_TOOLS: "full" } }, { version });
     clients.set(selected.identity, started);
     return started;
   }
@@ -104,7 +107,7 @@ function registerManagement(vscode, context, host) {
     const available = new Set(await vscode.commands.getCommands(true));
     return {
       version, language, trusted: vscode.workspace.isTrusted,
-      settings: Object.fromEntries(["mode", "corpusMode", "url", "configFile", "gitProfileFile"].map(key => [key, config().get(key)])),
+      settings: Object.fromEntries(["mode", "corpusMode", "url", "configFile", "gitProfileFile", "tools", "watch"].map(key => [key, config().get(key)])),
       hasToken: Boolean(await context.secrets.get(tokenKey)),
       folders: await Promise.all(folderStates().map(async (folder, index) => ({ ...folder,
         indexed: host.indexedRepositories ? await host.indexedRepositories(embeddedFolders()[index]) : [] }))),
@@ -119,6 +122,8 @@ function registerManagement(vscode, context, host) {
     url: value => typeof value === "string" && (value === "" || Boolean(remoteUrl(value))),
     configFile: absoluteOrEmpty,
     gitProfileFile: absoluteOrEmpty,
+    tools: value => ["agent", "full"].includes(value),
+    watch: value => typeof value === "boolean",
     root: value => typeof value === "string" && value.length <= 4096 && !/[\0\r\n]/.test(value),
     repositories: value => Array.isArray(value) && value.length <= 64 && value.every(item =>
       item && typeof item === "object" && !Array.isArray(item) && typeof item.path === "string"
@@ -155,6 +160,25 @@ function registerManagement(vscode, context, host) {
     trusted(); embedded();
     const started = await client(folderById(id));
     return runSearchBench((name, args) => started.call(name, args), input);
+  }
+
+  // Last file editor: a focused webview leaves window.activeTextEditor undefined.
+  let lastEditor = vscode.window.activeTextEditor?.document?.uri;
+  function currentFile(selected) {
+    const uri = vscode.window.activeTextEditor?.document?.uri ?? lastEditor;
+    const relative = uri?.scheme === "file" ? path.relative(selected.root, uri.fsPath) : "";
+    if (!relative || relative.startsWith("..") || path.isAbsolute(relative)) {
+      throw new Error(l("Open a file of this ROOT in the editor first.", "Ouvrez d'abord dans l'éditeur un fichier de ce ROOT."));
+    }
+    return relative.split(path.sep).join("/");
+  }
+
+  async function graph(id, input) {
+    trusted(); embedded();
+    const selected = folderById(id);
+    const request = input && typeof input === "object" && input.current ? { ...input, current: undefined, path: currentFile(selected) } : input;
+    const started = await client(selected);
+    return runGraph({ call: (name, args) => started.call(name, args), tools: started.tools ? () => started.tools() : undefined }, request);
   }
 
   async function models(message) {
@@ -250,6 +274,7 @@ function registerManagement(vscode, context, host) {
           }
           else if (message.action === "models") await post({ type: "models", value: await models(message) });
           else if (message.action === "search") await post({ type: "search", value: await search(message.folder, message.input) });
+          else if (message.action === "graph") await post({ type: "graph", value: await graph(message.folder, message.input) });
           else if (message.action === "setToken") { await vscode.commands.executeCommand("kimono.setToken"); await post({ type: "done" }); }
           else if (message.action === "clearToken") { await vscode.commands.executeCommand("kimono.clearToken"); await post({ type: "done" }); }
           else if (message.action === "autoconfig") {
@@ -309,6 +334,9 @@ function registerManagement(vscode, context, host) {
     tree.onDidChangeVisibility(event => { if (event.visible) void openManagement(); }),
     vscode.workspace.onDidChangeConfiguration(event => { if (event.affectsConfiguration("kimono")) { lastSnapshot = ""; refreshStatuses().catch(() => {}); } }),
     vscode.workspace.onDidChangeWorkspaceFolders(() => { lastSnapshot = ""; refreshStatuses().catch(() => {}); }),
+    ...(vscode.window.onDidChangeActiveTextEditor ? [vscode.window.onDidChangeActiveTextEditor(editor => {
+      if (editor?.document?.uri?.scheme === "file") lastEditor = editor.document.uri;
+    })] : []),
     vscode.commands.registerCommand("kimono.openPanel", () => openPanel().catch(report)),
     vscode.commands.registerCommand("kimono.testSearch", () => openPanel("search").catch(report)),
     vscode.commands.registerCommand("kimono.startIndex", async () => {

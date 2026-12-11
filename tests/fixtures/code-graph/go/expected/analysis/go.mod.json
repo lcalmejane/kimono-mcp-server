@@ -1,0 +1,49 @@
+{
+  "schema": "code-graph/1",
+  "status": {
+    "references": "generated from tatami-views extractLinks by tests/parity (kind, confidence and line per rules/links.json referenceKinds)",
+    "symbols": "hand-written: expected output of lot K2 (tree-sitter definitions)",
+    "calls": "hand-written: expected output of lot K2 (references of kind call)"
+  },
+  "analysis": {
+    "path": "go.mod",
+    "language": "gomod-orchard",
+    "symbols": [],
+    "references": [
+      {
+        "to": [
+          "example.com/app",
+          "example.com/app.ts",
+          "example.com/app.tsx",
+          "example.com/app.d.ts",
+          "example.com/app.js",
+          "example.com/app.jsx",
+          "example.com/app.mjs",
+          "example.com/app.cjs",
+          "example.com/app.mts",
+          "example.com/app.cts",
+          "example.com/app.json",
+          "example.com/app.vue",
+          "example.com/app.svelte",
+          "example.com/app.astro",
+          "example.com/app/index.ts",
+          "example.com/app/index.tsx",
+          "example.com/app/index.d.ts",
+          "example.com/app/index.js",
+          "example.com/app/index.jsx",
+          "example.com/app/index.mjs",
+          "example.com/app/index.cjs",
+          "example.com/app/index.mts",
+          "example.com/app/index.cts",
+          "example.com/app/index.json",
+          "example.com/app/index.vue",
+          "example.com/app/index.svelte",
+          "example.com/app/index.astro"
+        ],
+        "kind": "import",
+        "confidence": "explicit",
+        "line": 1
+      }
+    ]
+  }
+}
