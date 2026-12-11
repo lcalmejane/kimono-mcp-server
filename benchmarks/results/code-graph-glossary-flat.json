@@ -1,0 +1,969 @@
+{
+  "benchmark": "code-graph",
+  "label": "glossary-flat",
+  "createdAt": "2026-12-11T02:17:20.727Z",
+  "kimonoCommit": "687273c",
+  "kimonoDirty": true,
+  "node": "v26.13.1",
+  "platform": "darwin-arm64",
+  "policy": "auto-speed",
+  "runs": 3,
+  "limit": 10,
+  "rerank": false,
+  "warmup": true,
+  "enrich": true,
+  "corpusRef": null,
+  "corpusDirs": [
+    "benchmarks/corpora/glossary/code",
+    "benchmarks/corpora/glossary/glossary-flat"
+  ],
+  "corpusFiles": 13,
+  "cases": 10,
+  "enterpriseRag": null,
+  "results": [
+    {
+      "policy": "code:auto-speed",
+      "error": null,
+      "modes": {
+        "text": {
+          "queries": 10,
+          "failed": 0,
+          "hitAt1": 1,
+          "hitAt3": 5,
+          "hitAt10": 6,
+          "mrr": 0.325,
+          "recall": 0.55,
+          "lineHitAt10": 0,
+          "lineCases": 0,
+          "firstCallMs": 12.8,
+          "medianMs": 11.8,
+          "p95Ms": 14.1,
+          "meanMs": 11.7,
+          "warmMs": 0.23,
+          "medianBytes": 175,
+          "meanBytes": 181,
+          "meanTokens": 45
+        },
+        "semantic": {
+          "queries": 10,
+          "failed": 0,
+          "hitAt1": 8,
+          "hitAt3": 10,
+          "hitAt10": 10,
+          "mrr": 0.9,
+          "recall": 1,
+          "lineHitAt10": 0,
+          "lineCases": 0,
+          "firstCallMs": 4.8,
+          "medianMs": 4.8,
+          "p95Ms": 5.5,
+          "meanMs": 4.7,
+          "warmMs": 0.33,
+          "medianBytes": 654,
+          "meanBytes": 649,
+          "meanTokens": 162
+        },
+        "hybrid": {
+          "queries": 10,
+          "failed": 0,
+          "hitAt1": 6,
+          "hitAt3": 10,
+          "hitAt10": 10,
+          "mrr": 0.767,
+          "recall": 1,
+          "lineHitAt10": 0,
+          "lineCases": 0,
+          "firstCallMs": 13.9,
+          "medianMs": 13.6,
+          "p95Ms": 14.8,
+          "meanMs": 13.4,
+          "warmMs": 0.28,
+          "medianBytes": 641,
+          "meanBytes": 621,
+          "meanTokens": 155
+        }
+      },
+      "rows": {
+        "text": [
+          {
+            "id": "alias-fr-markdown",
+            "category": "alias",
+            "lang": "fr",
+            "ok": true,
+            "error": null,
+            "coldMs": 12.8,
+            "warmMs": 0.49,
+            "bytes": 175,
+            "hits": 2,
+            "firstRelevantRank": 2,
+            "recall": 1,
+            "lineHit": null,
+            "top": [
+              "glossaire.md",
+              "src/pricing/markdown-schedule.ts"
+            ]
+          },
+          {
+            "id": "alias-en-credit-note",
+            "category": "alias",
+            "lang": "en",
+            "ok": true,
+            "error": null,
+            "coldMs": 11.8,
+            "warmMs": 0.33,
+            "bytes": 183,
+            "hits": 2,
+            "firstRelevantRank": 1,
+            "recall": 1,
+            "lineHit": null,
+            "top": [
+              "src/billing/credit-memo.ts",
+              "glossaire.md"
+            ]
+          },
+          {
+            "id": "alias-fr-sku",
+            "category": "alias",
+            "lang": "fr",
+            "ok": true,
+            "error": null,
+            "coldMs": 14.1,
+            "warmMs": 0.28,
+            "bytes": 435,
+            "hits": 6,
+            "firstRelevantRank": 4,
+            "recall": 1,
+            "lineHit": null,
+            "top": [
+              "glossaire.md",
+              "src/billing/invoice-builder.ts",
+              "src/cart/basket.ts"
+            ]
+          },
+          {
+            "id": "alias-en-chargeback",
+            "category": "alias",
+            "lang": "en",
+            "ok": true,
+            "error": null,
+            "coldMs": 11.7,
+            "warmMs": 0.23,
+            "bytes": 108,
+            "hits": 1,
+            "firstRelevantRank": null,
+            "recall": 0,
+            "lineHit": null,
+            "top": [
+              "glossaire.md"
+            ]
+          },
+          {
+            "id": "alias-fr-rma",
+            "category": "alias",
+            "lang": "fr",
+            "ok": true,
+            "error": null,
+            "coldMs": 12.1,
+            "warmMs": 0.24,
+            "bytes": 183,
+            "hits": 2,
+            "firstRelevantRank": 2,
+            "recall": 1,
+            "lineHit": null,
+            "top": [
+              "glossaire.md",
+              "src/returns/rma-handler.ts"
+            ]
+          },
+          {
+            "id": "alias-en-reward-points",
+            "category": "alias",
+            "lang": "en",
+            "ok": true,
+            "error": null,
+            "coldMs": 11.9,
+            "warmMs": 0.21,
+            "bytes": 239,
+            "hits": 3,
+            "firstRelevantRank": 2,
+            "recall": 1,
+            "lineHit": null,
+            "top": [
+              "glossaire.md",
+              "src/customers/loyalty-ledger.ts",
+              "src/billing/credit-memo.ts"
+            ]
+          },
+          {
+            "id": "relation-fr-delivery-note",
+            "category": "relation",
+            "lang": "fr",
+            "ok": true,
+            "error": null,
+            "coldMs": 10.8,
+            "warmMs": 0.23,
+            "bytes": 108,
+            "hits": 1,
+            "firstRelevantRank": null,
+            "recall": 0,
+            "lineHit": null,
+            "top": [
+              "glossaire.md"
+            ]
+          },
+          {
+            "id": "relation-en-packing-slip",
+            "category": "relation",
+            "lang": "en",
+            "ok": true,
+            "error": null,
+            "coldMs": 11.2,
+            "warmMs": 0.23,
+            "bytes": 108,
+            "hits": 1,
+            "firstRelevantRank": null,
+            "recall": 0,
+            "lineHit": null,
+            "top": [
+              "glossaire.md"
+            ]
+          },
+          {
+            "id": "relation-en-refund",
+            "category": "relation",
+            "lang": "en",
+            "ok": true,
+            "error": null,
+            "coldMs": 10.4,
+            "warmMs": 0.16,
+            "bytes": 165,
+            "hits": 2,
+            "firstRelevantRank": 2,
+            "recall": 0.5,
+            "lineHit": null,
+            "top": [
+              "glossaire.md",
+              "src/billing/credit-memo.ts"
+            ]
+          },
+          {
+            "id": "relation-fr-promotion",
+            "category": "relation",
+            "lang": "fr",
+            "ok": true,
+            "error": null,
+            "coldMs": 10.4,
+            "warmMs": 0.17,
+            "bytes": 106,
+            "hits": 1,
+            "firstRelevantRank": null,
+            "recall": 0,
+            "lineHit": null,
+            "top": [
+              "glossaire.md"
+            ]
+          }
+        ],
+        "semantic": [
+          {
+            "id": "alias-fr-markdown",
+            "category": "alias",
+            "lang": "fr",
+            "ok": true,
+            "error": null,
+            "coldMs": 4.8,
+            "warmMs": 0.26,
+            "bytes": 626,
+            "hits": 10,
+            "firstRelevantRank": 1,
+            "recall": 1,
+            "lineHit": null,
+            "top": [
+              "src/pricing/markdown-schedule.ts",
+              "src/pricing/tax-rates.ts",
+              "src/payments/dispute-desk.ts"
+            ]
+          },
+          {
+            "id": "alias-en-credit-note",
+            "category": "alias",
+            "lang": "en",
+            "ok": true,
+            "error": null,
+            "coldMs": 5.5,
+            "warmMs": 0.37,
+            "bytes": 655,
+            "hits": 10,
+            "firstRelevantRank": 1,
+            "recall": 1,
+            "lineHit": null,
+            "top": [
+              "src/billing/credit-memo.ts",
+              "src/auth/session-token.ts",
+              "src/customers/loyalty-ledger.ts"
+            ]
+          },
+          {
+            "id": "alias-fr-sku",
+            "category": "alias",
+            "lang": "fr",
+            "ok": true,
+            "error": null,
+            "coldMs": 4.7,
+            "warmMs": 0.22,
+            "bytes": 650,
+            "hits": 10,
+            "firstRelevantRank": 1,
+            "recall": 1,
+            "lineHit": null,
+            "top": [
+              "src/catalog/sku-registry.ts",
+              "src/cart/basket.ts",
+              "src/billing/invoice-builder.ts"
+            ]
+          },
+          {
+            "id": "alias-en-chargeback",
+            "category": "alias",
+            "lang": "en",
+            "ok": true,
+            "error": null,
+            "coldMs": 4.3,
+            "warmMs": 0.22,
+            "bytes": 654,
+            "hits": 10,
+            "firstRelevantRank": 1,
+            "recall": 1,
+            "lineHit": null,
+            "top": [
+              "src/payments/dispute-desk.ts",
+              "src/billing/credit-memo.ts",
+              "src/billing/invoice-builder.ts"
+            ]
+          },
+          {
+            "id": "alias-fr-rma",
+            "category": "alias",
+            "lang": "fr",
+            "ok": true,
+            "error": null,
+            "coldMs": 4.2,
+            "warmMs": 0.18,
+            "bytes": 641,
+            "hits": 10,
+            "firstRelevantRank": 1,
+            "recall": 1,
+            "lineHit": null,
+            "top": [
+              "src/returns/rma-handler.ts",
+              "src/billing/credit-memo.ts",
+              "src/pricing/tax-rates.ts"
+            ]
+          },
+          {
+            "id": "alias-en-reward-points",
+            "category": "alias",
+            "lang": "en",
+            "ok": true,
+            "error": null,
+            "coldMs": 4.3,
+            "warmMs": 0.19,
+            "bytes": 647,
+            "hits": 10,
+            "firstRelevantRank": 1,
+            "recall": 1,
+            "lineHit": null,
+            "top": [
+              "src/customers/loyalty-ledger.ts",
+              "src/billing/credit-memo.ts",
+              "src/billing/invoice-builder.ts"
+            ]
+          },
+          {
+            "id": "relation-fr-delivery-note",
+            "category": "relation",
+            "lang": "fr",
+            "ok": true,
+            "error": null,
+            "coldMs": 4.3,
+            "warmMs": 0.42,
+            "bytes": 645,
+            "hits": 10,
+            "firstRelevantRank": 1,
+            "recall": 1,
+            "lineHit": null,
+            "top": [
+              "src/fulfillment/shipment-dispatcher.ts",
+              "src/billing/credit-memo.ts",
+              "src/pricing/tax-rates.ts"
+            ]
+          },
+          {
+            "id": "relation-en-packing-slip",
+            "category": "relation",
+            "lang": "en",
+            "ok": true,
+            "error": null,
+            "coldMs": 5.1,
+            "warmMs": 0.37,
+            "bytes": 657,
+            "hits": 10,
+            "firstRelevantRank": 1,
+            "recall": 1,
+            "lineHit": null,
+            "top": [
+              "src/fulfillment/shipment-dispatcher.ts",
+              "src/pricing/markdown-schedule.ts",
+              "src/billing/invoice-builder.ts"
+            ]
+          },
+          {
+            "id": "relation-en-refund",
+            "category": "relation",
+            "lang": "en",
+            "ok": true,
+            "error": null,
+            "coldMs": 5.2,
+            "warmMs": 0.34,
+            "bytes": 658,
+            "hits": 10,
+            "firstRelevantRank": 2,
+            "recall": 1,
+            "lineHit": null,
+            "top": [
+              "src/billing/invoice-builder.ts",
+              "src/billing/credit-memo.ts",
+              "src/returns/rma-handler.ts"
+            ]
+          },
+          {
+            "id": "relation-fr-promotion",
+            "category": "relation",
+            "lang": "fr",
+            "ok": true,
+            "error": null,
+            "coldMs": 4.8,
+            "warmMs": 0.33,
+            "bytes": 659,
+            "hits": 10,
+            "firstRelevantRank": 2,
+            "recall": 1,
+            "lineHit": null,
+            "top": [
+              "src/payments/dispute-desk.ts",
+              "src/pricing/markdown-schedule.ts",
+              "src/pricing/tax-rates.ts"
+            ]
+          }
+        ],
+        "hybrid": [
+          {
+            "id": "alias-fr-markdown",
+            "category": "alias",
+            "lang": "fr",
+            "ok": true,
+            "error": null,
+            "coldMs": 13.9,
+            "warmMs": 0.32,
+            "bytes": 595,
+            "hits": 9,
+            "firstRelevantRank": 1,
+            "recall": 1,
+            "lineHit": null,
+            "top": [
+              "src/pricing/markdown-schedule.ts",
+              "glossaire.md",
+              "src/pricing/tax-rates.ts"
+            ]
+          },
+          {
+            "id": "alias-en-credit-note",
+            "category": "alias",
+            "lang": "en",
+            "ok": true,
+            "error": null,
+            "coldMs": 13.9,
+            "warmMs": 0.35,
+            "bytes": 533,
+            "hits": 8,
+            "firstRelevantRank": 1,
+            "recall": 1,
+            "lineHit": null,
+            "top": [
+              "src/billing/credit-memo.ts",
+              "glossaire.md",
+              "src/auth/session-token.ts"
+            ]
+          },
+          {
+            "id": "alias-fr-sku",
+            "category": "alias",
+            "lang": "fr",
+            "ok": true,
+            "error": null,
+            "coldMs": 14.8,
+            "warmMs": 0.26,
+            "bytes": 589,
+            "hits": 9,
+            "firstRelevantRank": 3,
+            "recall": 1,
+            "lineHit": null,
+            "top": [
+              "src/billing/invoice-builder.ts",
+              "src/cart/basket.ts",
+              "src/catalog/sku-registry.ts"
+            ]
+          },
+          {
+            "id": "alias-en-chargeback",
+            "category": "alias",
+            "lang": "en",
+            "ok": true,
+            "error": null,
+            "coldMs": 13.6,
+            "warmMs": 0.28,
+            "bytes": 644,
+            "hits": 10,
+            "firstRelevantRank": 2,
+            "recall": 1,
+            "lineHit": null,
+            "top": [
+              "glossaire.md",
+              "src/payments/dispute-desk.ts",
+              "src/billing/credit-memo.ts"
+            ]
+          },
+          {
+            "id": "alias-fr-rma",
+            "category": "alias",
+            "lang": "fr",
+            "ok": true,
+            "error": null,
+            "coldMs": 14,
+            "warmMs": 0.25,
+            "bytes": 641,
+            "hits": 10,
+            "firstRelevantRank": 1,
+            "recall": 1,
+            "lineHit": null,
+            "top": [
+              "src/returns/rma-handler.ts",
+              "glossaire.md",
+              "src/billing/credit-memo.ts"
+            ]
+          },
+          {
+            "id": "alias-en-reward-points",
+            "category": "alias",
+            "lang": "en",
+            "ok": true,
+            "error": null,
+            "coldMs": 13.2,
+            "warmMs": 0.27,
+            "bytes": 647,
+            "hits": 10,
+            "firstRelevantRank": 1,
+            "recall": 1,
+            "lineHit": null,
+            "top": [
+              "src/customers/loyalty-ledger.ts",
+              "src/billing/credit-memo.ts",
+              "glossaire.md"
+            ]
+          },
+          {
+            "id": "relation-fr-delivery-note",
+            "category": "relation",
+            "lang": "fr",
+            "ok": true,
+            "error": null,
+            "coldMs": 13,
+            "warmMs": 0.33,
+            "bytes": 645,
+            "hits": 10,
+            "firstRelevantRank": 2,
+            "recall": 1,
+            "lineHit": null,
+            "top": [
+              "glossaire.md",
+              "src/fulfillment/shipment-dispatcher.ts",
+              "src/billing/credit-memo.ts"
+            ]
+          },
+          {
+            "id": "relation-en-packing-slip",
+            "category": "relation",
+            "lang": "en",
+            "ok": true,
+            "error": null,
+            "coldMs": 13.3,
+            "warmMs": 0.23,
+            "bytes": 639,
+            "hits": 10,
+            "firstRelevantRank": 1,
+            "recall": 1,
+            "lineHit": null,
+            "top": [
+              "src/fulfillment/shipment-dispatcher.ts",
+              "src/pricing/markdown-schedule.ts",
+              "glossaire.md"
+            ]
+          },
+          {
+            "id": "relation-en-refund",
+            "category": "relation",
+            "lang": "en",
+            "ok": true,
+            "error": null,
+            "coldMs": 12,
+            "warmMs": 0.24,
+            "bytes": 633,
+            "hits": 10,
+            "firstRelevantRank": 1,
+            "recall": 1,
+            "lineHit": null,
+            "top": [
+              "src/billing/credit-memo.ts",
+              "glossaire.md",
+              "src/billing/invoice-builder.ts"
+            ]
+          },
+          {
+            "id": "relation-fr-promotion",
+            "category": "relation",
+            "lang": "fr",
+            "ok": true,
+            "error": null,
+            "coldMs": 12.2,
+            "warmMs": 0.29,
+            "bytes": 642,
+            "hits": 10,
+            "firstRelevantRank": 3,
+            "recall": 1,
+            "lineHit": null,
+            "top": [
+              "glossaire.md",
+              "src/payments/dispute-desk.ts",
+              "src/pricing/markdown-schedule.ts"
+            ]
+          }
+        ]
+      },
+      "startupMs": 264.7,
+      "lexicalIndexMs": 26.8,
+      "semanticIndexMs": 867.8,
+      "semanticStatus": {
+        "phase": "ready",
+        "operation": "update",
+        "stage": "document_embedding",
+        "startedAt": "2026-12-11T02:17:16.442Z",
+        "embedding": {
+          "policy": "auto-speed",
+          "reason": "11 code files, 2 documents (8894 UTF-8 bytes): code (code) + multilingual-fast (documents). Selection follows content type, not an unmeasured size/quality threshold.",
+          "mixed": true,
+          "profiles": [
+            {
+              "id": "code",
+              "model": "code",
+              "scope": "code",
+              "state": "done",
+              "chunks": 17,
+              "embedded": {
+                "completed": 17,
+                "total": 17
+              }
+            },
+            {
+              "id": "multilingual",
+              "model": "multilingual-fast",
+              "scope": "documents",
+              "state": "done",
+              "chunks": 3,
+              "embedded": {
+                "completed": 3,
+                "total": 3
+              }
+            }
+          ]
+        },
+        "updatedAt": "2026-12-11T02:17:17.296Z",
+        "files": {
+          "completed": 13,
+          "total": 13
+        },
+        "estimatedTokens": {
+          "completed": 401,
+          "total": 2224
+        },
+        "runtime": {
+          "executionProvider": "cpu",
+          "gpuExecutionVerified": false,
+          "workers": 11,
+          "threads": 1,
+          "batch": 256,
+          "benchmarks": [],
+          "resources": {
+            "availableCpus": 14,
+            "cpuPercent": 80,
+            "cpuBudget": 11,
+            "availableMemoryBytes": 14355005440,
+            "memoryPercent": 80,
+            "memoryBudgetBytes": 11484004352,
+            "estimatedMemoryBytes": 1284533092
+          }
+        },
+        "batchMs": 0,
+        "progress": {
+          "completed": 3,
+          "total": 3
+        },
+        "embedded": {
+          "completed": 20,
+          "total": 20
+        },
+        "chunksPerSecond": 3000,
+        "etaSeconds": 0,
+        "completedAt": "2026-12-11T02:17:17.296Z",
+        "indexedAt": "2026-12-11T02:17:17.296Z",
+        "chunks": 20,
+        "model": "potion-code-16M-v2@e9d2a44ca6a05ac6685f3b23709ea57eb7352d5b.66de853f+potion-multilingual-128M@73908c3438cf03b6a01bcb9611d62b23d0726f08.872d441b"
+      },
+      "categories": {
+        "text": {
+          "alias": {
+            "queries": 6,
+            "failed": 0,
+            "hitAt1": 1,
+            "hitAt3": 4,
+            "hitAt10": 5,
+            "mrr": 0.458,
+            "recall": 0.833,
+            "lineHitAt10": 0,
+            "lineCases": 0,
+            "firstCallMs": 12.8,
+            "medianMs": 12.1,
+            "p95Ms": 14.1,
+            "meanMs": 12.4,
+            "warmMs": 0.28,
+            "medianBytes": 183,
+            "meanBytes": 221,
+            "meanTokens": 55
+          },
+          "lang:fr": {
+            "queries": 5,
+            "failed": 0,
+            "hitAt1": 0,
+            "hitAt3": 2,
+            "hitAt10": 3,
+            "mrr": 0.25,
+            "recall": 0.6,
+            "lineHitAt10": 0,
+            "lineCases": 0,
+            "firstCallMs": 12.8,
+            "medianMs": 12.1,
+            "p95Ms": 14.1,
+            "meanMs": 12,
+            "warmMs": 0.24,
+            "medianBytes": 175,
+            "meanBytes": 201,
+            "meanTokens": 50
+          },
+          "lang:en": {
+            "queries": 5,
+            "failed": 0,
+            "hitAt1": 1,
+            "hitAt3": 3,
+            "hitAt10": 3,
+            "mrr": 0.4,
+            "recall": 0.5,
+            "lineHitAt10": 0,
+            "lineCases": 0,
+            "firstCallMs": 11.8,
+            "medianMs": 11.7,
+            "p95Ms": 11.9,
+            "meanMs": 11.4,
+            "warmMs": 0.23,
+            "medianBytes": 165,
+            "meanBytes": 161,
+            "meanTokens": 40
+          },
+          "relation": {
+            "queries": 4,
+            "failed": 0,
+            "hitAt1": 0,
+            "hitAt3": 1,
+            "hitAt10": 1,
+            "mrr": 0.125,
+            "recall": 0.125,
+            "lineHitAt10": 0,
+            "lineCases": 0,
+            "firstCallMs": 10.8,
+            "medianMs": 10.8,
+            "p95Ms": 11.2,
+            "meanMs": 10.7,
+            "warmMs": 0.23,
+            "medianBytes": 108,
+            "meanBytes": 122,
+            "meanTokens": 30
+          }
+        },
+        "semantic": {
+          "alias": {
+            "queries": 6,
+            "failed": 0,
+            "hitAt1": 6,
+            "hitAt3": 6,
+            "hitAt10": 6,
+            "mrr": 1,
+            "recall": 1,
+            "lineHitAt10": 0,
+            "lineCases": 0,
+            "firstCallMs": 4.8,
+            "medianMs": 4.7,
+            "p95Ms": 5.5,
+            "meanMs": 4.6,
+            "warmMs": 0.22,
+            "medianBytes": 650,
+            "meanBytes": 646,
+            "meanTokens": 161
+          },
+          "lang:fr": {
+            "queries": 5,
+            "failed": 0,
+            "hitAt1": 4,
+            "hitAt3": 5,
+            "hitAt10": 5,
+            "mrr": 0.9,
+            "recall": 1,
+            "lineHitAt10": 0,
+            "lineCases": 0,
+            "firstCallMs": 4.8,
+            "medianMs": 4.7,
+            "p95Ms": 4.8,
+            "meanMs": 4.6,
+            "warmMs": 0.26,
+            "medianBytes": 645,
+            "meanBytes": 644,
+            "meanTokens": 161
+          },
+          "lang:en": {
+            "queries": 5,
+            "failed": 0,
+            "hitAt1": 4,
+            "hitAt3": 5,
+            "hitAt10": 5,
+            "mrr": 0.9,
+            "recall": 1,
+            "lineHitAt10": 0,
+            "lineCases": 0,
+            "firstCallMs": 5.5,
+            "medianMs": 5.1,
+            "p95Ms": 5.5,
+            "meanMs": 4.9,
+            "warmMs": 0.34,
+            "medianBytes": 655,
+            "meanBytes": 654,
+            "meanTokens": 164
+          },
+          "relation": {
+            "queries": 4,
+            "failed": 0,
+            "hitAt1": 2,
+            "hitAt3": 4,
+            "hitAt10": 4,
+            "mrr": 0.75,
+            "recall": 1,
+            "lineHitAt10": 0,
+            "lineCases": 0,
+            "firstCallMs": 4.3,
+            "medianMs": 5.1,
+            "p95Ms": 5.2,
+            "meanMs": 4.8,
+            "warmMs": 0.37,
+            "medianBytes": 658,
+            "meanBytes": 655,
+            "meanTokens": 164
+          }
+        },
+        "hybrid": {
+          "alias": {
+            "queries": 6,
+            "failed": 0,
+            "hitAt1": 4,
+            "hitAt3": 6,
+            "hitAt10": 6,
+            "mrr": 0.806,
+            "recall": 1,
+            "lineHitAt10": 0,
+            "lineCases": 0,
+            "firstCallMs": 13.9,
+            "medianMs": 13.9,
+            "p95Ms": 14.8,
+            "meanMs": 13.9,
+            "warmMs": 0.28,
+            "medianBytes": 641,
+            "meanBytes": 608,
+            "meanTokens": 152
+          },
+          "lang:fr": {
+            "queries": 5,
+            "failed": 0,
+            "hitAt1": 2,
+            "hitAt3": 5,
+            "hitAt10": 5,
+            "mrr": 0.633,
+            "recall": 1,
+            "lineHitAt10": 0,
+            "lineCases": 0,
+            "firstCallMs": 13.9,
+            "medianMs": 13.9,
+            "p95Ms": 14.8,
+            "meanMs": 13.6,
+            "warmMs": 0.29,
+            "medianBytes": 641,
+            "meanBytes": 622,
+            "meanTokens": 156
+          },
+          "lang:en": {
+            "queries": 5,
+            "failed": 0,
+            "hitAt1": 4,
+            "hitAt3": 5,
+            "hitAt10": 5,
+            "mrr": 0.9,
+            "recall": 1,
+            "lineHitAt10": 0,
+            "lineCases": 0,
+            "firstCallMs": 13.9,
+            "medianMs": 13.3,
+            "p95Ms": 13.9,
+            "meanMs": 13.2,
+            "warmMs": 0.27,
+            "medianBytes": 639,
+            "meanBytes": 619,
+            "meanTokens": 155
+          },
+          "relation": {
+            "queries": 4,
+            "failed": 0,
+            "hitAt1": 2,
+            "hitAt3": 4,
+            "hitAt10": 4,
+            "mrr": 0.708,
+            "recall": 1,
+            "lineHitAt10": 0,
+            "lineCases": 0,
+            "firstCallMs": 13,
+            "medianMs": 13,
+            "p95Ms": 13.3,
+            "meanMs": 12.6,
+            "warmMs": 0.29,
+            "medianBytes": 642,
+            "meanBytes": 640,
+            "meanTokens": 160
+          }
+        }
+      }
+    }
+  ]
+}
