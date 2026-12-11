@@ -9,7 +9,8 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { AikidoKnowledgeBase } from '../src/knowledge.js';
 import { corpusConfig } from '../src/corpus-config.js';
-import { snapshotsFor } from '../src/snapshots.js';
+import { snapshotsFor, workRootTemplate } from '../src/snapshots.js';
+import { withPrincipal } from '../src/principal.js';
 import { createAikidoMcpServer, listedTools, startHttpServer } from '../src/server.js';
 import { withRequestContext } from '../src/request-context.js';
 import { CallJournal } from '../src/call-journal.js';
@@ -204,4 +205,96 @@ it('rotates the journal by size and keeps three files', async () => {
   expect(await read('calls.jsonl.1')).toContain('aikido_search');
   expect(await read('calls.jsonl.2')).toContain('aikido_search');
   await expect(read('calls.jsonl.3')).rejects.toMatchObject({ code: 'ENOENT' });
+});
+
+it('D-13 close and status: each identity closes and sees only its own sessions', async () => {
+  const { knowledge, tree } = await project();
+  const manager = snapshotsFor(knowledge);
+  const as = <T>(principal: string, action: () => T) => withPrincipal(principal, action);
+  const alice = await as('alice', () => manager.begin(undefined, undefined, false, tree, 'shared-label'));
+  // Bob cannot join Alice's label (403), so he opens his own label on the same worktree.
+  const bob = await as('bob', () => manager.begin(undefined, undefined, false, tree, 'bob-task'));
+
+  // status: own sessions in full; others only counted, without label or path.
+  const seen = await as('alice', () => manager.status()) as { sessions: Record<string, unknown>[]; otherSessions: number; closed: unknown[] };
+  expect(seen.sessions.map(item => item.sessionId)).toEqual([alice.sessionId]);
+  expect(seen.otherSessions).toBe(1);
+  expect(JSON.stringify(seen)).not.toContain('bob-task');
+  expect(JSON.stringify(seen)).not.toContain(String(bob.sessionId));
+
+  // close by explicit id of another identity: 403, the session stays open.
+  await expect(as('bob', () => manager.close(String(alice.sessionId)))).rejects.toThrow(/403 Forbidden/);
+  // close by label: sessions of other identities are skipped silently (cleanup paths never fail).
+  expect(await as('bob', () => manager.close(undefined, 'shared-label'))).toMatchObject({ closed: false, known: false, sessions: [] });
+  expect(await as('bob', () => manager.close(undefined, 'shared-label', tree))).toMatchObject({ closed: false });
+  expect((await as('alice', () => manager.status()) as { sessions: unknown[] }).sessions).toHaveLength(1);
+  // An identity without principal or connection (in-process) is another identity too.
+  expect(await manager.close(undefined, 'shared-label')).toMatchObject({ closed: false });
+
+  // The owner closes its session; the closure journal is shown to its owner only.
+  expect(await as('alice', () => manager.close(undefined, 'shared-label'))).toMatchObject({ closed: true, sessions: [alice.sessionId] });
+  const after = await as('alice', () => manager.status()) as { sessions: unknown[]; otherSessions: number; closed: Record<string, unknown>[] };
+  expect(after.sessions).toHaveLength(0);
+  expect(after.otherSessions).toBe(1);
+  expect(after.closed.map(entry => entry.sessionId)).toEqual([alice.sessionId]);
+  expect(Object.keys(after.closed[0])).not.toContain('owner');
+  const bobView = await as('bob', () => manager.status()) as { sessions: Record<string, unknown>[]; otherSessions: number; closed: unknown[] };
+  expect(bobView.sessions.map(item => item.sessionId)).toEqual([bob.sessionId]);
+  expect(bobView.otherSessions).toBe(0);
+  expect(bobView.closed).toEqual([]);
+  expect(await as('bob', () => manager.close(String(bob.sessionId)))).toMatchObject({ closed: true });
+});
+
+it('D-13 close and status over HTTP: two principals', async () => {
+  const { knowledge, tree } = await project();
+  const { connect } = await http(knowledge);
+  const alice = await connect({ 'x-kimono-principal': 'alice' });
+  const bob = await connect({ 'x-kimono-principal': 'bob' });
+  const opened = json(await alice.callTool({ name: 'aikido_snapshot', arguments: { operation: 'begin', session: 'task-1', workRoot: tree } }));
+  const status = json(await bob.callTool({ name: 'aikido_snapshot', arguments: { operation: 'status' } }));
+  expect(status).toMatchObject({ sessions: [], otherSessions: 1 });
+  expect(JSON.stringify(status)).not.toContain(tree);
+  const byId = await bob.callTool({ name: 'aikido_snapshot', arguments: { operation: 'close', snapshotId: opened.sessionId } });
+  expect(message(byId)).toMatch(/403 Forbidden/);
+  expect(json(await bob.callTool({ name: 'aikido_snapshot', arguments: { operation: 'close', session: 'task-1' } }))).toMatchObject({ closed: false });
+  expect(json(await alice.callTool({ name: 'aikido_snapshot', arguments: { operation: 'status' } })))
+    .toMatchObject({ sessions: [{ sessionId: opened.sessionId, label: 'task-1', workRoot: tree }], otherSessions: 0 });
+  expect(json(await alice.callTool({ name: 'aikido_snapshot', arguments: { operation: 'close', session: 'task-1' } }))).toMatchObject({ closed: true });
+}, 60_000);
+
+it('KIMONO_WORK_ROOT_TEMPLATE binds workRoot to the caller own root', async () => {
+  const { knowledge, tree } = await project();
+  const base = path.dirname(knowledge.root);
+  const project_ = path.basename(knowledge.root);
+  const aliceTasks = path.join(base, 'alice', `.${project_}.tasks`);
+  const bobTasks = path.join(base, 'bob', `.${project_}.tasks`);
+  await mkdir(path.join(aliceTasks, 't1'), { recursive: true });
+  await mkdir(path.join(bobTasks, 't1'), { recursive: true });
+  vi.stubEnv('KIMONO_WORK_ROOTS', base);
+  const manager = snapshotsFor(knowledge);
+  // Off by default: any allowed workRoot is accepted.
+  const free = await withPrincipal('bob', () => manager.begin(undefined, undefined, false, path.join(aliceTasks, 't1'), 'free'));
+  await withPrincipal('bob', () => manager.close(String(free.sessionId)));
+
+  vi.stubEnv('KIMONO_WORK_ROOT_TEMPLATE', path.join(base, '{principal}', '.{project}.tasks'));
+  const own = await withPrincipal('alice', () => manager.begin(undefined, undefined, false, path.join(aliceTasks, 't1'), 'own'));
+  expect(own.sessionId).toBeTruthy();
+  await expect(withPrincipal('bob', () => manager.begin(undefined, undefined, false, path.join(aliceTasks, 't1'), 'theft')))
+    .rejects.toThrow(/403 Forbidden.*outside the caller work root/);
+  // A Git worktree of ROOT outside the caller root is refused too, and so is the template root itself.
+  await expect(withPrincipal('alice', () => manager.begin(undefined, undefined, false, tree, 'wt'))).rejects.toThrow(/outside the caller/);
+  await expect(withPrincipal('alice', () => manager.begin(undefined, undefined, false, aliceTasks, 'top'))).rejects.toThrow(/outside the caller/);
+  // Without a principal, or with a principal that could climb the tree, nothing is accepted.
+  await expect(withRequestContext({ connection: 'token' }, () => manager.begin(undefined, undefined, false, path.join(aliceTasks, 't1'), 'anon')))
+    .rejects.toThrow(/needs a trusted principal/);
+  await expect(withPrincipal('..', () => manager.begin(undefined, undefined, false, path.join(aliceTasks, 't1'), 'dots')))
+    .rejects.toThrow(/cannot be derived safely/);
+  await withPrincipal('alice', () => manager.close(String(own.sessionId)));
+});
+
+it('KIMONO_WORK_ROOT_TEMPLATE format is validated', () => {
+  for (const bad of ['relative/{principal}', '/workspaces/{user}/x', '/workspaces/static', '/workspaces/{principal}/../x'])
+    expect(() => workRootTemplate({ KIMONO_WORK_ROOT_TEMPLATE: bad })).toThrow(/KIMONO_WORK_ROOT_TEMPLATE/);
+  expect(workRootTemplate({ KIMONO_WORK_ROOT_TEMPLATE: '/workspaces/{principal}/.{project}.tasks' })).toBe('/workspaces/{principal}/.{project}.tasks');
+  expect(workRootTemplate({})).toBeUndefined();
 });

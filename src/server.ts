@@ -27,7 +27,8 @@ import {
 } from './runtime-tools.js';
 import { Lifecycle, shutdownSignals } from './lifecycle.js';
 import { Retrieval, RETRIEVAL_PROPERTIES, READ_PROPERTIES } from './retrieval.js';
-import { snapshotsFor, type KnowledgeSnapshot } from './snapshots.js';
+import { snapshotsFor, workRootTemplate, type KnowledgeSnapshot } from './snapshots.js';
+import { startGraphWatch, stopGraphWatch } from './graph-tools.js';
 import { currentPrincipal, parsePrincipalHeader, withPrincipal } from './principal.js';
 import {
   currentRequestContext, fingerprint, parseToolsHeader, parseWorkSessionHeader, toolProfile, withRequestContext,
@@ -319,11 +320,14 @@ function mimeType(filePath: string): string {
 
 export async function startStdioServer(knowledge: AikidoKnowledgeBase, options: AikidoServerOptions = {}): Promise<void> {
   toolProfile();
+  workRootTemplate();
   await prepareKnowledge(knowledge);
   const lifecycle = new Lifecycle();
   const server = createAikidoMcpServer(knowledge, lifecycle, { requestMeta: true, ...options });
   await server.connect(new StdioServerTransport());
+  startGraphWatch(knowledge);
   const removeSignals = shutdownSignals(() => lifecycle.close(async () => {
+    stopGraphWatch(knowledge);
     // A restart (for example after a settings change) stops indexing cleanly: locks released, previous generation kept.
     await knowledge.semanticIndex.cancel().catch(() => undefined);
     // Shared snapshots never outlive the server.
@@ -342,6 +346,7 @@ export async function startHttpServer(
 ) {
   if (!options.authToken.trim()) throw new Error('MCP_AUTH_TOKEN is required for the HTTP transport');
   toolProfile();
+  workRootTemplate();
   await prepareKnowledge(knowledge);
   const transports = new Map<string, StreamableHTTPServerTransport>();
   const lifecycle = new Lifecycle();
@@ -368,7 +373,10 @@ export async function startHttpServer(
     httpServer.once('error', reject);
     httpServer.listen(options.port, options.host, resolve);
   });
+  startGraphWatch(knowledge);
   const close = () => lifecycle.close(async () => {
+    // No graph update starts once shutdown begins; the watcher never outlives the server.
+    stopGraphWatch(knowledge);
     await knowledge.semanticIndex.cancel().catch(() => undefined);
     // Shared snapshots never outlive the server.
     await snapshotsFor(knowledge).closeAll().catch(() => undefined);

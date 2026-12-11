@@ -156,9 +156,9 @@ export class GraphTools {
   /** Files of the last shared (non-derived) listing, to tell deletions on `aikido_index update`. */
   private lastListing?: Set<string>;
   /** KIMONO_WATCH: changed files of the live ROOT advance the shared graph (only the changed files are re-read). */
-  private readonly watcher?: Watcher;
+  private watcher?: Watcher;
 
-  constructor(private readonly knowledge: AikidoKnowledgeBase, watch = !knowledge.immutable) {
+  constructor(private readonly knowledge: AikidoKnowledgeBase) {
     this.graphs = new SnapshotGraphs({
       isDocument: documentPredicate(loadLinkRules().extensions),
       repositories: declaredRepositories(knowledge.config),
@@ -168,25 +168,36 @@ export class GraphTools {
         return new KnowledgeAnalysisSource(corpus, () => snapshot.structure.map(file => file.path));
       },
     });
-    if (watch) {
-      try {
-        this.watcher = startWatch({
-          root: knowledge.root,
-          filter: file => knowledge.acceptsFile(file),
-          onChange: changes => this.advance(changes.map(change => change.path)),
-          onError: error => console.error(`Kimono watcher: ${error instanceof Error ? error.message : String(error)}`),
-        });
-      } catch (error) {
-        console.error(`Kimono watcher disabled: ${error instanceof Error ? error.message : String(error)}`);
-      }
-    }
   }
+
+  /**
+   * Starts the KIMONO_WATCH watcher of the live ROOT (server start, src/server.ts); idempotent. Never on an immutable
+   * corpus. Returns whether a watcher runs.
+   */
+  startWatch(enabled?: boolean): boolean {
+    if (this.watcher || this.knowledge.immutable) return !!this.watcher;
+    try {
+      this.watcher = startWatch({
+        root: this.knowledge.root,
+        enabled,
+        filter: file => this.knowledge.acceptsFile(file),
+        onChange: changes => this.advance(changes.map(change => change.path)),
+        onError: error => console.error(`Kimono watcher: ${error instanceof Error ? error.message : String(error)}`),
+      });
+    } catch (error) {
+      console.error(`Kimono watcher disabled: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    return !!this.watcher;
+  }
+
+  /** True while the watcher runs. */
+  get watching(): boolean { return !!this.watcher; }
 
   /** Forgets the graph of a closed snapshot (src/snapshots.ts dispose). */
   release(snapshotId: string): void { this.graphs.release(snapshotId); }
 
-  /** Stops the watcher (server shutdown, tests). */
-  close(): void { this.watcher?.close(); }
+  /** Stops the watcher (server shutdown, tests); a later startWatch may start it again. */
+  close(): void { this.watcher?.close(); this.watcher = undefined; }
 
   /** Delivers pending watcher changes now (tests). */
   async flushWatch(): Promise<void> { await this.watcher?.flush(); }
@@ -387,6 +398,10 @@ export class GraphTools {
 const tools = new WeakMap<AikidoKnowledgeBase, GraphTools>();
 /** Releases the graph of a closed snapshot, without creating a graph manager (src/snapshots.ts). */
 export function releaseSnapshotGraph(knowledge: AikidoKnowledgeBase, snapshotId: string): void { tools.get(knowledge)?.release(snapshotId); }
+/** Server start: watches the live ROOT when KIMONO_WATCH=true (src/server.ts). */
+export function startGraphWatch(knowledge: AikidoKnowledgeBase): boolean { return graphToolsFor(knowledge).startWatch(); }
+/** Server shutdown: stops the watcher, without creating a graph manager. */
+export function stopGraphWatch(knowledge: AikidoKnowledgeBase): void { tools.get(knowledge)?.close(); }
 /** One graph manager per shared knowledge base (ROOT). */
 export function graphToolsFor(knowledge: AikidoKnowledgeBase): GraphTools {
   let value = tools.get(knowledge);

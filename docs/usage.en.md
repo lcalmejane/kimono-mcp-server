@@ -53,6 +53,10 @@ budgets and continuation.
 `x-kimono-work-session` header, else your live snapshot, and every response
 names the `snapshotId` used. An orchestrator opens the task session once and
 binds its agents' connections to it, so agents never call `begin` or `end`.
+A session belongs to the identity that opened it: `status` shows only your
+sessions (others are counted in `otherSessions`) and `close` closes only yours.
+`KIMONO_WORK_ROOT_TEMPLATE` can also bind `workRoot` to each principal's folder
+(see [retrieval](retrieval.md#optional-snapshotid-and-bound-sessions)).
 
 Code-aware options: `aikido_search` with `snap: "symbol"` widens each hit to its
 enclosing function, class or section (up to 200 lines) and names it in

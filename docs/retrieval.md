@@ -84,6 +84,24 @@ A work session belongs to the identity that opened it: the trusted principal
 it (`begin` with the same `session`), names it in the header or uses its id gets
 `403 Forbidden` (HTTP 403 when the header names a session that is already open).
 
+`close` and `status` follow the same rule. `close` with the session id of
+another identity gets `403 Forbidden`; `close` by label (`session`, optional
+`workRoot`) closes only the caller's sessions and silently skips the others
+(`closed: false`), so a cleanup at task end, failure or cancellation never fails
+and never reveals another identity's label. `status` lists only the caller's
+sessions and closures, plus `otherSessions`, a count without label or path. The
+inactivity lease still closes every idle session.
+
+`KIMONO_WORK_ROOT_TEMPLATE` (off by default) binds `workRoot` to the caller, as
+a defense in depth for clients that reach Kimono without the Tatami relay. Set
+it to an absolute path holding `{principal}` and optionally `{project}`, for
+example `/workspaces/{principal}/.{project}.tasks`. Every `workRoot` (session or
+work view) must then lie strictly under that folder, after the
+`KIMONO_WORK_ROOTS` or Git worktree check: `{principal}` is the trusted
+`x-kimono-principal` (required: a call without it gets 403), `{project}` the
+folder name of ROOT. Both must be one path segment of `[A-Za-z0-9_.@:-]`, never
+`.` or `..`; an invalid template stops the server at startup.
+
 ### Tool profiles
 
 `KIMONO_TOOLS=agent|full` (default `full`) sets the listed tools; the
@@ -248,7 +266,8 @@ use the change); users of removed files and symbols come from the references
 that no longer resolve. `tests` lists the test files reached, sure ones first:
 what to run after the change. Without `KIMONO_WATCH`, the shared graph follows
 `aikido_index update`; with `KIMONO_WATCH=true`, changed files of ROOT advance it
-as they are saved. A snapshot's graph is released when the snapshot closes.
+as they are saved. The watcher starts with the server (stdio or HTTP) and stops
+at its shutdown. A snapshot's graph is released when the snapshot closes.
 
 `orphans` skips entry points by convention (tests, `index.*`, `main.*`, `cli.*`,
 README and CHANGELOG, configs, `scripts/`, `bin/`, examples, benchmarks,
