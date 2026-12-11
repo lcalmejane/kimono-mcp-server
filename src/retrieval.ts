@@ -57,6 +57,26 @@ export function integer(input: Record<string, unknown>, key: string, fallback: n
   return value;
 }
 
+/** Multipliers whose neutral value is 1: shown only when they move the score. */
+const NEUTRAL_MULTIPLIERS = new Set(['roleMultiplier', 'documentMultiplier']);
+
+/**
+ * Score decomposition as shown with detail=locations and excerpts (§5.1): the non-null fields only, numbers rounded
+ * to 3 decimals (a zero, or a neutral multiplier of 1, is left out). Undefined when nothing remains.
+ */
+export function shownScoreDetails(details: unknown): Record<string, number | string> | undefined {
+  if (!details || typeof details !== 'object' || Array.isArray(details)) return undefined;
+  const shown: Record<string, number | string> = {};
+  for (const [key, value] of Object.entries(details)) {
+    if (typeof value === 'string' && value) shown[key] = value;
+    else if (typeof value === 'number' && Number.isFinite(value)) {
+      const rounded = Number(value.toFixed(3));
+      if (rounded !== 0 && !(NEUTRAL_MULTIPLIERS.has(key) && rounded === 1)) shown[key] = rounded;
+    }
+  }
+  return Object.keys(shown).length ? shown : undefined;
+}
+
 function optionalText(input: Record<string, unknown>, key: string): string | undefined {
   const value = input[key];
   if (value === undefined) return undefined;
@@ -344,11 +364,11 @@ export class Retrieval {
   }
 
   // Token-frugal default: where to look, not what is there. Passages are fetched afterwards in one aikido_file ranges batch.
-  private async locations(input: Record<string, unknown>, matches: Array<SearchMatch & { score?: number; matchedTerms?: string[]; endLine?: number; symbol?: string }>, extra: Record<string, unknown>, compact = false): Promise<string> {
+  private async locations(input: Record<string, unknown>, matches: Array<SearchMatch & { score?: number; matchedTerms?: string[]; endLine?: number; symbol?: string; scoreDetails?: unknown }>, extra: Record<string, unknown>, compact = false): Promise<string> {
     const limit = integer(input, 'limit', 25, 1, 100);
     const maxBytes = integer(input, 'maxBytes', 16384, 2048, 262144);
     const head = compactMetadata(extra);
-    type Located = { path: string; lines: number; score?: number; hits: Array<number | [number, number]>; terms?: string[];
+    type Located = { path: string; lines: number; score?: number; scoreDetails?: Record<string, number | string>; hits: Array<number | [number, number]>; terms?: string[];
       contentStatus?: 'metadata-only'; symbols?: string[]; neighbors?: string[] };
     const expand = input.expand === 'graph';
     const files: Located[] = [];
@@ -381,8 +401,11 @@ export class Retrieval {
       const end = Math.min(total, hit.endLine ?? hit.line + Math.max(1, documentLines(hit.excerpt).length) - 1);
       let file = byPath.get(hit.path);
       const created = !file;
+      // detail=locations: the decomposition of the file's best passage (the first one, results being ranked).
+      const details = compact ? undefined : shownScoreDetails(hit.scoreDetails);
       if (!file) {
-        file = { path: hit.path, lines: total, ...(typeof hit.score === 'number' ? { score: Number(hit.score.toFixed(4)) } : {}), hits: [],
+        file = { path: hit.path, lines: total, ...(typeof hit.score === 'number' ? { score: Number(hit.score.toFixed(4)) } : {}),
+          ...(details ? { scoreDetails: details } : {}), hits: [],
           ...(hit.metadata ? { contentStatus: hit.metadata.contentStatus } : {}),
           ...(expand ? { neighbors: await this.code!.neighbors(hit.path, EXPAND_NEIGHBORS) } : {}) };
         byPath.set(hit.path, file); files.push(file);
@@ -472,7 +495,7 @@ export class Retrieval {
     return this.json(output(returned, []), maxBytes, true);
   }
 
-  private async excerpts(input: Record<string, unknown>, matches: Array<SearchMatch & { score?: number; endLine?: number; symbol?: string }>, extra: Record<string, unknown>): Promise<string> {
+  private async excerpts(input: Record<string, unknown>, matches: Array<SearchMatch & { score?: number; endLine?: number; symbol?: string; scoreDetails?: unknown }>, extra: Record<string, unknown>): Promise<string> {
     const limit = integer(input, 'limit', 25, 1, 100);
     const context = integer(input, 'contextLines', 2, 0, 20);
     const maxBytes = integer(input, 'maxBytes', 16384, 2048, 262144);
@@ -495,8 +518,10 @@ export class Retrieval {
       const excerpt = text.slice(0, 2000);
       const file_id = doc.metadata.file_id;
       documents[file_id] = doc.metadata;
-      results.push({ ...hit, file_id, startLine: start, endLine: start + documentLines(excerpt).length - 1,
-        excerpt, excerptTruncated: excerpt.length < text.length });
+      const { scoreDetails: rawDetails, ...rest } = hit;
+      const details = shownScoreDetails(rawDetails);
+      results.push({ ...rest, ...(details ? { scoreDetails: details } : {}), file_id, startLine: start,
+        endLine: start + documentLines(excerpt).length - 1, excerpt, excerptTruncated: excerpt.length < text.length });
       if (Buffer.byteLength(this.json({ ...extra, count: results.length, truncated: true, documents, results }, undefined, true)) > maxBytes) {
         results.pop();
         if (!results.some(result => result.file_id === file_id)) delete documents[file_id];
