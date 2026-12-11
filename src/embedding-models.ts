@@ -123,8 +123,8 @@ export const RERANK_CATALOGUE: readonly RerankCatalogueModel[] = [
     label: 'BGE reranker v2 M3 (568M cross-encoder, 100+ languages, int8)', languages: 'multilingual', maxTokens: 256,
     files: [file('model.onnx', rerankOnnx[0], rerankOnnx[1], 'onnx/model_int8.onnx'), file('tokenizer.json', rerankTokenizer[0], rerankTokenizer[1])],
     downloadBytes: rerankOnnx[0] + rerankTokenizer[0],
-    // int8 weights dequantized per layer, plus 20 pairs of at most 324 tokens through 24 layers of width 1024.
-    estimatedMemoryBytes: rerankOnnx[0] * 2 + rerankTokenizer[0] * 4 + 20 * 324 * 1024 * 4 * 64 },
+    // Measured peak footprint of `kimono-semantic --rerank`, 20 passages of 128 tokens, CPU, darwin-arm64: 1.51 GB.
+    estimatedMemoryBytes: 1_600_000_000 },
 ];
 export const isRerankModel = (value: unknown): value is RerankModelId | RerankPolicy =>
   RERANK_MODEL_IDS.some(id => id === value) || RERANK_POLICIES.some(policy => policy === value);

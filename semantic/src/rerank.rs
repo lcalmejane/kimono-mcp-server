@@ -14,7 +14,6 @@ use ort::session::Session;
 use ort::value::{DynValue, Value};
 use serde::Deserialize;
 use std::collections::HashMap;
-use std::fs;
 use std::io::{BufRead, BufWriter, Write};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -140,8 +139,8 @@ pub struct Reranker {
 
 impl Reranker {
     pub fn load(model: &Path) -> Result<Self> {
-        let weights = fs::read(model.join("model.onnx"))?;
-        let session = Session::builder()?.commit_from_memory(&weights)?;
+        // From the file, not from a copy in memory: the int8 graph is 571 MB.
+        let session = Session::builder()?.commit_from_file(model.join("model.onnx"))?;
         let tokenizer = Tokenizer::from_file(model.join("tokenizer.json"))
             .map_err(|error| format!("Invalid reranker tokenizer: {error}"))?;
         let special = PairTokens::from_tokenizer(&tokenizer)?;
