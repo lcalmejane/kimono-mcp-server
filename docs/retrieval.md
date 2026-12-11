@@ -241,6 +241,48 @@ and text, 256 entries). With two embedding profiles (`auto-speed` on a mixed
 repository), each profile embeds the query once with its own model and searches
 by vector; their lists are fused by rank alone, never broken on the file name.
 
+### Optional reranker (D2)
+
+A cross-encoder can reorder the head of the D0 ranking. It is **off by
+default** and Kimono bundles no reranker model.
+
+- **Model.** `bge-reranker-v2-m3` (policy `rerank`): the int8 ONNX export
+  `onnx-community/bge-reranker-v2-m3-ONNX` at a pinned revision (571 MB, about
+  1.5 GB of RAM while scoring), from
+  [BAAI/bge-reranker-v2-m3](https://huggingface.co/BAAI/bge-reranker-v2-m3),
+  licence Apache-2.0. You download it, under your responsibility, with
+  `aikido_models install` (`model: "rerank"` or `"bge-reranker-v2-m3"`,
+  `confirmed: true`); the files are checked against pinned sizes and SHA-256.
+  Rerankers are not embedding models: they never appear in the embedding
+  policies.
+- **Turning it on.** `KIMONO_SEMANTIC_RERANK=true` for every `text`,
+  `semantic` and `hybrid` search of the server (`false` or unset: off).
+- **Guards.** Only the first 20 D0 passages are scored
+  (`KIMONO_SEMANTIC_RERANK_CANDIDATES`, 1-20); each passage is its path and
+  excerpt cut to 128 tokens (`KIMONO_SEMANTIC_RERANK_TOKENS`, 16-256), the
+  query to 64; the whole step has a 2500 ms budget
+  (`KIMONO_SEMANTIC_RERANK_BUDGET_MS`). The scoring runs in
+  `kimono-semantic --rerank` on CPU (`KIMONO_SEMANTIC_RERANK_DEVICE=coreml`
+  or `cuda` to try another provider), one persistent process per model, loaded
+  at the first search.
+- **Order.** The pool is ordered by `1 / (10 + D0 rank) + 1 / (10 +
+  cross-encoder rank)`, ties in D0 order, then diversity (D3) is applied again.
+  The cross-encoder alone reordered code worse than D0. With
+  `detail=locations`, `scoreDetails` gives `rerank` (cross-encoder score, 0-1),
+  `rerankRank`, `d0` and `d0Rank`.
+- **Never a failure.** Model not installed, process error or budget exceeded:
+  the D0 order is returned unchanged and the query warnings say so
+  (`Reranker model-missing: D0 order kept (install: …)`, `Reranker timeout`…).
+  The first search after start also loads the model and usually exceeds the
+  budget.
+- **Measured value.** On the code-graph benchmark (`benchmarks/results/code-graph-k9.md`)
+  it brings no real gain at rank 1 on code: hit@1 10 → 9 (text), 17 → 16
+  (semantic), 15 → 16 (hybrid) of 28, English losing 1 to 3 cases per mode.
+  French and prose gain: hybrid French hit@1 4 → 7, EnterpriseRAG semantic
+  1 → 3 of 29. Cost: +550 to 750 ms median per search on CPU (p95 0.8 s on
+  code, 1.9 s on long documents), about 1.5 GB of RAM. Turn it on for French or
+  prose corpora, not for code.
+
 ## Read selected passages
 
 Combine ranges from relevant search results into one `aikido_file` call:
