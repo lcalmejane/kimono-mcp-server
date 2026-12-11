@@ -141,13 +141,48 @@ pub fn sort_symbols(symbols: &mut [Symbol]) {
     });
 }
 
-/// Symbols of one document (passage headers, `analyze`); `None` without a grammar.
-pub fn document_symbols(path: &str, content: &str) -> Option<Vec<Symbol>> {
+/// Grammar id and syntax tree of a document, when `rules/links.json` gives it a grammar.
+pub fn parse_document(path: &str, content: &str) -> Option<(&'static str, Tree)> {
     let grammar = rules().grammar_for(path)?;
-    let tree = parse(grammar, content)?;
-    let mut symbols = symbols::extract(grammar, &tree, content);
+    Some((grammar, parse(grammar, content)?))
+}
+
+/// Sorted symbols of a parsed document.
+pub fn symbols_of(grammar: &str, tree: &Tree, content: &str) -> Vec<Symbol> {
+    let mut symbols = symbols::extract(grammar, tree, content);
     sort_symbols(&mut symbols);
-    Some(symbols)
+    symbols
+}
+
+/// Symbol kinds that start a passage of their own.
+pub fn opens_passage(kind: &str) -> bool {
+    matches!(
+        kind,
+        "module" | "namespace" | "class" | "struct" | "interface" | "trait" | "enum" | "type_alias"
+            | "function" | "method" | "constructor" | "macro" | "heading" | "section"
+    )
+}
+
+/// Context header of a passage (A1): `path › container › symbol`, then the signature, for the
+/// innermost symbol whose range holds the first line of the passage; the path alone otherwise.
+pub fn passage_context(path: &str, symbols: &[Symbol], line: usize) -> String {
+    let symbol = symbols
+        .iter()
+        .filter(|symbol| symbol.range.start <= line && line <= symbol.range.end)
+        .max_by(|left, right| {
+            left.range.start.cmp(&right.range.start).then_with(|| right.range.end.cmp(&left.range.end))
+        });
+    let Some(symbol) = symbol else { return path.to_owned() };
+    let mut header = path.to_owned();
+    for segment in symbol.parent.iter().map(String::as_str).chain([symbol.name.as_str()]) {
+        header.push_str(" \u{203a} ");
+        header.push_str(segment);
+    }
+    if let Some(signature) = &symbol.signature {
+        header.push('\n');
+        header.push_str(signature);
+    }
+    header
 }
 
 pub struct Document<'a> {
@@ -179,12 +214,6 @@ pub fn analyze(
         let Some(grammar) = rules.grammar_for(document.path) else {
             continue;
         };
-        let grammar: &'static str = rules
-            .extensions
-            .values()
-            .find(|value| *value == grammar)
-            .map(String::as_str)
-            .unwrap();
         let tree = parse(grammar, document.content);
         let mut symbols = tree
             .as_ref()
