@@ -37,6 +37,7 @@
     "panel.cjs",
     "mcp-client.cjs",
     "search.cjs",
+    "graph.cjs",
     "status.cjs",
     "collaboration.cjs",
     "management/**",

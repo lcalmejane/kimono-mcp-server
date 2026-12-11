@@ -6,7 +6,7 @@ const childProcess = require("node:child_process");
 function startMcpClient(launch, { spawn = childProcess.spawn, timeoutMs = 120_000, version = "0.0.0" } = {}) {
   const child = spawn(launch.command, launch.args, { cwd: launch.cwd, env: launch.env, stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
   const pending = new Map();
-  let nextId = 1, buffered = "", stderr = "", exited;
+  let nextId = 1, buffered = "", stderr = "", exited, listed;
   const fail = error => {
     exited ??= error;
     for (const { reject, timer } of pending.values()) { clearTimeout(timer); reject(error); }
@@ -57,6 +57,13 @@ function startMcpClient(launch, { spawn = childProcess.spawn, timeoutMs = 120_00
       const text = Array.isArray(result?.content) ? result.content.filter(item => item?.type === "text").map(item => item.text).join("") : "";
       if (result?.isError) throw new Error(text || `${name} failed`);
       try { return JSON.parse(text); } catch { throw new Error(`${name} returned a non-JSON result`); }
+    },
+    // Tool names listed by the server (one tools/list per client; the panel's server runs the full profile).
+    tools() {
+      listed ??= ready.then(() => request("tools/list", {}))
+        .then(result => Array.isArray(result?.tools) ? result.tools.map(tool => tool?.name).filter(name => typeof name === "string") : []);
+      listed.catch(() => { listed = undefined; });
+      return listed;
     },
     close() {
       if (exited) return;
