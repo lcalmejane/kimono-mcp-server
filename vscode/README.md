@@ -98,8 +98,12 @@ The default mode is `rag`; the open workspace folder is the default project:
 | `kimono.watch` | `true` | Refreshes the code graph of changed files only. Turn it off on very large or slow file systems. |
 
 Use **Kimono: Open Management Panel** for corpus settings, index status, a
-search test and the file graph (focus on a file, the current editor file or a
-search result; find by name; shows "graph unavailable" on an older server). The local RAG mode does not require a special project structure.
+search test (with the graph options: neighbours, enclosing symbol, one-call
+context and, when its model is installed, the reranker) and the file graph
+(focus on a file, the current editor file or a search result, with a clickable
+map of its neighbourhood; find by name; impact with the tests reached; broken
+links, orphans and cycles audits; glossary concepts; shows "graph unavailable"
+on an older server). The local RAG mode does not require a special project structure.
 The optional AI-KIDO knowledge mode requires `.aikido/index.md` or `index.md`.
 
 Embedding uses one model session by default and bounded vector batches. The

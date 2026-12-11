@@ -3,7 +3,7 @@
    kimono-mcp-server/vscode/management/kimono-view.css — keep copies identical.
    Colours follow the VS Code theme in webviews; on the web they follow the AI-KIDO UI kit
    tokens (--aw-*, loaded by the host page), then the legacy Tatami variables, then a neutral fallback. */
-.kv{--kv-fg:var(--vscode-foreground,var(--aw-text,var(--text,inherit)));--kv-muted:var(--vscode-descriptionForeground,var(--aw-text-muted,var(--muted,#888)));--kv-border:var(--vscode-panel-border,var(--aw-border,var(--border,#445)));--kv-accent:var(--vscode-progressBar-background,var(--aw-primary,var(--accent,#6c8cff)));--kv-badge-bg:var(--vscode-badge-background,var(--aw-primary,var(--accent,#6c8cff)));--kv-badge-fg:var(--vscode-badge-foreground,var(--aw-on-primary,#fff));--kv-code:var(--vscode-textCodeBlock-background,var(--aw-surface-sunken,rgba(127,127,127,.12)));--kv-error:var(--vscode-errorForeground,var(--aw-danger-text,#f48771));--kv-link:var(--vscode-textLink-foreground,var(--aw-primary-text,var(--accent-2,#46e0c3)));--kv-radius:var(--aw-radius-md,8px);color:var(--kv-fg);line-height:1.5;max-width:900px}
+.kv{--kv-fg:var(--vscode-foreground,var(--aw-text,var(--text,inherit)));--kv-muted:var(--vscode-descriptionForeground,var(--aw-text-muted,var(--muted,#888)));--kv-border:var(--vscode-panel-border,var(--aw-border,var(--border,#445)));--kv-accent:var(--vscode-progressBar-background,var(--aw-primary,var(--accent,#6c8cff)));--kv-badge-bg:var(--vscode-badge-background,var(--aw-primary,var(--accent,#6c8cff)));--kv-badge-fg:var(--vscode-badge-foreground,var(--aw-on-primary,#fff));--kv-code:var(--vscode-textCodeBlock-background,var(--aw-surface-sunken,rgba(127,127,127,.12)));--kv-error:var(--vscode-errorForeground,var(--aw-danger-text,#f48771));--kv-link:var(--vscode-textLink-foreground,var(--aw-primary-text,var(--accent-2,#46e0c3)));--kv-radius:var(--aw-radius-md,8px);--kv-surface:var(--vscode-editor-background,var(--aw-surface,Canvas));color:var(--kv-fg);line-height:1.5;max-width:900px}
 .kv-header{display:flex;align-items:center;gap:14px}.kv-header img{width:40px;height:40px;flex:none}.kv-header h1,.kv-header h2{font-size:24px;margin:0}
 .kv-muted,.kv small{color:var(--kv-muted)}.kv p{margin:8px 0 14px}.kv a{color:var(--kv-link)}
 .kv-notice{min-height:24px}.kv-error{color:var(--kv-error)}.kv-error:empty,.kv-slot:empty{display:none}
@@ -28,6 +28,22 @@
 .kv-link-button{background:none;border:0;padding:2px 0;min-height:24px;color:var(--kv-link);cursor:pointer;text-align:left;font:inherit;overflow-wrap:anywhere}.kv-link-button:hover{text-decoration:underline;filter:none}.kv-link-button.secondary{margin-left:12px;padding:0 6px;border:1px solid var(--kv-border);border-radius:var(--kv-radius);font-size:12px}
 .kv-graph h4{font-size:14px;margin:4px 0 6px}.kv-graph h4 small{font-weight:400}.kv-graph li{overflow-wrap:anywhere}.kv-graph ul,.kv-graph ol{margin:4px 0 8px;padding-left:20px}.kv-graph li{margin:2px 0}
 .kv-graph-columns{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px 24px}.kv-graph-column,.kv-graph-broken{border-top:1px solid var(--kv-border);padding-top:8px}
+.kv-options{border:1px solid var(--kv-border);border-radius:var(--kv-radius);padding:8px 12px 10px;margin:4px 0 10px}.kv-options legend{font-weight:600;padding:0 4px}.kv-options p{margin:8px 0 0}
+.kv-card label.kv-check{flex-direction:row;align-items:flex-start;gap:8px;margin:0;cursor:pointer}.kv-check input{margin:4px 0 0;flex:none}.kv-check>span{display:flex;flex-direction:column;gap:2px}
+.kv-chips{display:flex;flex-wrap:wrap;align-items:center;gap:2px 12px;margin:2px 0}.kv-chips .kv-link-button{min-height:24px;height:auto;padding:0 2px}
+.kv-pack-item{border-top:1px solid var(--kv-border);padding-top:8px;margin-top:8px}.kv-pack-item:first-of-type{border:0}.kv-pack-item p{margin:4px 0}
+.kv-card pre.kv-signature{max-height:none;margin:4px 0}
+.kv-broken-text{color:var(--kv-error)}.kv-weak>.kv-link-button{opacity:.8}
+.kv-map-figure{margin:8px 0 4px;overflow-x:auto}.kv-map-figure figcaption{font-size:12px;margin-top:4px}
+.kv-map{display:block;max-width:100%;height:auto;color:var(--kv-fg)}
+.kv-map text{fill:currentColor;font-family:var(--vscode-editor-font-family,ui-monospace,monospace);font-size:12px}.kv-map text.kv-map-heading{fill:var(--kv-muted);font-family:inherit;font-weight:600}
+.kv-map rect{fill:var(--kv-surface);stroke:var(--kv-border);stroke-width:1}.kv-map .kv-map-pivot rect{stroke:var(--kv-accent);stroke-width:2}.kv-map .kv-map-pivot text{font-weight:700}
+.kv-map .kv-map-broken rect{stroke:var(--kv-error);stroke-dasharray:4 3}.kv-map .kv-map-broken text{fill:var(--kv-error)}
+.kv-map .kv-map-weak rect{stroke-dasharray:4 3}.kv-map .kv-map-test rect{stroke:var(--kv-accent);stroke-width:2}
+.kv-map .kv-map-more rect{stroke:none}.kv-map .kv-map-more text{fill:var(--kv-muted)}
+.kv-map .kv-map-edge{fill:none;stroke:var(--kv-muted);stroke-width:1.25}.kv-map .kv-map-edge-broken{stroke:var(--kv-error);stroke-dasharray:4 3}.kv-map .kv-map-edge-weak{stroke-dasharray:4 3}
+.kv-map .kv-map-arrow path{fill:var(--kv-muted)}.kv-map .kv-map-arrow-broken path{fill:var(--kv-error)}
+.kv-map [role=button]{cursor:pointer;outline:none}.kv-map [role=button]:hover rect,.kv-map [role=button]:focus-visible rect{stroke:var(--kv-link);stroke-width:2.5}
 .kv-slot-models button,.kv-slot-models select,.kv-slot-models summary{min-height:28px;max-width:100%;box-sizing:border-box}
 .kv-slot-models summary,.kv-slot-models p{overflow-wrap:anywhere}
 .kv-slot-models :is(button,select,summary):focus-visible{outline:2px solid var(--vscode-focusBorder,var(--kv-accent));outline-offset:2px}

@@ -485,3 +485,41 @@ test("panel saves the agent tool profile and file watching settings", async () =
     assert.ok(Object.hasOwn(view.settings, "tools") && Object.hasOwn(view.settings, "watch"));
   } finally { await dispose(); }
 });
+
+test("shared view translates every key it uses, with the same nested tables in both languages", () => {
+  const view = require("../management/kimono-view.js");
+  const source = require("node:fs").readFileSync(path.join(__dirname, "../management/kimono-view.js"), "utf8");
+  const used = new Set([...source.matchAll(/\bt\("(\w+)"/g)].map(match => match[1]));
+  for (const key of used) for (const language of ["en", "fr"]) assert.ok(key in view.strings[language], `${language}.${key}`);
+  for (const [key, value] of Object.entries(view.strings.en)) {
+    if (value && typeof value === "object" && !Array.isArray(value)) assert.deepEqual(Object.keys(view.strings.fr[key]).sort(), Object.keys(value).sort(), key);
+  }
+});
+
+test("graph maps: focus neighbourhood with reciprocal and broken targets, impact by level, both layouts", () => {
+  const view = require("../management/kimono-view.js");
+  const many = Array.from({ length: 12 }, (_, index) => `docs/in-${index}.md`);
+  const focus = { focus: "a.md", nodes: [{ path: "a.md", rank: 0, links: ["b.md", "c.md"], backlinks: ["c.md", ...many], broken: ["x.md"] }] };
+  const map = view.focusMap(focus, { more: count => `+${count} more`, heading: key => key.toUpperCase() });
+  assert.deepEqual(map.layers.map(layer => layer.heading), ["GRAPHINCOMING", "", "GRAPHOUTGOING"]);
+  assert.equal(map.layers[0].nodes.length, 10);
+  assert.deepEqual(map.layers[0].nodes.at(-1), { id: "more:in", path: "", kind: "more", label: "+3 more", clickable: false });
+  assert.deepEqual(map.layers[2].nodes.map(item => [item.path, item.kind, item.clickable]), [["b.md", "file", true], ["c.md", "reciprocal", true], ["x.md", "broken", false]]);
+  assert.deepEqual(map.edges.filter(edge => edge.from === "pivot:a.md").map(edge => edge.kind), ["link", "reciprocal", "broken"]);
+  assert.equal(view.focusMap({ nodes: [] }), undefined);
+  for (const width of [900, 390]) {
+    const layout = view.layoutMap(map, width);
+    assert.equal(layout.vertical, width < 560);
+    assert.equal(layout.edges.length, map.edges.length);
+    assert.ok(layout.nodes.every(item => item.x >= 0 && item.x + item.w <= width + 0.5 && item.y + item.h <= layout.height), String(width));
+    assert.ok(layout.nodes.every(item => item.label.length <= Math.max(4, Math.floor((item.w - 16) / 7.4))), String(width));
+    assert.ok(layout.edges.every(edge => /^M[\d.]+,[\d.]+ C/.test(edge.d) && !edge.reversed));
+  }
+  const impact = view.impactMap({ target: "src/a.ts", nodes: [{ id: "src/b.ts#run", path: "src/b.ts", depth: 1, weak: true },
+    { id: "src/b.ts", path: "src/b.ts", depth: 1, weak: false }, { id: "src/c.ts", path: "src/c.ts", depth: 2 }, { id: "src/a.ts#x", path: "src/a.ts", depth: 1 }],
+  tests: [{ path: "tests/a.test.ts", depth: 1 }] });
+  assert.deepEqual(impact.layers.map(layer => layer.nodes.map(item => `${item.path}${item.test ? "*" : ""}${item.weak ? "~" : ""}`)),
+    [["src/c.ts"], ["tests/a.test.ts*", "src/b.ts"], ["src/a.ts"]]);
+  assert.deepEqual(impact.edges.map(edge => [edge.from, edge.kind]), [["file:tests/a.test.ts", "link"], ["file:src/b.ts", "link"]]);
+  assert.equal(view.impactMap({ target: "a.ts", nodes: [], tests: [] }), undefined);
+});

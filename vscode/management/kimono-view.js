@@ -34,9 +34,10 @@
       comparison: "Comparison", pair: "{modes}: {shared} shared documents · Jaccard {jaccard} · {top}", sameTop: "same top document", differentTop: "different top documents",
       only: "Only in {mode}: {paths}", fused: "Fused ranking (RRF)", fusedIntro: "Reciprocal rank fusion of successful modes: a document found by several modes ranks higher.",
       fusedValidation: "Recall {recall} · first relevant {first}", results: "Results · {mode} ({count})", noResults: "No results.", raw: "Full test report (JSON)", payload: "Raw MCP response · {mode} ({bytes} bytes, compact format sent to agents)",
+      payloadPack: "Raw MCP response · {mode} ({bytes} bytes, pack format sent to agents)",
       graphTitle: "File graph",
-      graphIntro: "Links between project files as agents read them with aikido_graph: files that point to the focused file (incoming) and files it cites (outgoing). Read-only.",
-      graphQuery: "File or name", graphQueryHint: "(path relative to the ROOT for Focus; part of a name for Find)",
+      graphIntro: "Links between project files as agents read them with aikido_graph: centre a file on its incoming and outgoing links, find a file, measure the impact of a change, audit broken links, orphans and cycles, or look up a glossary concept. Read-only.",
+      graphQuery: "File, name or term", graphQueryHint: "(file path for Focus and Impact; part of a name for Find; glossary term for Concept; optional folder for Broken links, Orphans and Cycles)",
       graphDepth: "Depth", graphFiles: "Files", graphFocus: "Focus", graphFind: "Find", graphCurrent: "Current file", graphOpen: "Graph",
       graphLoading: "Reading the graph…", graphUnavailable: "Graph unavailable: this Kimono server does not provide aikido_graph. Update Kimono to use the file graph.",
       graphFocusTitle: "Focus:", graphSummary: "Files: {count} · depth {depth} · at most {maxFiles}", graphTruncated: "Truncated: raise the limits or focus a closer file.",
@@ -44,6 +45,49 @@
       graphIncoming: "Incoming", graphIncomingHint: "files that point to this one", graphOutgoing: "Outgoing", graphOutgoingHint: "files this one cites",
       graphReciprocal: "reciprocal", graphBroken: "Broken links", graphLevel: "level {rank}", graphNone: "None.",
       graphMatches: "Files matching “{query}” ({count})", graphNoMatch: "No file matches.", graphRaw: "Raw MCP response (aikido_graph)",
+      searchOptions: "Graph options",
+      optionExpand: "Graph neighbours (expand)", optionExpandHint: "Lists the files linked to each result.",
+      optionSnap: "Widen to the enclosing symbol (snap)", optionSnapHint: "Each hit covers the function, class or section that contains it.",
+      optionPack: "One-call context (pack)", optionPackHint: "Symbols, signatures, callers, callees, neighbours and text in one response budget; not combined with neighbours or widening.",
+      optionRerank: "Reranker", optionRerankHint: "Reorders text, semantic and hybrid results with the cross-encoder model, when it is installed.",
+      rerankMissing: "Reranker not installed on this Kimono server: install the bge-reranker-v2-m3 model (aikido_models install) to use it.",
+      rerankApplied: "Reranker · {mode}: applied in {ms} ms on {candidates} candidates; the first result comes from rank {rank}.",
+      rerankKept: "Reranker · {mode}: not applied, original order kept ({reason}).", rerankUnused: "Reranker · {mode}: not used with this mode.",
+      rerankStates: { "model-missing": "model not installed", timeout: "time budget exceeded", busy: "reranker busy", error: "reranker error", skipped: "too few candidates" },
+      hitSymbols: "Symbols: {list}", hitNeighbors: "Graph neighbours ({count}):",
+      packTitle: "One-call context · {mode} ({count} items)",
+      packVia: { symbol: "Found by symbol name.", file: "Found by file path: its top-level symbols.", search: "Found by search." },
+      packCalls: "Calls: {list}", packCalledBy: "Called by: {list}", packWeak: "name match only",
+      packSymbolLines: "Symbol on lines {start}-{end}.", packTextLines: "Text shown: lines {start}-{end}.",
+      packOthers: "Further hits ({count})", packNeighbors: "Neighbours of the item files", packLinks: "cites: {list}", packBacklinks: "cited by: {list}",
+      packMore: "Ranges that did not fit ({count})", packMoreHint: "ready for one aikido_file ranges call", packTruncated: "Response budget reached: some content was left out.",
+      graphSince: "Since (git revision)", graphSinceHint: "(optional, Impact only: branch, tag, commit or HEAD~n)",
+      graphImpact: "Impact", graphConcept: "Concept", graphOrphans: "Orphans", graphCycles: "Cycles",
+      graphNeedsValue: "Enter a file path, a name or a term first.", graphRoot: "the ROOT",
+      graphMapLabel: "Neighbourhood map of {path}", graphMapMore: "+{count} more",
+      graphMapHint: "Select a node to centre it; the lists below give every file.",
+      graphMapLegend: "Arrow: link direction · double arrow: reciprocal link · dashed red: broken link.",
+      graphExcluded: "Excluded targets", graphExcludedHint: "exist on disk but stay out of the corpus",
+      graphReasons: { ignored: "ignored (.gitignore)", policy: "excluded by policy", hidden: "hidden", snapshot: "outside the snapshot" },
+      impactTitle: "Impact of", impactSummary: "Dependents: {count} ({sure} sure) · depth {depth} · at most {maxFiles}",
+      impactSince: "Changes since {since}", impactRevision: "commit {revision}",
+      impactFiles: "Files", impactSymbols: "Symbols", impactEdges: "Links",
+      changeAdded: "added: {list}", changeRemoved: "removed: {list}", changeModified: "modified: {list}", impactNoChange: "No change.",
+      impactTests: "Tests reached", impactTestsHint: "what to run after the change", impactNoTests: "No test file reached.",
+      impactDependents: "Dependents", impactDependentsHint: "files and symbols that depend on the target",
+      impactWeak: "weak (name match)", impactVia: "via {edge}", impactMapLabel: "Impact map of {path}",
+      impactMapLegend: "Columns: dependency level · dashed: weak dependency · accent border: test file.",
+      brokenTitle: "Broken links under {root}", brokenSummary: "Files with broken links: {count}", brokenMissing: "missing: {list}", brokenExcluded: "excluded: {list}",
+      brokenExcludedOnly: "Files whose unresolved links all point to excluded targets ({count})", brokenNone: "No broken link.",
+      orphansTitle: "Orphan files under {root} ({total})", orphansHint: "Documents that nothing references; entry points, tests and configuration files are not counted.", orphansNone: "No orphan file.",
+      cyclesTitle: "Dependency cycles under {root} ({total})", cyclesHint: "Import cycles between files, sure links only.", cyclesNone: "No cycle.",
+      cycleSize: "Cycle of {size} files", cycleLoop: "Loop: {path}",
+      graphListTruncated: "Truncated: raise the file limit or narrow the folder.",
+      conceptTitle: "Concept “{query}”", conceptNone: "No glossary concept matches this term.",
+      conceptHint: "Hints from name matching, not proof of an implementation.",
+      conceptDefined: "Defined in", conceptRelations: { is_a: "parent or child concept", see_also: "see also" }, conceptVia: "via {via}",
+      conceptSymbols: "Implementing symbols ({count})", conceptFiles: "Files ({count})",
+      conceptMatch: { exact: "exact name", token: "part of the name" }, conceptScore: "score {score}",
       footer: "Kimono is part of the AI-KIDO toolset: Tatami Agent, Tatami IDE, Tatami Core and the AI-KIDO method.", website: "Discover ai-kido.fr",
     },
     fr: {
@@ -71,9 +115,10 @@
       comparison: "Comparaison", pair: "{modes} : {shared} documents communs · Jaccard {jaccard} · {top}", sameTop: "même premier document", differentTop: "premiers documents différents",
       only: "Uniquement en {mode} : {paths}", fused: "Classement fusionné (RRF)", fusedIntro: "Fusion par rang réciproque des modes réussis : un document trouvé par plusieurs modes remonte.",
       fusedValidation: "Rappel {recall} · 1er pertinent {first}", results: "Résultats · {mode} ({count})", noResults: "Aucun résultat.", raw: "Rapport de test complet (JSON)", payload: "Réponse MCP brute · {mode} ({bytes} octets, format compact envoyé aux agents)",
+      payloadPack: "Réponse MCP brute · {mode} ({bytes} octets, format pack envoyé aux agents)",
       graphTitle: "Graphe des fichiers",
-      graphIntro: "Liens entre les fichiers du projet, tels que les agents les lisent avec aikido_graph : fichiers qui pointent vers le fichier central (précédences) et fichiers qu'il cite (suivants). Lecture seule.",
-      graphQuery: "Fichier ou nom", graphQueryHint: "(chemin relatif au ROOT pour Centrer ; partie d'un nom pour Chercher)",
+      graphIntro: "Liens entre les fichiers du projet, tels que les agents les lisent avec aikido_graph : centrer un fichier sur ses précédences et ses suivants, chercher un fichier, mesurer l'impact d'une modification, auditer les liens cassés, les orphelins et les cycles, ou consulter un concept du glossaire. Lecture seule.",
+      graphQuery: "Fichier, nom ou terme", graphQueryHint: "(chemin de fichier pour Centrer et Impact ; partie d'un nom pour Chercher ; terme du glossaire pour Concept ; dossier facultatif pour Liens cassés, Orphelins et Cycles)",
       graphDepth: "Profondeur", graphFiles: "Fichiers", graphFocus: "Centrer", graphFind: "Chercher", graphCurrent: "Fichier courant", graphOpen: "Graphe",
       graphLoading: "Lecture du graphe…", graphUnavailable: "Graphe indisponible : ce serveur Kimono ne fournit pas aikido_graph. Mettez Kimono à jour pour utiliser le graphe des fichiers.",
       graphFocusTitle: "Fichier central :", graphSummary: "Fichiers : {count} · profondeur {depth} · au plus {maxFiles}", graphTruncated: "Résultat tronqué : augmentez les limites ou centrez un fichier plus proche.",
@@ -81,6 +126,49 @@
       graphIncoming: "Précédences", graphIncomingHint: "fichiers qui pointent vers celui-ci", graphOutgoing: "Suivants", graphOutgoingHint: "fichiers cités par celui-ci",
       graphReciprocal: "réciproque", graphBroken: "Liens cassés", graphLevel: "niveau {rank}", graphNone: "Aucun.",
       graphMatches: "Fichiers correspondant à « {query} » ({count})", graphNoMatch: "Aucun fichier ne correspond.", graphRaw: "Réponse MCP brute (aikido_graph)",
+      searchOptions: "Options du graphe",
+      optionExpand: "Voisins dans le graphe (expand)", optionExpandHint: "Liste les fichiers liés à chaque résultat.",
+      optionSnap: "Élargir au symbole englobant (snap)", optionSnapHint: "Chaque passage couvre la fonction, la classe ou la section qui le contient.",
+      optionPack: "Contexte en un appel (pack)", optionPackHint: "Symboles, signatures, appelants, appelés, voisins et texte dans un seul budget de réponse ; ne se combine ni aux voisins ni à l'élargissement.",
+      optionRerank: "Reclassement (reranker)", optionRerankHint: "Reclasse les résultats texte, sémantiques et hybrides avec le modèle cross-encoder, s'il est installé.",
+      rerankMissing: "Reranker non installé sur ce serveur Kimono : installez le modèle bge-reranker-v2-m3 (aikido_models install) pour l'utiliser.",
+      rerankApplied: "Reranker · {mode} : appliqué en {ms} ms sur {candidates} candidats ; le premier résultat vient du rang {rank}.",
+      rerankKept: "Reranker · {mode} : non appliqué, ordre d'origine conservé ({reason}).", rerankUnused: "Reranker · {mode} : non utilisé avec ce mode.",
+      rerankStates: { "model-missing": "modèle non installé", timeout: "budget de temps dépassé", busy: "reranker occupé", error: "erreur du reranker", skipped: "trop peu de candidats" },
+      hitSymbols: "Symboles : {list}", hitNeighbors: "Voisins dans le graphe ({count}) :",
+      packTitle: "Contexte en un appel · {mode} ({count} éléments)",
+      packVia: { symbol: "Trouvé par nom de symbole.", file: "Trouvé par chemin de fichier : ses symboles de premier niveau.", search: "Trouvé par recherche." },
+      packCalls: "Appelle : {list}", packCalledBy: "Appelé par : {list}", packWeak: "correspondance de nom seulement",
+      packSymbolLines: "Symbole sur les lignes {start}-{end}.", packTextLines: "Texte affiché : lignes {start}-{end}.",
+      packOthers: "Autres résultats ({count})", packNeighbors: "Voisins des fichiers retenus", packLinks: "cite : {list}", packBacklinks: "cité par : {list}",
+      packMore: "Plages non incluses ({count})", packMoreHint: "prêtes pour un appel aikido_file ranges", packTruncated: "Budget de réponse atteint : une partie du contenu a été retirée.",
+      graphSince: "Depuis (révision Git)", graphSinceHint: "(facultatif, Impact seulement : branche, tag, commit ou HEAD~n)",
+      graphImpact: "Impact", graphConcept: "Concept", graphOrphans: "Orphelins", graphCycles: "Cycles",
+      graphNeedsValue: "Saisissez d'abord un chemin de fichier, un nom ou un terme.", graphRoot: "le ROOT",
+      graphMapLabel: "Carte du voisinage de {path}", graphMapMore: "+{count} autres",
+      graphMapHint: "Sélectionnez un nœud pour le centrer ; les listes ci-dessous donnent tous les fichiers.",
+      graphMapLegend: "Flèche : sens du lien · double flèche : lien réciproque · rouge pointillé : lien cassé.",
+      graphExcluded: "Cibles exclues", graphExcludedHint: "existent sur le disque mais restent hors du corpus",
+      graphReasons: { ignored: "ignorée (.gitignore)", policy: "exclue par la politique", hidden: "cachée", snapshot: "hors du snapshot" },
+      impactTitle: "Impact de", impactSummary: "Dépendants : {count} (dont {sure} sûrs) · profondeur {depth} · au plus {maxFiles}",
+      impactSince: "Changements depuis {since}", impactRevision: "commit {revision}",
+      impactFiles: "Fichiers", impactSymbols: "Symboles", impactEdges: "Liens",
+      changeAdded: "ajoutés : {list}", changeRemoved: "supprimés : {list}", changeModified: "modifiés : {list}", impactNoChange: "Aucun changement.",
+      impactTests: "Tests atteints", impactTestsHint: "à lancer après la modification", impactNoTests: "Aucun fichier de test atteint.",
+      impactDependents: "Dépendants", impactDependentsHint: "fichiers et symboles qui dépendent de la cible",
+      impactWeak: "faible (correspondance de nom)", impactVia: "via {edge}", impactMapLabel: "Carte d'impact de {path}",
+      impactMapLegend: "Colonnes : niveau de dépendance · pointillé : dépendance faible · bordure accentuée : fichier de test.",
+      brokenTitle: "Liens cassés sous {root}", brokenSummary: "Fichiers avec des liens cassés : {count}", brokenMissing: "absents : {list}", brokenExcluded: "exclues : {list}",
+      brokenExcludedOnly: "Fichiers dont les liens non résolus visent tous des cibles exclues ({count})", brokenNone: "Aucun lien cassé.",
+      orphansTitle: "Fichiers orphelins sous {root} ({total})", orphansHint: "Documents que rien ne référence ; points d'entrée, tests et fichiers de configuration exceptés.", orphansNone: "Aucun fichier orphelin.",
+      cyclesTitle: "Cycles de dépendances sous {root} ({total})", cyclesHint: "Cycles d'imports entre fichiers, liens sûrs seulement.", cyclesNone: "Aucun cycle.",
+      cycleSize: "Cycle de {size} fichiers", cycleLoop: "Boucle : {path}",
+      graphListTruncated: "Résultat tronqué : augmentez la limite de fichiers ou restreignez le dossier.",
+      conceptTitle: "Concept « {query} »", conceptNone: "Aucun concept du glossaire ne correspond à ce terme.",
+      conceptHint: "Indices issus des noms, pas une preuve d'implémentation.",
+      conceptDefined: "Défini dans", conceptRelations: { is_a: "concept parent ou enfant", see_also: "voir aussi" }, conceptVia: "via {via}",
+      conceptSymbols: "Symboles qui l'implémentent ({count})", conceptFiles: "Fichiers ({count})",
+      conceptMatch: { exact: "nom exact", token: "partie du nom" }, conceptScore: "score {score}",
       footer: "Kimono fait partie des outils AI-KIDO : Tatami Agent, Tatami IDE, Tatami Core et la méthode AI-KIDO.", website: "Découvrir ai-kido.fr",
     },
   };
@@ -226,6 +314,7 @@
       }
       modelOutput.replaceChildren();
       if (!value) return;
+      if (Array.isArray(value.rerankers) && value.rerankers.length) setReranker(value.rerankers.some(model => model?.installed === true));
       const list = node("dl", undefined, modelOutput);
       const rows = [
         [ml("Requested policy", "Politique demandée"), value.requestedPolicy],
@@ -442,6 +531,45 @@
     Object.assign(query, { type: "search", required: true, maxLength: 8192, autocomplete: "off" });
     const expected = labelled(form, `${prefix}-search-expected`, t("expected"), document.createElement("input"), t("expectedHint"));
     Object.assign(expected, { type: "text", autocomplete: "off" });
+    // Graph options of aikido_search: neighbours (expand), enclosing symbol (snap), one-call context (pack), reranker.
+    const optionsBox = node("fieldset", undefined, form, "kv-options");
+    node("legend", t("searchOptions"), optionsBox);
+    const optionsGrid = node("div", undefined, optionsBox, "kv-grid");
+    function checkbox(name, label, hint) {
+      const wrapper = node("label", undefined, optionsGrid, "kv-check");
+      const box = document.createElement("input");
+      box.type = "checkbox";
+      box.id = `${prefix}-search-${name}`;
+      wrapper.append(box);
+      const words = node("span", undefined, wrapper);
+      node("span", label, words);
+      node("small", hint, words);
+      return box;
+    }
+    const expandBox = checkbox("expand", t("optionExpand"), t("optionExpandHint"));
+    const snapBox = checkbox("snap", t("optionSnap"), t("optionSnapHint"));
+    const packBox = checkbox("pack", t("optionPack"), t("optionPackHint"));
+    const rerankBox = checkbox("rerank", t("optionRerank"), t("optionRerankHint"));
+    const rerankNote = node("p", t("rerankMissing"), optionsBox, "kv-muted");
+    rerankNote.hidden = true;
+    // undefined: not known yet (Kimono says so in the first answer); false: the reranker model is not installed.
+    let searchAvailable = true, rerankAvailable;
+    function syncOptions() {
+      if (packBox.checked) { expandBox.checked = false; snapBox.checked = false; }
+      if (rerankAvailable === false) rerankBox.checked = false;
+      expandBox.dataset.kvLocked = String(!searchAvailable || packBox.checked);
+      snapBox.dataset.kvLocked = String(!searchAvailable || packBox.checked);
+      packBox.dataset.kvLocked = String(!searchAvailable);
+      rerankBox.dataset.kvLocked = String(!searchAvailable || rerankAvailable === false);
+      rerankNote.hidden = rerankAvailable !== false;
+      setBusy(pending);
+    }
+    packBox.addEventListener("change", syncOptions);
+    function setReranker(available) {
+      if (available === rerankAvailable) return;
+      rerankAvailable = available;
+      syncOptions();
+    }
     const submitRow = node("div", undefined, form, "kv-actions");
     const run = node("button", t("run"), submitRow);
     run.type = "submit";
@@ -452,7 +580,7 @@
     output.setAttribute("aria-live", "polite");
     const searchControls = [folderSelect, modes, limit, kind, repository, query, expected, run];
 
-    function configureSearch({ folders: choices = [], kinds = false, available = true, reason } = {}) {
+    function configureSearch({ folders: choices = [], kinds = false, available = true, reason, reranker } = {}) {
       const previous = folderSelect.value;
       folderSelect.replaceChildren(...choices.map(choice => option(choice.id, choice.name)));
       if (choices.some(choice => choice.id === previous)) folderSelect.value = previous;
@@ -464,7 +592,9 @@
       for (const control of searchControls) control.dataset.kvLocked = String(!available);
       searchMessage.textContent = available ? "" : reason ?? "";
       searchMessage.hidden = available || !reason;
-      setBusy(pending);
+      searchAvailable = available;
+      if (typeof reranker === "boolean") rerankAvailable = reranker;
+      syncOptions();
     }
 
     form.addEventListener("submit", event => {
@@ -474,7 +604,9 @@
       output.replaceChildren(node("p", t("searching"), undefined, "kv-muted"));
       handlers.search({ folder: folderSelect.value || undefined, input: { query: query.value, modes: modes.value.split("+"),
         limit: Number(limit.value), ...(kind.value ? { kind: kind.value } : {}),
-        ...(repository.value ? { repository: repository.value } : {}), expected: values } });
+        ...(repository.value ? { repository: repository.value } : {}), expected: values,
+        ...(expandBox.checked ? { expand: true } : {}), ...(snapBox.checked ? { snap: true } : {}),
+        ...(packBox.checked ? { pack: true } : {}), ...(rerankBox.checked ? { rerank: true } : {}) } });
     });
 
     const modeLabel = mode => t.table.modeLabels[mode] ?? mode;
@@ -504,6 +636,17 @@
           node("td", item.validation?.firstRelevantRank ? `#${item.validation.firstRelevantRank}` : "—", row);
         }
       }
+      for (const item of value.runs) {
+        if (item.rerank) {
+          const line = item.rerank.status === "applied"
+            ? t("rerankApplied", { mode: modeLabel(item.mode), ms: item.rerank.ms ?? "—", candidates: item.rerank.candidates ?? "—", rank: item.rerank.firstFromRank ?? "—" })
+            : t("rerankKept", { mode: modeLabel(item.mode), reason: t.table.rerankStates[item.rerank.status] ?? item.rerank.status });
+          const paragraph = node("p", line, output, "kv-muted");
+          if (item.rerank.reason) paragraph.title = item.rerank.reason;
+        } else if (value.options?.rerank && item.ok && !item.pack) node("p", t("rerankUnused", { mode: modeLabel(item.mode) }), output, "kv-muted");
+      }
+      if (value.runs.some(item => item.rerank?.status === "model-missing")) setReranker(false);
+      else if (value.runs.some(item => item.rerank && item.rerank.status !== "model-missing")) setReranker(true);
       const comparison = value.comparison ?? { pairs: [], exclusive: {} };
       if (comparison.pairs.length) {
         node("h3", t("comparison"), output);
@@ -528,6 +671,7 @@
         }
       }
       for (const item of value.runs.filter(entry => entry.ok)) {
+        if (item.pack) { showPack(item); continue; }
         const details = node("details", undefined, output);
         node("summary", t("results", { mode: modeLabel(item.mode), count: item.count }), details);
         if (!item.results.length) node("p", t("noResults"), details);
@@ -537,18 +681,14 @@
           const lines = hit.startLine ? (hit.endLine && hit.endLine !== hit.startLine ? `${hit.startLine}-${hit.endLine}` : String(hit.startLine)) : String(hit.line ?? "");
           node("strong", `${hit.path}:${lines}${hit.score === null || hit.score === undefined ? "" : ` · score ${hit.score}`}`, entry);
           if (hit.contentStatus === "metadata-only") node("span", ` · ${t("metadataOnly")}`, entry);
-          if (handlers.graph) {
-            const open = node("button", t("graphOpen"), entry, "secondary kv-link-button");
-            open.type = "button";
-            open.title = `${t("graphFocus")} · ${hit.path}`;
-            open.disabled = pending;
-            open.addEventListener("click", () => focusGraph(hit.path));
-          }
+          graphButton(entry, hit.path);
+          if (hit.symbols?.length) node("div", t("hitSymbols", { list: hit.symbols.join(", ") }), entry, "kv-muted");
+          if (hit.neighbors?.length) pathChips(entry, t("hitNeighbors", { count: hit.neighbors.length }), hit.neighbors);
         }
       }
       for (const item of value.runs.filter(entry => entry.ok && entry.payload !== undefined)) {
         const payload = node("details", undefined, output);
-        node("summary", t("payload", { mode: modeLabel(item.mode), bytes: item.bytes }), payload);
+        node("summary", t(item.pack ? "payloadPack" : "payload", { mode: modeLabel(item.mode), bytes: item.bytes }), payload);
         node("pre", JSON.stringify(item.payload), payload);
       }
       const report = { ...value, runs: value.runs.map(({ payload, ...entry }) => entry) };
@@ -557,7 +697,81 @@
       node("pre", JSON.stringify(report, null, 2), raw);
     }
 
-    // File graph (aikido_graph focus and find): shown only when the host routes graph requests.
+    function graphButton(parent, path) {
+      if (!handlers.graph) return;
+      const open = node("button", t("graphOpen"), parent, "secondary kv-link-button");
+      open.type = "button";
+      open.title = `${t("graphFocus")} · ${path}`;
+      open.disabled = pending;
+      open.addEventListener("click", () => focusGraph(path));
+    }
+    // A label and its paths, each a button that centres the file graph on it (plain text without graph).
+    function pathChips(parent, label, paths) {
+      const box = node("div", undefined, parent, "kv-chips");
+      node("span", label, box, "kv-muted");
+      for (const path of paths) {
+        if (!handlers.graph) { node("span", path, box, "kv-path"); continue; }
+        const chip = node("button", path, box, "kv-link-button kv-path");
+        chip.type = "button";
+        chip.title = `${t("graphFocus")} · ${path}`;
+        chip.disabled = pending;
+        chip.addEventListener("click", () => focusGraph(path));
+      }
+      return box;
+    }
+    const lineText = (start, end) => start ? (end && end !== start ? `${start}-${end}` : String(start)) : "";
+    const callText = list => list.map(item => item.weak ? `${item.id} (${t("packWeak")})` : item.id).join(", ");
+    // pack: what an agent receives in one call (items with symbol, signature, callers and callees, text; further hits; neighbours; leftovers).
+    function showPack(item) {
+      const pack = item.pack;
+      const details = node("details", undefined, output, "kv-pack");
+      details.open = true;
+      node("summary", t("packTitle", { mode: modeLabel(item.mode), count: pack.items.length }), details);
+      node("p", t.table.packVia[pack.via] ?? pack.via, details, "kv-muted");
+      if (pack.truncated) node("p", t("packTruncated"), details, "kv-muted");
+      if (!pack.items.length) node("p", t("noResults"), details);
+      for (const entry of pack.items) {
+        const block = node("div", undefined, details, "kv-pack-item");
+        const title = node("h4", undefined, block);
+        node("span", `${entry.path}:${lineText(entry.startLine, entry.endLine)}`, title, "kv-path");
+        if (entry.symbol) node("span", ` · ${entry.symbol}${entry.kind ? ` (${entry.kind})` : ""}`, title);
+        graphButton(title, entry.path);
+        if (entry.signature) node("pre", entry.signature, block, "kv-signature");
+        if (entry.symbolLines) node("p", t("packSymbolLines", { start: entry.symbolLines[0], end: entry.symbolLines[1] }), block, "kv-muted");
+        if (entry.calls.length) node("p", t("packCalls", { list: callText(entry.calls) }), block, "kv-path");
+        if (entry.calledBy.length) node("p", t("packCalledBy", { list: callText(entry.calledBy) }), block, "kv-path");
+        if (entry.textLines) node("p", t("packTextLines", { start: entry.textLines[0], end: entry.textLines[1] }), block, "kv-muted");
+        if (entry.text) node("pre", entry.text, block);
+      }
+      if (pack.others.length) {
+        node("h4", t("packOthers", { count: pack.others.length }), details);
+        const list = node("ol", undefined, details);
+        for (const other of pack.others) {
+          const row = node("li", undefined, list);
+          node("span", `${other.path}${other.ranges.length ? `:${other.ranges.map(([start, end]) => lineText(start, end)).join(", ")}` : ""}`, row, "kv-path");
+          graphButton(row, other.path);
+        }
+      }
+      if (pack.neighbors.length) {
+        node("h4", t("packNeighbors"), details);
+        const list = node("ul", undefined, details);
+        for (const neighbour of pack.neighbors) {
+          const row = node("li", undefined, list);
+          node("span", neighbour.path, row, "kv-path");
+          if (neighbour.links.length) node("div", t("packLinks", { list: neighbour.links.join(", ") }), row, "kv-muted kv-path");
+          if (neighbour.backlinks.length) node("div", t("packBacklinks", { list: neighbour.backlinks.join(", ") }), row, "kv-muted kv-path");
+        }
+      }
+      if (pack.more.length) {
+        const heading = node("h4", t("packMore", { count: pack.more.length }), details);
+        heading.append(" ");
+        node("small", `(${t("packMoreHint")})`, heading);
+        const list = node("ul", undefined, details);
+        for (const range of pack.more) node("li", `${range.path}:${lineText(range.startLine, range.endLine)}`, list, "kv-path");
+      }
+    }
+
+    // File graph (aikido_graph: focus, find, impact, broken, orphans, cycles, concept): shown only when the host routes graph requests.
     const graphCard = section("graph", t("graphTitle"), { intro: t("graphIntro") });
     graphCard.hidden = !handlers.graph;
     const graphForm = node("form", undefined, graphCard);
@@ -572,14 +786,18 @@
     for (const value of ["10", "25", "50"]) option(value, value, graphFiles);
     graphFiles.value = "50";
     const graphQuery = labelled(graphForm, `${prefix}-graph-query`, t("graphQuery"), document.createElement("input"), t("graphQueryHint"));
-    Object.assign(graphQuery, { type: "search", required: true, maxLength: 1024, autocomplete: "off", spellcheck: false });
+    Object.assign(graphQuery, { type: "search", maxLength: 1024, autocomplete: "off", spellcheck: false });
+    const graphSince = labelled(graphForm, `${prefix}-graph-since`, t("graphSince"), document.createElement("input"), t("graphSinceHint"));
+    Object.assign(graphSince, { type: "text", maxLength: 200, autocomplete: "off", spellcheck: false });
     const graphRow = node("div", undefined, graphForm, "kv-actions");
-    const graphFocusButton = node("button", t("graphFocus"), graphRow);
-    graphFocusButton.type = "submit";
-    graphFocusButton.dataset.graph = "focus";
-    const graphFindButton = node("button", t("graphFind"), graphRow, "secondary");
-    graphFindButton.type = "submit";
-    graphFindButton.dataset.graph = "find";
+    // One submit button per aikido_graph operation; Focus first (Enter in the field centres the file).
+    const graphButtons = [["focus", "graphFocus"], ["find", "graphFind"], ["impact", "graphImpact"], ["concept", "graphConcept"],
+      ["broken", "graphBroken"], ["orphans", "graphOrphans"], ["cycles", "graphCycles"]].map(([operation, label], index) => {
+      const button = node("button", t(label), graphRow, index ? "secondary" : undefined);
+      button.type = "submit";
+      button.dataset.graph = operation;
+      return button;
+    });
     const graphCurrentButton = node("button", t("graphCurrent"), graphRow, "secondary");
     graphCurrentButton.type = "button";
     graphCurrentButton.hidden = !options.graphCurrentFile;
@@ -588,27 +806,38 @@
     const graphOutput = node("div", undefined, graphCard, "kv-output kv-graph");
     graphOutput.setAttribute("role", "status");
     graphOutput.setAttribute("aria-live", "polite");
-    const graphControls = [graphFolder, graphDepth, graphFiles, graphQuery, graphFocusButton, graphFindButton, graphCurrentButton];
+    const graphControls = [graphFolder, graphDepth, graphFiles, graphQuery, graphSince, ...graphButtons, graphCurrentButton];
 
     function requestGraph(input) {
       if (pending || !handlers.graph) return;
       graphOutput.replaceChildren(node("p", t("graphLoading"), undefined, "kv-muted"));
       handlers.graph({ folder: graphFolder.value || folderSelect.value || undefined, input });
     }
-    const focusInput = path => ({ operation: "focus", path, depth: Number(graphDepth.value), maxFiles: Number(graphFiles.value) });
+    const limits = () => ({ depth: Number(graphDepth.value), maxFiles: Number(graphFiles.value) });
+    const focusInput = path => ({ operation: "focus", path, ...limits() });
     function focusGraph(path) {
       graphQuery.value = path;
       graphCard.scrollIntoView?.();
       requestGraph(focusInput(path));
     }
+    // The request of each operation, from the form; undefined when its required field is empty.
+    function graphRequest(operation, value) {
+      if (operation === "broken" || operation === "orphans" || operation === "cycles") {
+        return { operation, ...(value ? { path: value } : {}), maxFiles: Number(graphFiles.value) };
+      }
+      if (!value) return undefined;
+      if (operation === "find") return { operation, query: value, limit: 20 };
+      if (operation === "concept") return { operation, query: value, depth: Number(graphDepth.value), maxFiles: Math.min(20, Number(graphFiles.value)) };
+      if (operation === "impact") return { operation, path: value, ...limits(), ...(graphSince.value.trim() ? { since: graphSince.value.trim() } : {}) };
+      return focusInput(value);
+    }
     graphForm.addEventListener("submit", event => {
       event.preventDefault();
-      const value = graphQuery.value.trim();
-      if (!value) return;
-      requestGraph(event.submitter?.dataset.graph === "find" ? { operation: "find", query: value, limit: 20 } : focusInput(value));
+      const request = graphRequest(event.submitter?.dataset.graph ?? "focus", graphQuery.value.trim());
+      if (request) requestGraph(request);
+      else { graphOutput.replaceChildren(node("p", t("graphNeedsValue"), undefined, "kv-muted")); graphQuery.focus(); }
     });
-    graphCurrentButton.addEventListener("click", () => requestGraph({ operation: "focus", current: true,
-      depth: Number(graphDepth.value), maxFiles: Number(graphFiles.value) }));
+    graphCurrentButton.addEventListener("click", () => requestGraph({ operation: "focus", current: true, ...limits() }));
 
     function configureGraph({ folders: choices = [], available = true, reason } = {}) {
       const previous = graphFolder.value;
@@ -643,6 +872,208 @@
         graphFile(list, item.path, [t("graphLevel", { rank: Math.abs(item.rank) }), reciprocal ? t("graphReciprocal") : ""].filter(Boolean).join(" · "));
       }
     }
+    const reasonText = reason => t.table.graphReasons[reason] ?? reason;
+    const excludedText = list => list.map(item => `${item.path} (${reasonText(item.reason)})`).join(", ");
+    const rootText = root => root || t("graphRoot");
+    function listSection(parent, title, hint, className) {
+      const block = node("section", undefined, parent, className ?? "kv-graph-column");
+      const heading = node("h4", title, block);
+      if (hint) { heading.append(" "); node("small", `(${hint})`, heading); }
+      return block;
+    }
+
+    // Plain SVG map (no dependency): layers laid out by layoutMap, nodes clickable to centre them; the lists stay below.
+    const svgNamespace = "http://www.w3.org/2000/svg";
+    function svg(tag, attributes, parent) {
+      const element = document.createElementNS(svgNamespace, tag);
+      for (const [name, value] of Object.entries(attributes ?? {})) element.setAttribute(name, String(value));
+      parent?.append(element);
+      return element;
+    }
+    function drawMap(map, label) {
+      if (!map) return;
+      const width = Math.round(Math.min(900, Math.max(300, graphOutput.clientWidth || 640)));
+      const layout = layoutMap(map, width);
+      const figure = node("figure", undefined, graphOutput, "kv-map-figure");
+      const canvas = svg("svg", { class: "kv-map", viewBox: `0 0 ${layout.width} ${layout.height}`, width: layout.width, height: layout.height,
+        role: "group", "aria-label": label }, figure);
+      const defs = svg("defs", undefined, canvas);
+      for (const [id, className] of [["arrow", "kv-map-arrow"], ["arrow-broken", "kv-map-arrow kv-map-arrow-broken"]]) {
+        const marker = svg("marker", { id: `${prefix}-map-${id}`, viewBox: "0 0 10 10", refX: 9, refY: 5, markerWidth: 7, markerHeight: 7,
+          orient: "auto-start-reverse", class: className }, defs);
+        svg("path", { d: "M0,0 L10,5 L0,10 z" }, marker);
+      }
+      for (const heading of layout.headings) svg("text", { x: heading.x, y: heading.y, class: "kv-map-heading", "text-anchor": heading.anchor }, canvas).textContent = heading.text;
+      for (const edge of layout.edges) {
+        const broken = edge.kind === "broken";
+        svg("path", { d: edge.d, class: `kv-map-edge kv-map-edge-${edge.kind}`,
+          [edge.reversed ? "marker-start" : "marker-end"]: `url(#${prefix}-map-${broken ? "arrow-broken" : "arrow"})`,
+          ...(edge.kind === "reciprocal" ? { [edge.reversed ? "marker-end" : "marker-start"]: `url(#${prefix}-map-arrow)` } : {}) }, canvas);
+      }
+      for (const item of layout.nodes) {
+        const group = svg("g", { class: `kv-map-node kv-map-${item.kind}${item.weak ? " kv-map-weak" : ""}${item.test ? " kv-map-test" : ""}` }, canvas);
+        svg("title", undefined, group).textContent = item.kind === "more" ? item.label : item.path;
+        svg("rect", { x: item.x, y: item.y, width: item.w, height: item.h, rx: 6 }, group);
+        svg("text", { x: item.x + 8, y: item.y + item.h / 2 + 4 }, group).textContent = item.label;
+        if (item.clickable && handlers.graph) {
+          group.setAttribute("tabindex", "0");
+          group.setAttribute("role", "button");
+          group.setAttribute("aria-label", `${t("graphFocus")} · ${item.path}`);
+          group.addEventListener("click", () => { if (!pending) focusGraph(item.path); });
+          group.addEventListener("keydown", event => {
+            if ((event.key === "Enter" || event.key === " ") && !pending) { event.preventDefault(); focusGraph(item.path); }
+          });
+        }
+      }
+      if (map.legend) node("figcaption", t(map.legend), figure, "kv-muted");
+    }
+    // Template tokens: layoutMap receives the visible texts already translated.
+    const mapTexts = { more: count => t("graphMapMore", { count }), heading: key => key.startsWith("level:") ? t("graphLevel", { rank: key.slice(6) }) : t(key) };
+
+    function showFocus(value) {
+      const pivot = value.nodes.find(item => item.rank === 0);
+      node("span", value.focus, node("h3", `${t("graphFocusTitle")} `, graphOutput), "kv-path");
+      node("p", t("graphSummary", { count: value.nodes.length, depth: value.limits.depth, maxFiles: value.limits.maxFiles }), graphOutput, "kv-muted");
+      if (value.truncated) node("p", t("graphTruncated"), graphOutput, "kv-muted");
+      if (pivot) {
+        node("p", t("graphCounts", { links: pivot.links.length, backlinks: pivot.backlinks.length, broken: pivot.broken.length }), graphOutput);
+        drawMap(focusMap(value, mapTexts), t("graphMapLabel", { path: value.focus }));
+        if (handlers.graph) node("p", t("graphMapHint"), graphOutput, "kv-muted");
+      }
+      const columns = node("div", undefined, graphOutput, "kv-graph-columns");
+      graphColumn(columns, t("graphIncoming"), t("graphIncomingHint"), value.nodes.filter(item => item.rank < 0), pivot);
+      graphColumn(columns, t("graphOutgoing"), t("graphOutgoingHint"), value.nodes.filter(item => item.rank > 0), pivot);
+      if (pivot?.broken.length) {
+        const broken = node("section", undefined, graphOutput, "kv-graph-broken");
+        node("h4", `${t("graphBroken")} (${pivot.broken.length})`, broken);
+        const list = node("ul", undefined, broken);
+        for (const target of pivot.broken) node("li", target, list, "kv-path");
+      }
+      if (pivot?.excluded?.length) {
+        const excluded = listSection(graphOutput, `${t("graphExcluded")} (${pivot.excluded.length})`, t("graphExcludedHint"), "kv-graph-broken");
+        const list = node("ul", undefined, excluded);
+        for (const target of pivot.excluded) {
+          const row = node("li", undefined, list);
+          node("span", target.path, row, "kv-path");
+          node("span", ` · ${reasonText(target.reason)}`, row, "kv-muted");
+        }
+      }
+    }
+    function changeLines(parent, title, set) {
+      const rows = [["changeAdded", set.added], ["changeRemoved", set.removed], ["changeModified", set.modified ?? []]].filter(([, list]) => list.length);
+      if (!rows.length) return;
+      const block = node("div", undefined, parent);
+      node("strong", title, block);
+      for (const [key, list] of rows) node("div", t(key, { list: list.join(", ") }), block, "kv-path");
+    }
+    function showImpact(value) {
+      node("span", value.target, node("h3", `${t("impactTitle")} `, graphOutput), "kv-path");
+      node("p", t("impactSummary", { count: value.nodes.length, sure: value.sure, depth: value.limits.depth, maxFiles: value.limits.maxFiles }), graphOutput, "kv-muted");
+      if (value.truncated) node("p", t("graphTruncated"), graphOutput, "kv-muted");
+      if (value.since) {
+        const changes = listSection(graphOutput, t("impactSince", { since: value.since }), value.revision ? t("impactRevision", { revision: value.revision.slice(0, 12) }) : "", "kv-graph-broken");
+        const sets = value.changes;
+        if (sets) {
+          changeLines(changes, t("impactFiles"), sets.files);
+          changeLines(changes, t("impactSymbols"), sets.symbols);
+          changeLines(changes, t("impactEdges"), sets.edges);
+        }
+        if (!sets || ![sets.files, sets.symbols, sets.edges].some(set => set.added.length || set.removed.length || (set.modified ?? []).length)) node("p", t("impactNoChange"), changes, "kv-muted");
+      }
+      const tests = listSection(graphOutput, `${t("impactTests")} (${value.tests.length})`, t("impactTestsHint"), "kv-graph-broken");
+      if (!value.tests.length) node("p", t("impactNoTests"), tests, "kv-muted");
+      else {
+        const list = node("ul", undefined, tests);
+        for (const test of value.tests) graphFile(list, test.path, [t("graphLevel", { rank: test.depth }), test.weak ? t("impactWeak") : ""].filter(Boolean).join(" · "));
+      }
+      drawMap(impactMap(value, mapTexts), t("impactMapLabel", { path: value.target }));
+      const dependents = listSection(graphOutput, `${t("impactDependents")} (${value.nodes.length})`, t("impactDependentsHint"));
+      if (!value.nodes.length) node("p", t("graphNone"), dependents, "kv-muted");
+      else {
+        const list = node("ul", undefined, dependents);
+        for (const item of value.nodes) {
+          const row = graphFile(list, item.path, [item.symbol ? `#${item.symbol}` : "", t("graphLevel", { rank: item.depth }),
+            item.edge ? t("impactVia", { edge: item.edge }) : "", item.weak ? t("impactWeak") : ""].filter(Boolean).join(" · "));
+          if (item.weak) row.classList.add("kv-weak");
+        }
+      }
+    }
+    function showBroken(value) {
+      node("h3", t("brokenTitle", { root: rootText(value.root) }), graphOutput);
+      if (value.truncated) node("p", t("graphListTruncated"), graphOutput, "kv-muted");
+      const broken = listSection(graphOutput, t("brokenSummary", { count: value.nodes.length }), "", "kv-graph-broken");
+      if (!value.nodes.length) node("p", t("brokenNone"), broken, "kv-muted");
+      const list = node("ul", undefined, broken);
+      for (const item of value.nodes) {
+        const row = graphFile(list, item.path);
+        node("div", t("brokenMissing", { list: item.broken.join(", ") }), row, "kv-path kv-broken-text");
+        if (item.excluded.length) node("div", t("brokenExcluded", { list: excludedText(item.excluded) }), row, "kv-muted kv-path");
+      }
+      if (value.excluded.length) {
+        const excluded = listSection(graphOutput, t("brokenExcludedOnly", { count: value.excluded.length }), t("graphExcludedHint"), "kv-graph-broken");
+        const others = node("ul", undefined, excluded);
+        for (const item of value.excluded) node("div", excludedText(item.excluded), graphFile(others, item.path), "kv-muted kv-path");
+      }
+    }
+    function showOrphans(value) {
+      node("h3", t("orphansTitle", { root: rootText(value.root), total: value.total }), graphOutput);
+      node("p", t("orphansHint"), graphOutput, "kv-muted");
+      if (value.truncated) node("p", t("graphListTruncated"), graphOutput, "kv-muted");
+      if (!value.nodes.length) { node("p", t("orphansNone"), graphOutput, "kv-muted"); return; }
+      const list = node("ul", undefined, graphOutput);
+      for (const path of value.nodes) graphFile(list, path);
+    }
+    function showCycles(value) {
+      node("h3", t("cyclesTitle", { root: rootText(value.root), total: value.total }), graphOutput);
+      node("p", t("cyclesHint"), graphOutput, "kv-muted");
+      if (value.truncated) node("p", t("graphListTruncated"), graphOutput, "kv-muted");
+      if (!value.cycles.length) { node("p", t("cyclesNone"), graphOutput, "kv-muted"); return; }
+      for (const cycle of value.cycles) {
+        const block = listSection(graphOutput, t("cycleSize", { size: cycle.size }), "", "kv-graph-broken");
+        const list = node("ul", undefined, block);
+        for (const path of cycle.files) graphFile(list, path);
+        if (cycle.path.length) node("p", t("cycleLoop", { path: cycle.path.join(" → ") }), block, "kv-muted kv-path");
+      }
+    }
+    function showConcept(value) {
+      node("h3", t("conceptTitle", { query: value.query }), graphOutput);
+      if (!value.concepts.length) { node("p", t("conceptNone"), graphOutput, "kv-muted"); return; }
+      node("p", t("conceptHint"), graphOutput, "kv-muted");
+      if (value.truncated) node("p", t("graphListTruncated"), graphOutput, "kv-muted");
+      for (const concept of value.concepts) {
+        const block = node("section", undefined, graphOutput, "kv-graph-broken");
+        const heading = node("h4", concept.term, block);
+        if (concept.relation) {
+          heading.append(" ");
+          node("small", `(${[t.table.conceptRelations[concept.relation], concept.via ? t("conceptVia", { via: concept.via }) : ""].filter(Boolean).join(" · ")})`, heading);
+        }
+        if (concept.definition) node("p", concept.definition, block);
+        if (concept.path) {
+          const where = node("div", undefined, block, "kv-chips");
+          node("span", t("conceptDefined"), where, "kv-muted");
+          const open = node("button", `${concept.path}:${concept.line}`, where, "kv-link-button kv-path");
+          open.type = "button";
+          open.title = `${t("graphFocus")} · ${concept.path}`;
+          open.disabled = pending;
+          open.addEventListener("click", () => focusGraph(concept.path));
+        }
+      }
+      const symbols = listSection(graphOutput, t("conceptSymbols", { count: value.symbols.length }));
+      if (!value.symbols.length) node("p", t("graphNone"), symbols, "kv-muted");
+      else {
+        const list = node("ol", undefined, symbols);
+        for (const symbol of value.symbols) {
+          graphFile(list, `${symbol.path}`, [`${symbol.name}${symbol.kind ? ` (${symbol.kind})` : ""}${symbol.range ? ` · ${lineText(symbol.range.start, symbol.range.end)}` : ""}`,
+            t.table.conceptMatch[symbol.match] ?? symbol.match, t("conceptScore", { score: symbol.score })].filter(Boolean).join(" · "));
+        }
+      }
+      const files = listSection(graphOutput, t("conceptFiles", { count: value.files.length }));
+      if (!value.files.length) node("p", t("graphNone"), files, "kv-muted");
+      else {
+        const list = node("ol", undefined, files);
+        for (const file of value.files) graphFile(list, file.path, t("conceptScore", { score: file.score }));
+      }
+    }
     function showGraph(value) {
       graphOutput.replaceChildren();
       if (!value) return;
@@ -652,22 +1083,12 @@
         if (!value.entries.length) node("p", t("graphNoMatch"), graphOutput, "kv-muted");
         const list = node("ol", undefined, graphOutput);
         for (const entry of value.entries) graphFile(list, entry.path, entry.name !== entry.path.split("/").pop() ? entry.name : "");
-      } else {
-        const pivot = value.nodes.find(item => item.rank === 0);
-        node("span", value.focus, node("h3", `${t("graphFocusTitle")} `, graphOutput), "kv-path");
-        node("p", t("graphSummary", { count: value.nodes.length, depth: value.limits.depth, maxFiles: value.limits.maxFiles }), graphOutput, "kv-muted");
-        if (value.truncated) node("p", t("graphTruncated"), graphOutput, "kv-muted");
-        if (pivot) node("p", t("graphCounts", { links: pivot.links.length, backlinks: pivot.backlinks.length, broken: pivot.broken.length }), graphOutput);
-        const columns = node("div", undefined, graphOutput, "kv-graph-columns");
-        graphColumn(columns, t("graphIncoming"), t("graphIncomingHint"), value.nodes.filter(item => item.rank < 0), pivot);
-        graphColumn(columns, t("graphOutgoing"), t("graphOutgoingHint"), value.nodes.filter(item => item.rank > 0), pivot);
-        if (pivot?.broken.length) {
-          const broken = node("section", undefined, graphOutput, "kv-graph-broken");
-          node("h4", `${t("graphBroken")} (${pivot.broken.length})`, broken);
-          const list = node("ul", undefined, broken);
-          for (const target of pivot.broken) node("li", target, list);
-        }
-      }
+      } else if (value.operation === "impact") showImpact(value);
+      else if (value.operation === "broken") showBroken(value);
+      else if (value.operation === "orphans") showOrphans(value);
+      else if (value.operation === "cycles") showCycles(value);
+      else if (value.operation === "concept") showConcept(value);
+      else showFocus(value);
       if (value.payload !== undefined) {
         const raw = node("details", undefined, graphOutput);
         node("summary", t("graphRaw"), raw);
@@ -693,5 +1114,120 @@
       configureGraph, showGraph, focusGraph, focusGraphSection, configureModels, showModels, setBusy, setEnabled, setNotice, setError, focusSearch, dispose, get pending() { return pending; } };
   }
 
-  return { create, language, strings, translator };
+  // Neighbourhood and impact maps: pure data for the SVG of the file graph (tested without a DOM).
+  const mapLimit = 10;
+  const defaultMapTexts = { more: count => `+${count}`, heading: key => key };
+  function capped(nodes, texts, key) {
+    if (nodes.length <= mapLimit) return nodes;
+    const kept = nodes.slice(0, mapLimit - 1);
+    return [...kept, { id: `more:${key}`, path: "", kind: "more", label: texts.more(nodes.length - kept.length), clickable: false }];
+  }
+  /** Focus result → layers (incoming, pivot, outgoing with reciprocal and broken targets) and typed edges. */
+  function focusMap(value, texts = defaultMapTexts) {
+    const pivot = value?.nodes?.find(item => item.rank === 0);
+    if (!pivot) return undefined;
+    const incoming = pivot.backlinks.filter(path => !pivot.links.includes(path) && path !== pivot.path);
+    const outgoing = pivot.links.filter(path => !pivot.backlinks.includes(path) && path !== pivot.path);
+    const reciprocal = pivot.links.filter(path => pivot.backlinks.includes(path) && path !== pivot.path);
+    const file = (path, kind) => ({ id: `${kind}:${path}`, path, kind, clickable: kind !== "broken" });
+    const left = capped(incoming.map(path => file(path, "file")), texts, "in");
+    const right = capped([...outgoing.map(path => file(path, "file")), ...reciprocal.map(path => file(path, "reciprocal")),
+      ...pivot.broken.map(path => file(path, "broken"))], texts, "out");
+    const centre = { id: `pivot:${pivot.path}`, path: pivot.path, kind: "pivot", clickable: false };
+    const edges = [...left.filter(item => item.kind !== "more").map(item => ({ from: item.id, to: centre.id, kind: "link" })),
+      ...right.filter(item => item.kind !== "more").map(item => ({ from: centre.id, to: item.id, kind: item.kind === "file" ? "link" : item.kind }))];
+    return { layers: [{ heading: texts.heading("graphIncoming"), nodes: left }, { heading: "", nodes: [centre] },
+      { heading: texts.heading("graphOutgoing"), nodes: right }], edges, legend: "graphMapLegend" };
+  }
+  /** Impact result → files by dependency level (deepest first), then the target; edges from level 1 to the target. */
+  function impactMap(value, texts = defaultMapTexts) {
+    if (!value?.target) return undefined;
+    const target = value.target.split("#")[0];
+    const tests = new Set((value.tests ?? []).map(item => item.path));
+    const files = new Map();
+    for (const item of [...(value.nodes ?? []), ...(value.tests ?? []).map(test => ({ path: test.path, depth: test.depth, weak: test.weak }))]) {
+      if (!item.path || item.path === target) continue;
+      const known = files.get(item.path);
+      if (!known) files.set(item.path, { path: item.path, depth: item.depth, weak: item.weak === true });
+      else {
+        if (item.depth < known.depth) known.depth = item.depth;
+        known.weak = known.weak && item.weak === true;
+      }
+    }
+    if (!files.size) return undefined;
+    const depths = [...new Set([...files.values()].map(item => item.depth))].sort((a, b) => b - a);
+    const layers = depths.map(depth => ({ heading: texts.heading(`level:${depth}`), depth,
+      nodes: capped([...files.values()].filter(item => item.depth === depth).sort((a, b) => Number(tests.has(b.path)) - Number(tests.has(a.path)) || a.path.localeCompare(b.path))
+        .map(item => ({ id: `file:${item.path}`, path: item.path, kind: "file", weak: item.weak, test: tests.has(item.path), clickable: true })), texts, `d${depth}`) }));
+    const centre = { id: `pivot:${target}`, path: target, kind: "pivot", clickable: false };
+    const nearest = layers.at(-1);
+    const edges = nearest.depth === Math.min(...depths) ? nearest.nodes.filter(item => item.kind !== "more")
+      .map(item => ({ from: item.id, to: centre.id, kind: item.weak ? "weak" : "link" })) : [];
+    return { layers: [...layers, { heading: "", nodes: [centre] }], edges, legend: "impactMapLegend" };
+  }
+  // Fits a path in `chars` characters, keeping its end (the file name).
+  const fitLabel = (path, chars) => path.length <= chars ? path : `…${path.slice(-(Math.max(4, chars) - 1))}`;
+  /**
+   * Positions for `map` in a `width` px wide SVG. Wide: one column per layer, edges left to right. Narrow (< 560 px):
+   * layers stacked top to bottom, nodes in a grid, edges top to bottom. Edge paths are cubic curves between box sides.
+   */
+  function layoutMap(map, width) {
+    const pad = 8, nodeHeight = 28, gap = 8, headingHeight = 20, charWidth = 7.4, clear = 3;
+    const vertical = width < 560;
+    const placed = new Map(), nodes = [], headings = [];
+    let height = pad;
+    if (!vertical) {
+      const columns = map.layers.length, columnGap = 40;
+      const columnWidth = (width - 2 * pad - (columns - 1) * columnGap) / columns;
+      const rows = Math.max(...map.layers.map(layer => layer.nodes.length));
+      const area = rows * nodeHeight + (rows - 1) * gap;
+      map.layers.forEach((layer, index) => {
+        const x = pad + index * (columnWidth + columnGap);
+        if (layer.heading) headings.push({ x: x + columnWidth / 2, y: pad + 13, text: layer.heading, anchor: "middle" });
+        const used = layer.nodes.length * nodeHeight + (layer.nodes.length - 1) * gap;
+        layer.nodes.forEach((item, row) => {
+          const box = { ...item, x, y: pad + headingHeight + (area - used) / 2 + row * (nodeHeight + gap), w: columnWidth, h: nodeHeight, layer: index };
+          placed.set(item.id, box); nodes.push(box);
+        });
+      });
+      height = pad + headingHeight + area + pad;
+    } else {
+      const minimum = 140;
+      map.layers.forEach((layer, index) => {
+        if (layer.heading) { headings.push({ x: pad, y: height + 13, text: layer.heading, anchor: "start" }); height += headingHeight; }
+        const pivotOnly = layer.nodes.length === 1 && layer.nodes[0].kind === "pivot";
+        const perRow = pivotOnly ? 1 : Math.max(1, Math.min(layer.nodes.length, Math.floor((width - 2 * pad + gap) / (minimum + gap))));
+        const boxWidth = pivotOnly ? Math.min(width - 2 * pad, 300) : (width - 2 * pad - (perRow - 1) * gap) / perRow;
+        layer.nodes.forEach((item, position) => {
+          const row = Math.floor(position / perRow), column = position % perRow;
+          const x = pivotOnly ? (width - boxWidth) / 2 : pad + column * (boxWidth + gap);
+          const box = { ...item, x, y: height + row * (nodeHeight + gap), w: boxWidth, h: nodeHeight, layer: index };
+          placed.set(item.id, box); nodes.push(box);
+        });
+        height += Math.ceil(layer.nodes.length / perRow) * (nodeHeight + gap) - gap + (index < map.layers.length - 1 ? 28 : 0);
+      });
+      height += pad;
+    }
+    for (const box of nodes) box.label = box.kind === "more" ? box.label : fitLabel(box.path, Math.floor((box.w - 16) / charWidth));
+    const round = value => Math.round(value * 10) / 10;
+    const edges = map.edges.map(edge => {
+      const from = placed.get(edge.from), to = placed.get(edge.to);
+      if (!from || !to) return undefined;
+      const forward = from.layer <= to.layer;
+      const [a, b] = forward ? [from, to] : [to, from];
+      let d;
+      if (!vertical) {
+        const x1 = a.x + a.w + clear, y1 = a.y + a.h / 2, x2 = b.x - clear, y2 = b.y + b.h / 2, bend = (x2 - x1) / 2;
+        d = `M${round(x1)},${round(y1)} C${round(x1 + bend)},${round(y1)} ${round(x2 - bend)},${round(y2)} ${round(x2)},${round(y2)}`;
+      } else {
+        const x1 = a.x + a.w / 2, y1 = a.y + a.h + clear, x2 = b.x + b.w / 2, y2 = b.y - clear, bend = (y2 - y1) / 2;
+        d = `M${round(x1)},${round(y1)} C${round(x1)},${round(y1 + bend)} ${round(x2)},${round(y2 - bend)} ${round(x2)},${round(y2)}`;
+      }
+      // Paths always run from the earlier layer; an edge drawn backwards keeps its meaning through the markers.
+      return { from: edge.from, to: edge.to, kind: edge.kind, d, reversed: !forward };
+    }).filter(Boolean);
+    return { width, height: Math.ceil(height), vertical, nodes, edges, headings };
+  }
+
+  return { create, focusMap, impactMap, language, layoutMap, strings, translator };
 }));
