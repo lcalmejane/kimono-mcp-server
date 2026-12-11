@@ -215,7 +215,8 @@ describe('watcher', () => {
       const reported = batches.flat().map(change => change.path);
       for (const file of ['.env', 'secrets/key.md', 'secrets', 'node_modules/p/index.js']) expect(reported).not.toContain(file);
     } finally { watcher.close(); }
-  });
+    // fs.watch latency grows under a loaded test run: each wait polls up to 5 s, beyond Vitest's 5 s default.
+  }, 30_000);
 });
 
 describe('embedded link rules', () => {

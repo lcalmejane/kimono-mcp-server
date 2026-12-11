@@ -48,7 +48,7 @@ interface PackItem {
 }
 interface Range { path: string; startLine: number; endLine: number }
 
-const SEARCH_KEYS = ['query', 'mode', 'regex', 'enrich', 'kind', 'scope', 'pathPrefix', 'repository', 'type', 'extension'];
+const SEARCH_KEYS = ['query', 'mode', 'regex', 'enrich', 'kind', 'scope', 'pathPrefix', 'repository', 'type', 'extension', 'rerank'];
 const IDENTIFIER = /^[A-Za-z_$][\w$]*(\.[A-Za-z_$][\w$]*)*$/;
 
 export function validatePack(input: Record<string, unknown>): void {

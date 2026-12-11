@@ -317,7 +317,8 @@ par défaut** et Kimono n'inclut aucun modèle de reranking.
   environ 1,5 Go de RAM. À activer pour un corpus en français ou de prose, pas
   pour du code. Rejouer avec `scripts/bench-code-graph.mjs --rerank --warmup` :
   il ajoute la latence p95 et la présence d'un fichier attendu dans le lot
-  reclassé.
+  reclassé. Le reranker a besoin d'ONNX Runtime : définir `ORT_DYLIB_PATH`
+  comme pour la commande de banc de `docs/benchmark-database.md`.
 
 ## Lire les passages sélectionnés
 

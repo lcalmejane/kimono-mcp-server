@@ -295,7 +295,8 @@ default** and Kimono bundles no reranker model.
   code, 1.9 s on long documents), about 1.5 GB of RAM. Turn it on for French or
   prose corpora, not for code. Replay with `scripts/bench-code-graph.mjs
   --rerank --warmup`: it adds the p95 latency and whether an expected file was
-  in the reranked pool.
+  in the reranked pool. The reranker needs ONNX Runtime: set `ORT_DYLIB_PATH`
+  as for the benchmark command in `docs/benchmark-database.md`.
 
 ## Read selected passages
 
