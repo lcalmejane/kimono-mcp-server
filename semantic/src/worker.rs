@@ -524,15 +524,18 @@ mod tests {
             request("q1", "/sleep/1", Some("query")),
         ];
         let replies = run(lines, Duration::from_millis(5), 2, Arc::clone(&fake));
-        let ids: Vec<_> = replies
+        let mut ids: Vec<_> = replies
             .iter()
             .map(|reply| reply["id"].as_str().unwrap().to_string())
             .collect();
-        assert_eq!(ids, ["q1", "m1", "m2"], "{replies:?}");
+        ids.sort();
+        assert_eq!(ids, ["m1", "m2", "q1"], "{replies:?}");
         assert!(
             replies.iter().all(|reply| reply["ok"] == true),
             "{replies:?}"
         );
+        // Handling order proves the overtaking; reply order does not (m1 ends as soon as q1 is handled and may write
+        // its reply before q1's reply is written, on a slow runner).
         assert_eq!(*lock(&fake.order), ["q1", "m1", "m2"]);
     }
 
@@ -570,7 +573,9 @@ mod tests {
     fn a_cancelled_queued_request_never_starts() {
         let fake = Arc::new(Fake::default());
         let lines = vec![
-            request("m1", "/sleep/80", None),
+            // m1 runs long enough for the cancel (read about 10 ms later) to reach m2 while it is still queued, even
+            // on a slow runner.
+            request("m1", "/sleep/500", None),
             request("m2", "/sleep/1", None),
             format!(
                 "{}\n",
