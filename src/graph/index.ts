@@ -5,6 +5,7 @@ export { ConceptIndex, conceptLimits, docComment, nameTokens, type ConceptMentio
 export { analysisSide, cycles, dependencyEdges, diffFile, entryPoint, fileOf, gitBlobId, graphSide, impactOf, members, orphans,
   removedUsers, reverseIndex, testFile, type Cycle, type EdgeKey, type FileChanges, type FileSide, type ImpactNode, type ImpactOptions,
   type ImpactResult, type ImpactSeed, type ImpactTest, type ImpactUser } from './impact.js';
+export { withExclusions, type TargetProbe } from './excluded.js';
 export { LinkIndex, type IndexedFile } from './link-index.js';
 export { clampLimits, documentPredicate, excludedPath, extensionOf, hiddenPath, loadLinkRules, trimSlashes, type LinkRules } from './rules.js';
 export { derivedSnapshot, SnapshotGraphs, snapshotListing, type GraphSnapshot, type SnapshotGraph, type SnapshotGraphsOptions } from './snapshot-graphs.js';

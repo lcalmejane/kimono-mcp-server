@@ -154,6 +154,17 @@ export class LinkIndex {
   }
 
   /**
+   * Unresolved explicit (non-weak) references of a file, with their candidates: what `node().broken` is made of, plus
+   * the references whose candidates are all excluded by a path rule (`ruled`: hidden, secret, temporary), which `node`
+   * leaves out. Lets a caller with file-system access tell excluded targets from absent ones.
+   */
+  unresolved(file: string): { target: string; candidates: readonly string[]; ruled: boolean }[] {
+    return (this.entries.get(file)?.refs ?? [])
+      .filter(ref => !ref.weak && ref.to.length > 0 && !!ref.to[0] && !this.target(ref))
+      .map(ref => ({ target: ref.to[0]!, candidates: ref.to, ruled: ref.to.every(excludedPath) }));
+  }
+
+  /**
    * Sub-graph centred on `focus`: BFS upstream (backlinks, negative rank) and downstream (links, positive rank),
    * radius `depth`, cap `maxFiles`; the nearest neighbours are kept first.
    */

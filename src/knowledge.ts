@@ -475,9 +475,15 @@ export class AikidoKnowledgeBase {
   }
 
   /** Name, sensitivity, nested .gitignore and config.exclude rules shared by indexing and the structure view. */
-  private hidden(child: Dirent, relativePath: string, rules: Array<{ base: string; rules: Ignore }>): boolean {
-    if (child.name.startsWith('.env') || /(?:\.log|\.tmp|\.sw[po]|~)$/.test(child.name)) return true;
-    if (isSensitiveKnowledgePath(relativePath)) return true;
+  private hidden(child: Pick<Dirent, 'name' | 'isDirectory'>, relativePath: string, rules: Array<{ base: string; rules: Ignore }>): boolean {
+    return this.hiddenReason(child, relativePath, rules) !== undefined;
+  }
+
+  /** Why `hidden` hides a path: `ignored` (.gitignore, .git/info/exclude) or `policy` (secrets, temporary files, config `exclude`). */
+  private hiddenReason(child: Pick<Dirent, 'name' | 'isDirectory'>, relativePath: string,
+    rules: Array<{ base: string; rules: Ignore }>): 'ignored' | 'policy' | undefined {
+    if (child.name.startsWith('.env') || /(?:\.log|\.tmp|\.sw[po]|~)$/.test(child.name)) return 'policy';
+    if (isSensitiveKnowledgePath(relativePath)) return 'policy';
     // A declared nested Git repository is independent: the parent's ignore rules never hide it.
     const declaredRepository = child.isDirectory() && isRepositoryRoot(relativePath, this.config.repositories);
     let ignored = false;
@@ -487,9 +493,75 @@ export class AikidoKnowledgeBase {
       if (decision.ignored) ignored = true;
       else if (decision.unignored) ignored = false;
     }
-    if (ignored) return true;
+    if (ignored) return 'ignored';
     return this.config.exclude.some(pattern => path.posix.matchesGlob(relativePath, pattern) ||
-      child.isDirectory() && path.posix.matchesGlob(`${relativePath}/`, pattern));
+      child.isDirectory() && path.posix.matchesGlob(`${relativePath}/`, pattern)) ? 'policy' : undefined;
+  }
+
+  /**
+   * Probe telling whether a ROOT-relative path exists on disk and, if so, why the corpus leaves it out: `ignored`
+   * (.gitignore, .git/info/exclude), `policy` (secrets, temporary files, config `exclude`/`include`, excluded
+   * directories) or undefined (visible under the Kimono rules). Used by the code graph so that a link to an existing
+   * but excluded target is not reported broken. Safe: a path with `..`, an absolute path, or one whose real path
+   * (symlinks resolved) leaves `root` is reported absent; nothing outside `root` is ever stated. Each answer and each
+   * directory's ignore rules are cached in the probe, so its cost is bounded by the distinct targets asked.
+   */
+  exclusionProbe(root: string = this.root): (file: string) => Promise<{ exists: boolean; reason?: 'ignored' | 'policy' }> {
+    const answers = new Map<string, Promise<{ exists: boolean; reason?: 'ignored' | 'policy' }>>();
+    const layers = new Map<string, Promise<Array<{ base: string; rules: Ignore }>>>();
+    const realRoot = realpath(root).catch(() => undefined);
+    const ownLayers = (base: string, directory: string): Promise<Array<{ base: string; rules: Ignore }>> => {
+      let pending = layers.get(directory);
+      if (!pending) {
+        pending = (async () => {
+          const own: Array<{ base: string; rules: Ignore }> = [];
+          const directoryPath = path.join(base, directory);
+          const isRepository = (!directory || isRepositoryRoot(directory, this.config.repositories))
+            && await lstat(path.join(directoryPath, '.git')).then(info => info.isDirectory(), () => false);
+          if (isRepository) {
+            const text = await readFile(path.join(directoryPath, '.git', 'info', 'exclude')).catch(() => undefined);
+            if (text) own.push({ base: directory, rules: ignore().add(decodeText(text)) });
+          }
+          const gitignore = await readFile(path.join(directoryPath, '.gitignore')).catch(() => undefined);
+          if (gitignore) own.push({ base: directory, rules: ignore().add(decodeText(gitignore)) });
+          return own;
+        })();
+        layers.set(directory, pending);
+      }
+      return pending;
+    };
+    const probe = async (file: string): Promise<{ exists: boolean; reason?: 'ignored' | 'policy' }> => {
+      const parts = file.split('/');
+      if (!file || file.includes('\\') || file.includes('\0') || parts.some(part => !part || part === '.' || part === '..')) return { exists: false };
+      const base = await realRoot;
+      if (!base) return { exists: false };
+      const real = await realpath(path.join(base, ...parts)).catch(() => undefined);
+      if (!real || !real.startsWith(`${base}${path.sep}`)) return { exists: false };
+      const info = await stat(real).catch(() => undefined);
+      if (!info) return { exists: false };
+      let rules: Array<{ base: string; rules: Ignore }> = [];
+      for (let index = 0; index < parts.length; index++) {
+        const directory = parts.slice(0, index).join('/');
+        rules = [...rules, ...await ownLayers(base, directory)];
+        const relativePath = parts.slice(0, index + 1).join('/');
+        const isDirectory = index < parts.length - 1 || info.isDirectory();
+        const child = { name: parts[index]!, isDirectory: () => isDirectory };
+        const reason = this.hiddenReason(child, relativePath, rules);
+        if (reason) return { exists: true, reason };
+        if (isDirectory) {
+          if (this.skippedDirectory(child as Dirent, relativePath, false)) return { exists: true, reason: 'policy' };
+          if (isRepositoryRoot(relativePath, this.config.repositories)) rules = [];
+        }
+      }
+      if (!info.isDirectory() && this.config.include.length
+        && !this.config.include.some(pattern => path.posix.matchesGlob(file, pattern))) return { exists: true, reason: 'policy' };
+      return { exists: true };
+    };
+    return file => {
+      let answer = answers.get(file);
+      if (!answer) { answer = probe(file); answers.set(file, answer); }
+      return answer;
+    };
   }
 
   /** Directories never traversed (build output, caches, spec in aikido mode). */

@@ -1,6 +1,6 @@
 // K4 (plan-kimono-code-graph §4.5): aikido_graph, code outline, snap=symbol, expand=graph, capabilities.
 import { existsSync, readFileSync } from 'node:fs';
-import { chmod, mkdir, mkdtemp, rm, unlink, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, rm, symlink, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -150,6 +150,57 @@ describe('aikido_graph', () => {
     await call('aikido_index', { operation: 'update', mode: 'literal' });
     const broken = await graph({ operation: 'broken' });
     expect(broken).toMatchObject({ root: '', nodes: [{ path: 'docs/index.md', broken: ['docs/missing.md'] }], truncated: false });
+  });
+
+  it('reports existing but excluded link targets apart from broken ones', async () => {
+    knowledge = new AikidoKnowledgeBase(root, false, corpusConfig({ mode: 'rag', exclude: ['drafts/**'] }));
+    await knowledge.initialize();
+    await write('drafts/plan.md', '# Plan\n');
+    await write('ignored/notes.md', '# Notes\n');
+    const outside = path.join(path.dirname(root), 'outside.md');
+    await writeFile(outside, '# Outside\n');
+    await symlink(outside, path.join(root, 'docs/escape.md'));
+    await write('docs/index.md', ['# Docs', '[b](../src/b.ts)', '[ignored](../ignored/notes.md)', '[ignored dir](../ignored)',
+      '[policy](../drafts/plan.md)', '[hidden](../.github/ci.yml)', '[gone](missing.md)', '[escape](../../outside.md)',
+      '[symlink](escape.md)', ''].join('\n'));
+    await write('docs/only.md', '# Only\n[ignored](../ignored/out.ts)\n');
+    await knowledge.refresh();
+    const broken = await graph({ operation: 'broken' });
+    expect(valid('excludedTarget', broken.nodes[0].excluded[0])).toBe('');
+    expect(broken.nodes).toEqual([{ path: 'docs/index.md', links: ['src/b.ts'], backlinks: [],
+      // `../../outside.md` leaves ROOT: in neither list; the symlink escaping ROOT is broken, never said to exist.
+      broken: ['docs/escape.md', 'docs/missing.md'],
+      excluded: [
+        { path: '.github/ci.yml', reason: 'hidden' },
+        { path: 'drafts/plan.md', reason: 'policy' },
+        { path: 'ignored', reason: 'ignored' },
+        { path: 'ignored/notes.md', reason: 'ignored' },
+      ] }]);
+    expect(broken.excluded).toEqual([{ path: 'docs/only.md', excluded: [{ path: 'ignored/out.ts', reason: 'ignored' }] }]);
+    expect(broken.truncated).toBe(false);
+    // tree and focus carry the same split; a node without excluded target keeps the exact tatami-views form.
+    const tree = await graph({ operation: 'tree', path: 'docs' });
+    const index = tree.nodes.find((node: { path: string }) => node.path === 'docs/index.md');
+    expect(index.broken).toEqual(['docs/escape.md', 'docs/missing.md']);
+    expect(index.excluded).toHaveLength(4);
+    for (const node of tree.nodes) expect(valid('graphNode', node)).toBe('');
+    const focus = await graph({ operation: 'focus', path: 'docs/only.md' });
+    expect(focus.nodes[0]).toMatchObject({ path: 'docs/only.md', broken: [], excluded: [{ path: 'ignored/out.ts', reason: 'ignored' }] });
+    expect(valid('focusNode', focus.nodes[0])).toBe('');
+    expect('excluded' in (await graph({ operation: 'tree', path: 'src' })).nodes[0]).toBe(false);
+  });
+
+  it('probes link targets safely: no path outside ROOT is ever said to exist', async () => {
+    const outside = path.join(path.dirname(root), 'secret.md');
+    await writeFile(outside, '# Secret\n');
+    await symlink(outside, path.join(root, 'docs/out.md'));
+    await symlink(path.dirname(root), path.join(root, 'up'));
+    const probe = knowledge.exclusionProbe();
+    for (const target of ['../secret.md', 'docs/../../secret.md', outside, 'docs/out.md', 'up/secret.md', '', 'docs//index.md', 'docs\\index.md'])
+      expect(await probe(target), target).toEqual({ exists: false });
+    expect(await probe('ignored/out.ts')).toEqual({ exists: true, reason: 'ignored' });
+    expect(await probe('src/b.ts')).toEqual({ exists: true });
+    expect(await probe('src/none.ts')).toEqual({ exists: false });
   });
 
   it('respects Kimono exclusions: hidden, secret and ignored files never appear', async () => {

@@ -422,11 +422,40 @@
           "items": {
             "$ref": "#/$defs/path"
           }
+        },
+        "excluded": {
+          "type": "array",
+          "description": "Kimono addition (optional, set only when not empty): unresolved explicit references whose target exists but stays out of the corpus, so it is not reported in broken. Sorted by path, distinct.",
+          "items": {
+            "$ref": "#/$defs/excludedTarget"
+          }
+        }
+      }
+    },
+    "excludedTarget": {
+      "type": "object",
+      "description": "Unresolved link target out of the corpus. reason: ignored (.gitignore, .git/info/exclude), policy (secrets, temporary files, config exclude/include, excluded directories), hidden (a '.' segment), snapshot (exists and visible but outside the snapshot, e.g. narrowed by paths). hidden and path-rule policy targets are never probed on disk; the others exist under ROOT (symlinks resolved, never outside ROOT).",
+      "required": [
+        "path",
+        "reason"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "$ref": "#/$defs/path"
+        },
+        "reason": {
+          "enum": [
+            "ignored",
+            "policy",
+            "hidden",
+            "snapshot"
+          ]
         }
       }
     },
     "graphNode": {
-      "description": "tatami-views GraphNode. links: resolved targets (files or directories without home page); backlinks: sources; broken: first candidate of unresolved explicit references. All sorted, distinct.",
+      "description": "tatami-views GraphNode. links: resolved targets (files or directories without home page); backlinks: sources; broken: first candidate of unresolved explicit references whose target is absent (Kimono moves existing but excluded targets to the optional excluded list). All sorted, distinct.",
       "type": "object",
       "allOf": [
         {

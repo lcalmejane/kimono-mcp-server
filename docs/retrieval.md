@@ -351,7 +351,7 @@ hidden, secret and ignored files are never nodes, links or backlinks.
 | `find` | `query`, `limit` (or `maxFiles`, default 20) | tatami-views `searchResult`: a bare `[{path,name}]` array |
 | `links` | `path`: file, `dir/` or `file#Symbol` | `{path, edges, truncated}`: typed outgoing edges |
 | `backlinks` | `path` | `{path, edges, truncated}`: typed incoming edges (a file includes its symbols) |
-| `broken` | `path` (folder) | `{root, nodes, truncated}`: files with broken references |
+| `broken` | `path` (folder) | `{root, nodes, excluded?, truncated}`: files with broken references; `excluded` lists files whose only unresolved links point to excluded targets |
 | `impact` | `path`, `depth`, `maxFiles`; `since` | `{target, nodes:[{id,depth,edge,weak?}], tests:[{path,depth,weak?}], sure, truncated, limits}`: who depends on it, and the test files reached |
 | `orphans` | `path` (folder), `type`, `maxFiles` | `{root, nodes, total, truncated, limits}`: document files nothing references, entry points excepted |
 | `cycles` | `path` (folder), `edge` (default `imports`), `maxFiles` | `{root, cycles:[{size,files,path}], total, truncated, limits}`: dependency cycles between files |
@@ -366,6 +366,20 @@ edge (a call matched by name only, a mention) always carries `weak: true` and is
 never counted as sure: `impact` flags the nodes reached through one with `weak`
 and counts the others in `sure`. Concept answers are hints from name matching,
 not proof.
+
+Broken and excluded targets: `broken` keeps only targets that are really absent.
+An unresolved explicit link whose target exists on disk but stays out of the
+corpus moves to an optional `excluded` list on the node (`tree`, `focus`,
+`broken`), as `{path, reason}`: `ignored` (.gitignore, `.git/info/exclude`),
+`policy` (secrets, temporary files, config `exclude`/`include`, excluded
+directories such as `node_modules/`), `hidden` (a `.` segment) or `snapshot`
+(exists and visible, but outside the snapshot, e.g. narrowed by `paths`).
+`hidden` and path-rule `policy` targets are never looked up on disk. The others
+are checked on the snapshot's source tree (the work view's worktree, else ROOT):
+symlinks are resolved and a path that leaves ROOT is never said to exist, so a
+symlink escaping ROOT stays broken; a link written with `..` past ROOT is in
+neither list. Answers are cached per snapshot. `excluded` is set only when not
+empty, so the tatami-views forms are unchanged otherwise.
 
 `impact` with `since` (an earlier `snapshotId` still open or cached, or a git
 revision: branch, tag, commit, `HEAD~n`) reports what changed and its impact:

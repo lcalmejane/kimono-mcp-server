@@ -45,7 +45,14 @@ export type FocusLimits = GraphLimits;
 export const defaultLimits: Readonly<GraphLimits> = Object.freeze({ depth: 2, maxFiles: 100 });
 export const defaultFocusLimits: Readonly<FocusLimits> = Object.freeze({ depth: 2, maxFiles: 50 });
 
-export interface GraphNode { path: string; links: string[]; backlinks: string[]; broken: string[] }
+export interface GraphNode { path: string; links: string[]; backlinks: string[]; broken: string[]; excluded?: ExcludedTarget[] }
+/**
+ * Unresolved link whose target is out of the corpus rather than absent (Kimono addition, never in tatami-views forms
+ * built by `LinkIndex`): `ignored` (.gitignore, .git/info/exclude), `policy` (secrets, temporary files, config
+ * exclude/include, excluded directories), `hidden` (a `.` segment), `snapshot` (exists, visible, but outside the
+ * snapshot, e.g. narrowed by `paths`). `hidden` and path-rule `policy` targets are never probed on disk.
+ */
+export interface ExcludedTarget { path: string; reason: 'ignored' | 'policy' | 'hidden' | 'snapshot' }
 export interface FocusNode extends GraphNode { rank: number }
 export interface GraphResult { root: string; directories: string[]; nodes: GraphNode[]; truncated: boolean; limits: GraphLimits }
 export interface FocusResult { focus: string; nodes: FocusNode[]; truncated: boolean; limits: FocusLimits }

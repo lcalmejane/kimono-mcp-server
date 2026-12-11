@@ -9,8 +9,8 @@ import { analyzeFiles } from './semantic.js';
 import type { KnowledgeSnapshot } from './snapshots.js';
 import {
   clampLimits, CodeGraph, ConceptIndex, cycles, defaultFocusLimits, defaultLimits, documentPredicate, fileOf, impactOf, loadLinkRules,
-  members, orphans, reverseIndex, SnapshotGraphs, trimSlashes, type CodeSymbol, type EdgeType, type FileAnalysis, type FileAnalysisSource,
-  type GraphChange, type GraphNode, type GraphSnapshot, type TypedEdge,
+  members, orphans, reverseIndex, SnapshotGraphs, trimSlashes, withExclusions, type CodeSymbol, type EdgeType, type FileAnalysis, type FileAnalysisSource,
+  type GraphChange, type GraphNode, type GraphSnapshot, type TargetProbe, type TypedEdge,
 } from './graph/index.js';
 import { changesSince } from './graph/since.js';
 import { startWatch, type Watcher } from './watch.js';
@@ -175,6 +175,8 @@ export class GraphTools {
   private watcher?: Watcher;
   /** Corpus of each snapshot whose graph feeds the ranking centrality (setBacklinkLookup), to clear it on release. */
   private readonly rankedCorpora = new Map<string, AikidoKnowledgeBase>();
+  /** Per snapshot: existence and exclusion of unresolved link targets, probed on the source tree (cached, bounded). */
+  private readonly probes = new Map<string, TargetProbe>();
 
   constructor(private readonly knowledge: AikidoKnowledgeBase) {
     this.graphs = new SnapshotGraphs({
@@ -214,6 +216,7 @@ export class GraphTools {
   /** Forgets the graph of a closed snapshot (src/snapshots.ts dispose), and its backlink counts once no snapshot shares them. */
   release(snapshotId: string): void {
     this.graphs.release(snapshotId);
+    this.probes.delete(snapshotId);
     const corpus = this.rankedCorpora.get(snapshotId);
     this.rankedCorpora.delete(snapshotId);
     if (corpus && ![...this.rankedCorpora.values()].includes(corpus)) setBacklinkLookup(corpus, undefined);
@@ -255,6 +258,16 @@ export class GraphTools {
     for (const file of visible) listing.add(file);
     this.lastListing = listing;
     await this.graphs.advance(changes, new KnowledgeAnalysisSource(this.knowledge, () => [...listing]));
+  }
+
+  /**
+   * Target probe of a snapshot: the snapshot corpus holds only extracted texts, so existence and ignore rules are
+   * read on its source tree (the task worktree of a work view, else the live ROOT). One probe, one cache per snapshot.
+   */
+  private probeFor(snapshot: KnowledgeSnapshot): TargetProbe {
+    let probe = this.probes.get(snapshot.snapshotId);
+    if (!probe) { probe = this.knowledge.exclusionProbe(snapshot.workRoot ?? this.knowledge.root); this.probes.set(snapshot.snapshotId, probe); }
+    return probe;
   }
 
   /** Symbols and neighbours for `aikido_file` outline and `aikido_search` snap/expand on one snapshot. */
@@ -322,8 +335,10 @@ export class GraphTools {
       const result = operation === 'tree'
         ? graph.tree(target ?? '', clampLimits({ depth, maxFiles }, defaultLimits))
         : graph.focus(target ?? graph.defaultFocus('') ?? '', clampLimits({ depth, maxFiles }, defaultFocusLimits));
-      if (typeFilter === undefined && !edges) return JSON.stringify(result);
-      const nodes = (result.nodes as GraphNode[]).filter(node => typed(node.path));
+      // Unresolved links whose target exists but is out of the corpus leave `broken` for `excluded`.
+      const split = await withExclusions(graph, result.nodes as GraphNode[], this.probeFor(snapshot));
+      if (typeFilter === undefined && !edges) return JSON.stringify({ ...result, nodes: split });
+      const nodes = split.filter(node => typed(node.path));
       const kept = new Set(nodes.map(node => node.path));
       const reverse = edges && reverseIndex(graph);
       const listed = (items: string[]) => [...new Set(items)].filter(item => typeFilter === undefined || kept.has(item)).sort();
@@ -341,8 +356,17 @@ export class GraphTools {
     }
     if (operation === 'broken') {
       const limit = maxFiles ?? defaultLimits.maxFiles;
-      const nodes = graph.broken(target ?? '').filter(node => typed(node.path));
-      return JSON.stringify({ root: trimSlashes(target ?? ''), nodes: nodes.slice(0, limit), truncated: nodes.length > limit });
+      const root = trimSlashes(target ?? '');
+      const candidates = graph.files().filter(file => (!root || file === root || file.startsWith(`${root}/`)) && typed(file)
+        && graph.links.unresolved(file).length > 0).map(file => graph.node(file));
+      const split = await withExclusions(graph, candidates, this.probeFor(snapshot));
+      // `nodes`: files with really absent targets (and their excluded ones); `excluded`: files whose only unresolved
+      // targets exist but are out of the corpus (ignored, policy, hidden, outside the snapshot).
+      const nodes = split.filter(node => node.broken.length);
+      const excluded = split.filter(node => !node.broken.length && node.excluded?.length)
+        .map(node => ({ path: node.path, excluded: node.excluded! }));
+      return JSON.stringify({ root, nodes: nodes.slice(0, limit), ...(excluded.length ? { excluded: excluded.slice(0, limit) } : {}),
+        truncated: nodes.length > limit || excluded.length > limit });
     }
     if (operation === 'concept') {
       if (!query?.trim()) throw new Error('concept requires query');

@@ -376,7 +376,7 @@ liens ni des rétroliens.
 | `find` | `query`, `limit` (ou `maxFiles`, 20 par défaut) | `searchResult` de tatami-views : un tableau nu `[{path,name}]` |
 | `links` | `path` : fichier, `dossier/` ou `fichier#Symbole` | `{path, edges, truncated}` : arêtes sortantes typées |
 | `backlinks` | `path` | `{path, edges, truncated}` : arêtes entrantes typées (un fichier inclut ses symboles) |
-| `broken` | `path` (dossier) | `{root, nodes, truncated}` : fichiers aux références cassées |
+| `broken` | `path` (dossier) | `{root, nodes, excluded?, truncated}` : fichiers aux références cassées ; `excluded` liste les fichiers dont les seuls liens non résolus visent des cibles exclues |
 | `impact` | `path`, `depth`, `maxFiles` ; `since` | `{target, nodes:[{id,depth,edge,weak?}], tests:[{path,depth,weak?}], sure, truncated, limits}` : qui en dépend, et les fichiers de test atteints |
 | `orphans` | `path` (dossier), `type`, `maxFiles` | `{root, nodes, total, truncated, limits}` : documents que rien ne référence, points d'entrée exceptés |
 | `cycles` | `path` (dossier), `edge` (défaut `imports`), `maxFiles` | `{root, cycles:[{size,files,path}], total, truncated, limits}` : cycles de dépendances entre fichiers |
@@ -392,6 +392,22 @@ reconnu par son seul nom, mention) porte toujours `weak: true` et ne compte jama
 comme sûre : `impact` marque `weak` les nœuds atteints par l'une d'elles et compte
 les autres dans `sure`. Les réponses `concept` sont des indices tirés des noms,
 pas des preuves.
+
+Cibles cassées et cibles exclues : `broken` ne garde que les cibles réellement
+absentes. Un lien explicite non résolu dont la cible existe sur le disque mais
+reste hors du corpus passe dans une liste facultative `excluded` du nœud
+(`tree`, `focus`, `broken`), sous la forme `{path, reason}` : `ignored`
+(.gitignore, `.git/info/exclude`), `policy` (secrets, fichiers temporaires,
+`exclude`/`include` de la configuration, dossiers exclus comme `node_modules/`),
+`hidden` (un segment commençant par `.`) ou `snapshot` (existe et visible, mais
+hors du snapshot, par exemple restreint par `paths`). Les cibles `hidden` et
+`policy` par règle de chemin ne sont jamais cherchées sur le disque. Les autres
+sont vérifiées sur l'arbre source du snapshot (le worktree d'une vue de travail,
+sinon ROOT) : les liens symboliques sont résolus et un chemin qui sort de ROOT
+n'est jamais déclaré existant, donc un lien symbolique qui s'échappe de ROOT
+reste cassé ; un lien écrit avec `..` au-delà de ROOT n'est dans aucune des deux
+listes. Les réponses sont mises en cache par snapshot. `excluded` n'est présent
+que s'il n'est pas vide : les formes tatami-views restent inchangées sinon.
 
 `impact` avec `since` (un `snapshotId` antérieur encore ouvert ou en cache, ou
 une révision git : branche, tag, commit, `HEAD~n`) dit ce qui a changé et ce que
