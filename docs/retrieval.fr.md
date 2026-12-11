@@ -274,9 +274,13 @@ par défaut** et Kimono n'inclut aucun modèle de reranking.
   `aikido_models install` (`model: "rerank"` ou `"bge-reranker-v2-m3"`,
   `confirmed: true`) ; les fichiers sont vérifiés par taille et SHA-256 figés.
   Un reranker n'est pas un modèle d'embedding : il n'apparaît jamais dans les
-  politiques d'embedding.
-- **Activation.** `KIMONO_SEMANTIC_RERANK=true` pour toutes les recherches
-  `text`, `semantic` et `hybrid` du serveur (`false` ou absente : désactivé).
+  politiques d'embedding. `aikido_models status` les liste sous `rerankers`,
+  avec licence, fiche du modèle, taille de téléchargement et état installé.
+- **Activation.** `"rerank": true` sur un `aikido_search` (`text`, `semantic`
+  ou `hybrid` avec une `query` ; refusé avec `literal`, `regex` ou un
+  `vector`), ou `KIMONO_SEMANTIC_RERANK=true` pour toutes ces recherches du
+  serveur (`false` ou absente : désactivé). L'option de la recherche l'emporte
+  sur la variable, dans les deux sens.
 - **Garde-fous.** Seuls les 20 premiers passages D0 sont évalués
   (`KIMONO_SEMANTIC_RERANK_CANDIDATES`, 1 à 20) ; chaque passage est son chemin
   et son extrait coupés à 128 tokens (`KIMONO_SEMANTIC_RERANK_TOKENS`, 16 à
@@ -290,11 +294,20 @@ par défaut** et Kimono n'inclut aucun modèle de reranking.
   réappliquée. Le cross-encoder seul classait le code moins bien que D0. Avec
   `detail=locations`, `scoreDetails` donne `rerank` (score du cross-encoder, 0
   à 1), `rerankRank`, `d0` et `d0Rank`.
+- **Ce que dit la réponse.** À tous les niveaux de détail, `rerank` donne
+  `status` (`applied`, `model-missing`, `timeout`, `busy`, `error`,
+  `skipped`), `model`, `ms`, et soit `candidates` et `firstFromRank` (rang D0
+  du passage désormais premier), soit `order: "D0"` avec une `reason`. Il est
+  absent quand le reranker n'a pas été demandé.
 - **Jamais d'échec.** Modèle absent, erreur du processus ou budget dépassé :
-  l'ordre D0 est renvoyé tel quel et les avertissements de la requête le disent
-  (`Reranker model-missing: D0 order kept (install: …)`, `Reranker timeout`…).
+  l'ordre D0 est renvoyé tel quel et `rerank` dit pourquoi
+  (`reason: "install: aikido_models install …"`, `budget 2500 ms exceeded`…).
   La première recherche après le démarrage charge aussi le modèle et dépasse
   en général le budget.
+- **Cache.** Les recherches de snapshot sont mises en cache par réglage du
+  reranker (activé ou non, modèle, garde-fous). Un résultat dégradé (délai
+  dépassé, modèle absent, file pleine, erreur) n'est jamais mis en cache : la
+  recherche identique suivante retente le reranker.
 - **Valeur mesurée.** Sur le benchmark code-graph (`benchmarks/results/code-graph-k9.md`),
   aucun gain réel au rang 1 sur le code : hit@1 10 → 9 (text), 17 → 16
   (semantic), 15 → 16 (hybrid) sur 28, l'anglais perdant 1 à 3 cas par mode.
@@ -302,7 +315,9 @@ par défaut** et Kimono n'inclut aucun modèle de reranking.
   EnterpriseRAG semantic 1 → 3 sur 29. Coût : +550 à 750 ms médians par
   recherche sur CPU (p95 0,8 s sur le code, 1,9 s sur de longs documents),
   environ 1,5 Go de RAM. À activer pour un corpus en français ou de prose, pas
-  pour du code.
+  pour du code. Rejouer avec `scripts/bench-code-graph.mjs --rerank --warmup` :
+  il ajoute la latence p95 et la présence d'un fichier attendu dans le lot
+  reclassé.
 
 ## Lire les passages sélectionnés
 

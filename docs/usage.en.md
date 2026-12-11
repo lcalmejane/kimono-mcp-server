@@ -69,6 +69,11 @@ reached, changes `since` a snapshot or a git revision, orphans, import cycles,
 To get context in one call, `aikido_search` with `pack: true` returns the
 relevant symbols, their signatures and text, callers and callees and file
 neighbours within `maxBytes` ([pack](retrieval.md#one-call-context-pack)).
+`rerank: true` asks an optional cross-encoder to reorder the first 20 hits of a
+`text`, `semantic` or `hybrid` search; the model is downloaded once with
+`aikido_models install`, and the response's `rerank` says whether it was applied
+([reranker](retrieval.md#optional-reranker-d2); useful on French or prose, not
+on code).
 
 ## Project structure
 
