@@ -3,6 +3,7 @@ mod grammars;
 use embsearch_core::{Database, Embedder, Metric, ModelSpec};
 mod device;
 mod model;
+mod rerank;
 mod resources;
 use model::load_embedder;
 use resources::Runtime;
@@ -1586,6 +1587,13 @@ fn main() {
                 return Err("Unexpected worker arguments".into());
             }
             return run_worker(PathBuf::from(model));
+        }
+        if first == "--rerank" {
+            let model = args.next().ok_or("Expected a reranker model directory")?;
+            if args.next().is_some() {
+                return Err("Unexpected reranker arguments".into());
+            }
+            return rerank::run(PathBuf::from(model));
         }
         let path = first;
         if path == "--benchmark" {
