@@ -76,7 +76,7 @@ try {
   await writeFile(path.join(knowledge, '.aikido/index.md'), '# Knowledge\n\nKimono integration distribution evidence.\n');
   let provider;
   // Distribution checks validate the portable CPU engine, not host GPU startup benchmarks.
-  const settings = { corpusMode: 'aikido', embeddingPolicy: 'e5', semanticDevice: 'cpu' };
+  const settings = { corpusMode: 'aikido', embeddingPolicy: 'e5', semanticDevice: 'cpu', tools: 'full' };
   const noop = () => ({ dispose() {} });
   const uri = file => ({ scheme: 'file', fsPath: file });
   const vscode = {
