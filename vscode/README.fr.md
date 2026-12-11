@@ -74,9 +74,13 @@ Le mode par défaut est `rag` et le dossier ouvert est le projet indexé :
 | `kimono.repositories` | `[]` | Par dossier : dépôts Git imbriqués (`path`, `name`, `gitUrl`, `branch` facultatifs) indexés avec leur propre `.gitignore`, même si le parent les ignore. |
 | `kimono.semanticDevice` | `auto` | Comparer le CPU aux fournisseurs CUDA/CoreML disponibles une fois par session, ou imposer un fournisseur. |
 | `kimono.logLevel` | `error` | Activer `debug` uniquement pour un diagnostic ; Kimono ne crée aucun fichier de traces. L'hôte gère la conservation de stderr. |
+| `kimono.tools` | `agent` | Profil d'outils des serveurs déclarés aux agents (liste MCP de VS Code, `.mcp.json` écrit par Autoconfig, `x-kimono-tools` en mode distant). Choisir `full` pour lister tous les outils ; le panneau garde toujours `full`. |
+| `kimono.watch` | `true` | Met à jour le graphe des seuls fichiers modifiés. À désactiver sur un très grand système de fichiers ou un disque lent. |
 
 Utiliser **Kimono: Open Management Panel** pour configurer le corpus, vérifier
-l'état de l'index et lancer un test de recherche. Le mode RAG local n'exige
+l'état de l'index, lancer un test de recherche et parcourir le graphe des
+fichiers (centré sur un fichier, le fichier ouvert ou un résultat de recherche ;
+recherche par nom ; « graphe indisponible » sur un serveur ancien). Le mode RAG local n'exige
 aucune structure particulière. Le mode optionnel AI-KIDO nécessite
 `.aikido/index.md` ou `index.md`.
 
