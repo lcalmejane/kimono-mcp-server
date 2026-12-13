@@ -6,7 +6,8 @@ Kimono propose deux modes de corpus via MCP :
 
 - **RAG** est le mode par défaut pour le code source et la documentation de
   tout projet pris en charge. Il indexe localement les fichiers éligibles et
-  fournit une recherche en lecture seule.
+  fournit la recherche, ainsi qu'une collaboration explicite sur les mêmes
+  fichiers texte.
 - **AI-KIDO** s'adresse à une base de connaissances contenant
   `.aikido/index.md` ou `index.md`. Il ajoute la découverte des connaissances,
   l'activation explicite des consignes et les opérations de collaboration
@@ -140,6 +141,15 @@ Pour travailler sur plusieurs copies d'une base AI-KIDO,
 de lecture d'une révision et de publication. Vérifier la version partagée avant
 les modifications, examiner les conflits et ne publier qu'avec la version
 attendue. La collaboration n'effectue aucun commit ni push Git.
+
+La collaboration couvre les fichiers de l'index : tout fichier texte UTF-8
+accepté par la configuration du corpus (`extensions`, `filenames` ; liste RAG
+comprise), hors chemins sensibles et originaux Office/PDF. Les manifestes n'ont
+aucun plafond global de fichiers ou d'octets ; chaque fichier est borné par
+`maxFileBytes` du corpus (indiqué dans `limits.perFileBytes`). `compare` pagine
+avec `offset`/`limit` (100 par page). Pour un gros lot de changements, appeler
+`stage` plusieurs fois, puis `sync` sans `changes` pour tout publier en une
+révision.
 
 ### Synchronisation automatique des deltas
 

@@ -1,6 +1,7 @@
 import { corpusConfig } from '../src/corpus-config.js';
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { tmpdir } from 'node:os';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AikidoKnowledgeBase } from '../src/knowledge.js';
 import { runtimeFor } from '../src/runtime-tools.js';
@@ -150,4 +151,83 @@ describe('replica: per-user overlay synchronized into the shared ROOT', () => {
     await expect(call({ operation: 'stage', owner: 'alice' })).rejects.toThrow('at least one change');
     await expect(call({ operation: 'overlay', owner: 'alice', bogus: 1 })).rejects.toThrow('Unknown');
   });
+});
+
+describe('replica on a RAG code project: collaboration covers the files the index covers', () => {
+  // Outside the repository (system temp dir) so editors and watchers do not scan the generated project.
+  async function ragFixture(generated = 0) {
+    const base = await mkdtemp(path.join(tmpdir(), 'kimono-delta-rag-test-'));
+    directories.push(base);
+    const root = path.join(base, 'project');
+    const workspace = path.join(base, 'user-workspace');
+    await mkdir(workspace, { recursive: true });
+    const write = async (file: string, content: string | Buffer) => {
+      await mkdir(path.dirname(path.join(root, file)), { recursive: true });
+      await writeFile(path.join(root, file), content);
+    };
+    vi.stubEnv('KIMONO_CACHE_DIR', path.join(base, 'cache'));
+    vi.stubEnv('FGR_BIN', 'fgr-test');
+    await write('src/App.tsx', 'export const App = () => <main/>;\n');
+    await write('styles/app.css', 'main { color: red; }\n');
+    await write('public/index.html', '<!doctype html><title>x</title>\n');
+    await write('spec/api.go', 'package api\n');
+    await write('src/big.ts', `export const big = '${'x'.repeat(300 * 1024)}';\n`);
+    await write('logo.png', Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 0, 1, 2]));
+    await write('legacy.txt', Buffer.from([0x63, 0x61, 0x66, 0xe9, 0x0a])); // windows-1252, not UTF-8
+    await write('.env', 'TOKEN=secret\n');
+    for (let index = 0; index < generated; index++) await write(`src/gen/f${index}.ts`, `export const v${index} = ${index};\n`);
+    const knowledge = new AikidoKnowledgeBase(root, false, corpusConfig({ mode: 'rag' }));
+    await knowledge.initialize();
+    const runtime = runtimeFor(knowledge);
+    const call = async (input: Record<string, unknown>) =>
+      JSON.parse(await runtime.call('aikido_collaboration', { clientRoot: workspace, ...input }));
+    const plain = async (input: Record<string, unknown>) => JSON.parse(await runtime.call('aikido_collaboration', input));
+    return { root, call, plain };
+  }
+
+  it('lists every indexed UTF-8 text file without a global cap, and leaves binary, non-UTF-8 and secret files out', async () => {
+    const { plain } = await ragFixture(2_100);
+    const status = await plain({ operation: 'status' });
+    const files = Object.keys(status.localManifest);
+    expect(files).toEqual(expect.arrayContaining(['src/App.tsx', 'styles/app.css', 'public/index.html', 'spec/api.go', 'src/big.ts']));
+    expect(files).toHaveLength(2_105);
+    for (const excluded of ['logo.png', 'legacy.txt', '.env']) expect(files).not.toContain(excluded);
+    expect(status.limits).toEqual({ perFileBytes: 4 * 1024 * 1024, pageSize: 100 });
+    const page = await plain({ operation: 'compare', offset: 2_000, limit: 100 });
+    expect(page.manifestCount).toBe(2_105);
+    expect(Object.keys(page.manifestPage)).toHaveLength(100);
+  }, 60_000);
+
+  it('syncs .tsx, .css and .html changes into ROOT, writing only the changed files', async () => {
+    const { root, call } = await ragFixture(10);
+    const untouched = path.join(root, 'src/gen/f7.ts');
+    const before = (await import('node:fs/promises')).stat(untouched);
+    const result = await call({ operation: 'sync', owner: 'alice', changes: [
+      { path: 'src/App.tsx', content: 'export const App = () => <main>v2</main>;\n' },
+      { path: 'src/components/Button.tsx', content: 'export const Button = () => <button/>;\n' },
+      { path: 'public/index.html', content: '<!doctype html><title>v2</title>\n' },
+      { path: 'styles/app.css', content: null },
+    ] });
+    expect(result.published.sort()).toEqual(['public/index.html', 'src/App.tsx', 'src/components/Button.tsx', 'styles/app.css']);
+    expect(await readFile(path.join(root, 'src/App.tsx'), 'utf8')).toContain('v2');
+    expect(await readFile(path.join(root, 'src/components/Button.tsx'), 'utf8')).toContain('button');
+    await expect(readFile(path.join(root, 'styles/app.css'))).rejects.toThrow();
+    expect(await readFile(path.join(root, 'logo.png'))).toEqual(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 0, 1, 2]));
+    expect(await readFile(path.join(root, 'legacy.txt'))).toEqual(Buffer.from([0x63, 0x61, 0x66, 0xe9, 0x0a]));
+    expect((await (await import('node:fs/promises')).stat(untouched)).mtimeMs).toBe((await before).mtimeMs);
+    await expect(call({ operation: 'stage', owner: 'alice', changes: [{ path: 'logo.png', content: 'x' }] })).rejects.toThrow('ineligible');
+    await expect(call({ operation: 'stage', owner: 'alice', changes: [{ path: 'docs/a.pdf', content: 'x' }] })).rejects.toThrow('ineligible');
+  }, 60_000);
+
+  it('pages a large change set through repeated stage calls, then publishes it in one sync', async () => {
+    const { root, call } = await ragFixture();
+    for (let batch = 0; batch < 3; batch++) {
+      const changes = Array.from({ length: 50 }, (_, index) => ({ path: `src/new/b${batch}-${index}.ts`, content: `export const n = ${index};\n` }));
+      expect((await call({ operation: 'stage', owner: 'alice', changes })).staged).toHaveLength(50);
+    }
+    const result = await call({ operation: 'sync', owner: 'alice' });
+    expect(result.published).toHaveLength(150);
+    expect(result.remaining).toEqual([]);
+    expect(await readFile(path.join(root, 'src/new/b2-49.ts'), 'utf8')).toBe('export const n = 49;\n');
+  }, 60_000);
 });

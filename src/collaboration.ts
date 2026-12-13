@@ -1,16 +1,14 @@
-import { mkdir, open, readFile, rm } from 'node:fs/promises';
+import { access, mkdir, open, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import type { AikidoKnowledgeBase } from './knowledge.js';
-import { isKnowledgeFile } from './knowledge.js';
 import { synchronizeKnowledgeRoot } from './remote-sync.js';
 import { detectSyncMode, type SyncModeResult } from './sync-mode.js';
 import { UserOverlay, validateOwner, type OverlayChange, type OverlayItem } from './overlay.js';
 import {
-  MAX_FILES, MAX_FILE_BYTES, MAX_TOTAL_BYTES, comparePath, isMissing, isRecord, sha256, validatePath, writeAtomic,
+  comparePath, isMissing, isRecord, sha256, validatePath, validateStoredPath, writeAtomic, type CollaborationConfig,
 } from './collab-util.js';
 
 const MAX_PAGE_SIZE = 100;
-const MAX_PUBLISH_REQUEST_BYTES = 512 * 1024;
 
 type Manifest = Record<string, string>;
 interface Revision {
@@ -41,7 +39,7 @@ interface RootConflict {
   sharedHash: string | null;
 }
 interface RefreshResult {
-  local: Awaited<ReturnType<KnowledgeCollaboration['localManifest']>>;
+  local: { manifest: Manifest };
   shared: Revision;
   rootConflicts: RootConflict[];
 }
@@ -53,6 +51,15 @@ export class KnowledgeCollaboration {
   constructor(private readonly knowledge: AikidoKnowledgeBase) {
     this.directory = path.join(knowledge.searchIndex.directory, 'collaboration');
     this.blobs = path.join(this.directory, 'blobs');
+  }
+
+  private get config(): CollaborationConfig { return this.knowledge.config; }
+
+  private checkPath(value: unknown): string { return validatePath(value, this.config); }
+
+  /** No global caps: the corpus config bounds files; requests page through `limit`/`offset` and repeated stage calls. */
+  private limits() {
+    return { perFileBytes: this.config.maxFileBytes, pageSize: MAX_PAGE_SIZE };
   }
 
   async call(input: Record<string, unknown>): Promise<Record<string, unknown>> {
@@ -69,13 +76,15 @@ export class KnowledgeCollaboration {
           'If the client edits the exact configured local ROOT (verified embedded stdio only), do not reconcile or publish a replica: call aikido_index update after edits. Never infer same-directory access for HTTP or another remote MCP endpoint.',
           'Collaboration revisions never mutate ROOT or an existing research snapshot. After shared-directory edits, update indexes and begin a new aikido_snapshot to see the changes; an existing snapshot remains pinned.',
           'Replica workflow without manual manifests: mode detects same-root vs replica; sync stages optional changes in your per-user overlay, drops what the shared ROOT already contains, publishes the rest and reports conflicts (resolve only with explicit local/shared choices). In same-root, stage/sync write nothing and only reindex.',
+          'Collaboration carries every UTF-8 text file the index accepts (corpus extensions and filenames), except sensitive paths and Office/PDF originals; binary files travel by another channel.',
+          'Large change sets: page them by calling stage several times (each call adds to your overlay), then call sync without changes to publish everything in one revision.',
         ],
         modes: {
           sharedDirectory: 'Embedded stdio with verified access to this exact ROOT: edit files with client tools, then call aikido_index update. No pull/publish or replica conflict workflow.',
           personalReplica: 'Any remote endpoint or separate workspace: use status, compare, read and explicit publish. Maintain baseVersion in the client.',
         },
         model: 'base, local and shared are distinct versions; publish uses an optimistic shared-version guard and explicit conflict resolutions, then synchronizes the merged documents into the configured shared ROOT.',
-        limits: { files: MAX_FILES, perFileBytes: MAX_FILE_BYTES, totalBytes: MAX_TOTAL_BYTES, pageSize: MAX_PAGE_SIZE },
+        limits: this.limits(),
       };
     }
     if (operation === 'status') {
@@ -91,16 +100,16 @@ export class KnowledgeCollaboration {
         requestedRevision: { version: requestedRevision.version, manifest: requestedRevision.manifest },
         revisionIsCurrent: requestedRevision.version === shared.version,
         rootConflicts,
-        limits: { files: MAX_FILES, perFileBytes: MAX_FILE_BYTES, totalBytes: MAX_TOTAL_BYTES, pageSize: MAX_PAGE_SIZE },
+        limits: this.limits(),
       };
     }
     if (operation === 'compare') {
       rejectUnknown(input, ['operation', 'localManifest', 'baseVersion', 'offset', 'limit']);
       const snapshot = await this.refreshCurrentRevision();
-      const local = input.localManifest === undefined ? snapshot.local.manifest : validateManifest(input.localManifest);
+      const local = input.localManifest === undefined ? snapshot.local.manifest : validateManifest(input.localManifest, this.config);
       const shared = snapshot.shared;
       const base = input.baseVersion === undefined ? undefined : await this.readRevision(string(input.baseVersion, 'baseVersion'));
-      const offset = integer(input.offset, 'offset', 0, 0, MAX_FILES * 3);
+      const offset = integer(input.offset, 'offset', 0, 0, Number.MAX_SAFE_INTEGER);
       const limit = integer(input.limit, 'limit', MAX_PAGE_SIZE, 1, MAX_PAGE_SIZE);
       const comparison = compareManifests(local, shared.manifest, base?.manifest);
       const records = comparisonRecords(comparison);
@@ -137,7 +146,7 @@ export class KnowledgeCollaboration {
       }
       const files: Record<string, string | null> = {};
       for (const raw of input.paths) {
-        const file = validatePath(raw);
+        const file = this.checkPath(raw);
         const hash = revision.manifest[file];
         files[file] = hash === undefined ? null : await this.readBlob(hash);
       }
@@ -202,13 +211,13 @@ export class KnowledgeCollaboration {
 
   private async deltaReplica(operation: 'stage' | 'overlay' | 'discard' | 'sync', input: Record<string, unknown>,
     detected: SyncModeResult): Promise<Record<string, unknown>> {
-    const overlay = new UserOverlay(this.knowledge.searchIndex.directory, input.owner === undefined ? 'default' : validateOwner(input.owner));
+    const overlay = new UserOverlay(this.knowledge.searchIndex.directory, input.owner === undefined ? 'default' : validateOwner(input.owner), this.config);
     const changes = input.changes === undefined ? [] : this.overlayChanges(input.changes);
     if (operation === 'stage' && !changes.length) throw new Error('stage requires at least one change');
 
     if (operation === 'discard') {
-      if (!Array.isArray(input.paths) || !input.paths.length || input.paths.length > MAX_FILES) throw new Error(`paths must contain 1-${MAX_FILES} relative knowledge paths`);
-      const discarded = await overlay.remove(input.paths.map(validatePath));
+      if (!Array.isArray(input.paths) || !input.paths.length) throw new Error('paths must contain at least one relative knowledge path');
+      const discarded = await overlay.remove(input.paths.map(validateStoredPath));
       const { shared } = await this.refreshCurrentRevision();
       return { ...detected, operation, owner: overlay.owner, discarded, sharedVersion: shared.version, items: await overlay.items(shared.manifest) };
     }
@@ -218,7 +227,7 @@ export class KnowledgeCollaboration {
       return { ...detected, operation, owner: overlay.owner, ...result, sharedVersion: shared.version, items: await overlay.items(shared.manifest) };
     }
 
-    const resolutions = validateResolutions(input.resolutions);
+    const resolutions = validateResolutions(input.resolutions, this.config);
     if (changes.length) await overlay.stage(changes, (await this.refreshCurrentRevision()).shared.manifest);
     {
       const { shared } = await this.refreshCurrentRevision();
@@ -254,28 +263,27 @@ export class KnowledgeCollaboration {
   }
 
   private overlayChanges(value: unknown): OverlayChange[] {
-    if (!Array.isArray(value) || value.length > MAX_FILES) throw new Error(`changes must be an array of at most ${MAX_FILES} entries`);
+    if (!Array.isArray(value)) throw new Error('changes must be an array');
     return value as OverlayChange[];
   }
 
-  private async localManifest(): Promise<{ manifest: Manifest; contents: Map<string, string>; totalBytes: number }> {
+  /**
+   * Collaborative manifest of ROOT: every file the index holds as text under the corpus config (see
+   * isCollaborativeFile), hashed one at a time with cached hashes for unchanged files. Contents are not kept in
+   * memory; {@link rootContent} reads one file when its blob is needed.
+   */
+  private async localManifest(): Promise<{ manifest: Manifest }> {
     await this.knowledge.refresh();
-    const manifest: Manifest = {};
-    const contents = new Map<string, string>();
-    let totalBytes = 0;
-    const entries = this.knowledge.list().filter(entry => isKnowledgeFile(entry.path) && !entry.metadata).sort((a, b) => comparePath(a.path, b.path));
-    if (entries.length > MAX_FILES) throw new Error(`Collaboration is limited to ${MAX_FILES} files; larger knowledge remains available for research and read-only use`);
-    for (const entry of entries) {
-      const file = validatePath(entry.path);
-      const { content } = await this.knowledge.read(file);
-      const bytes = Buffer.byteLength(content);
-      if (bytes > MAX_FILE_BYTES) throw new Error(`Collaboration cannot sync ${file}: file exceeds ${MAX_FILE_BYTES} bytes; it remains available for research and read-only use`);
-      totalBytes += bytes;
-      if (totalBytes > MAX_TOTAL_BYTES) throw new Error(`Collaboration is limited to ${MAX_TOTAL_BYTES} total bytes; larger knowledge remains available for research and read-only use`);
-      manifest[file] = sha256(content);
-      contents.set(file, content);
+    return { manifest: await this.knowledge.collaborativeManifest() };
+  }
+
+  /** Current ROOT content of a manifest entry; refuses a file that changed since it was hashed. */
+  private async rootContent(file: string, hash: string): Promise<string> {
+    const text = await this.knowledge.readCollaborative(file);
+    if (!text || sha256(text.content) !== hash) {
+      throw new Error(`AIKIDO_ROOT changed while collaboration read ${file}; refresh and compare before retrying`);
     }
-    return { manifest, contents, totalBytes };
+    return text.content;
   }
 
   private async refreshCurrentRevision(): Promise<RefreshResult> {
@@ -291,7 +299,9 @@ export class KnowledgeCollaboration {
         await this.writeRootBaseline(rootBaseline);
         return { local, shared: previous, rootConflicts };
       }
-      for (const [file, content] of local.contents) await this.writeBlob(local.manifest[file], content);
+      for (const [file, hash] of Object.entries(local.manifest)) {
+        if (!await this.hasBlob(hash)) await this.writeBlob(hash, await this.rootContent(file, hash));
+      }
       const revision: Revision = { version: manifestVersion(local.manifest), manifest: sortedManifest(local.manifest) };
       await this.saveRevision(revision);
       await this.writePointer(revision.version);
@@ -313,11 +323,9 @@ export class KnowledgeCollaboration {
       }
       if (rootHash === null) delete merged[file];
       else merged[file] = rootHash;
-      const content = local.contents.get(file);
-      if (content !== undefined) await this.writeBlob(rootHash!, content);
+      if (rootHash !== null && !await this.hasBlob(rootHash)) await this.writeBlob(rootHash, await this.rootContent(file, rootHash));
     }
     const sortedMerged = sortedManifest(merged);
-    await this.validateRevisionSize(sortedMerged, new Map());
     let shared = previous;
     if (!previous || previous.version !== manifestVersion(sortedMerged)) {
       shared = { version: manifestVersion(sortedMerged), manifest: sortedMerged };
@@ -332,7 +340,7 @@ export class KnowledgeCollaboration {
   private async readRootBaseline(fallback?: Manifest): Promise<Manifest> {
     try {
       const parsed: unknown = JSON.parse(await readFile(path.join(this.directory, 'root-baseline.json'), 'utf8'));
-      return validateManifest(parsed);
+      return validateManifest(parsed, null);
     } catch (error) {
       if (isMissing(error)) return fallback ? sortedManifest(fallback) : {};
       throw error;
@@ -346,10 +354,10 @@ export class KnowledgeCollaboration {
   private async readRootConflicts(): Promise<RootConflict[]> {
     try {
       const parsed: unknown = JSON.parse(await readFile(path.join(this.directory, 'root-conflicts.json'), 'utf8'));
-      if (!Array.isArray(parsed) || parsed.length > MAX_FILES) throw new Error('Invalid stored ROOT collaboration conflicts');
+      if (!Array.isArray(parsed)) throw new Error('Invalid stored ROOT collaboration conflicts');
       return parsed.map(value => {
         if (!isRecord(value)) throw new Error('Invalid stored ROOT collaboration conflict');
-        const file = validatePath(value.path);
+        const file = validateStoredPath(value.path);
         const hash = (candidate: unknown): string | null => {
           if (candidate !== null && (typeof candidate !== 'string' || !/^[a-f0-9]{64}$/.test(candidate))) {
             throw new Error(`Invalid stored ROOT conflict hash for ${file}`);
@@ -374,13 +382,10 @@ export class KnowledgeCollaboration {
   }
 
   private async publish(input: Record<string, unknown>, internal = false): Promise<Record<string, unknown>> {
-    if (!internal && Buffer.byteLength(JSON.stringify(input)) > MAX_PUBLISH_REQUEST_BYTES) {
-      throw new Error(`publish request exceeds ${MAX_PUBLISH_REQUEST_BYTES} bytes`);
-    }
     const expected = string(input.expectedSharedVersion, 'expectedSharedVersion');
-    const local = validateManifest(input.localManifest);
-    const changes = validateChanges(input.changes, local);
-    const resolutions = validateResolutions(input.resolutions);
+    const local = internal ? input.localManifest as Manifest : validateManifest(input.localManifest, this.config);
+    const changes = validateChanges(input.changes, local, this.config);
+    const resolutions = validateResolutions(input.resolutions, this.config);
     const base = input.baseVersion === undefined ? undefined : await this.readRevision(string(input.baseVersion, 'baseVersion'));
 
     return this.withLock(async () => {
@@ -436,12 +441,15 @@ export class KnowledgeCollaboration {
         published: false,
         message: 'Resolve each conflict explicitly as local or shared, then retry against the current sharedVersion.',
       };
-      await this.validateRevisionSize(resultManifest, blobsToWrite);
       for (const [hash, content] of blobsToWrite) await this.writeBlob(hash, content);
       const revision = { version: manifestVersion(resultManifest), manifest: sortedManifest(resultManifest) };
-      const desired = new Map<string, string>();
-      for (const [file, hash] of Object.entries(revision.manifest)) desired.set(file, await this.readBlob(hash));
-      const rootPublication = await synchronizeKnowledgeRoot(this.knowledge, desired, refreshedLocal.manifest);
+      // Only the files whose ROOT content differs from the revision are written or removed.
+      const rootChanges = new Map<string, string | null>();
+      for (const file of changedManifestPaths(refreshedLocal.manifest, revision.manifest)) {
+        const hash = revision.manifest[file];
+        rootChanges.set(file, hash === undefined ? null : blobsToWrite.get(hash) ?? await this.readBlob(hash));
+      }
+      const rootPublication = await synchronizeKnowledgeRoot(this.knowledge, rootChanges, refreshedLocal.manifest);
       try {
         await this.saveRevision(revision);
         await this.writeRootBaseline(revision.manifest);
@@ -477,7 +485,7 @@ export class KnowledgeCollaboration {
       throw error;
     }
     if (!isRecord(parsed) || parsed.version !== version) throw new Error(`Invalid stored collaboration revision: ${version}`);
-    const manifest = validateManifest(parsed.manifest);
+    const manifest = validateManifest(parsed.manifest, null);
     if (manifestVersion(manifest) !== version) throw new Error(`Stored collaboration revision hash mismatch: ${version}`);
     return { version, manifest };
   }
@@ -499,28 +507,16 @@ export class KnowledgeCollaboration {
   private async readBlob(hash: string): Promise<string> {
     const content = await readFile(path.join(this.blobs, hash));
     if (sha256(content) !== hash) throw new Error(`Stored collaboration content failed integrity check: ${hash}`);
-    if (content.byteLength > MAX_FILE_BYTES) throw new Error(`Stored collaboration content exceeds ${MAX_FILE_BYTES} bytes`);
     return content.toString('utf8');
+  }
+
+  private async hasBlob(hash: string): Promise<boolean> {
+    return access(path.join(this.blobs, hash)).then(() => true, () => false);
   }
 
   private async writeBlob(hash: string, content: string): Promise<void> {
     await mkdir(this.blobs, { recursive: true, mode: 0o700 });
-    const target = path.join(this.blobs, hash);
-    try { await readFile(target); }
-    catch (error) {
-      if (!isMissing(error)) throw error;
-      await writeAtomic(target, Buffer.from(content, 'utf8'));
-    }
-  }
-
-  private async validateRevisionSize(manifest: Manifest, newBlobs: Map<string, string>): Promise<void> {
-    if (Object.keys(manifest).length > MAX_FILES) throw new Error(`Published revision exceeds the ${MAX_FILES} file limit`);
-    let totalBytes = 0;
-    for (const hash of Object.values(manifest)) {
-      const replacement = newBlobs.get(hash);
-      totalBytes += replacement === undefined ? Buffer.byteLength(await this.readBlob(hash)) : Buffer.byteLength(replacement);
-      if (totalBytes > MAX_TOTAL_BYTES) throw new Error(`Published revision exceeds the ${MAX_TOTAL_BYTES} byte limit`);
-    }
+    if (!await this.hasBlob(hash)) await writeAtomic(path.join(this.blobs, hash), Buffer.from(content, 'utf8'));
   }
 
   private async withLock<T>(action: () => Promise<T>): Promise<T> {
@@ -596,54 +592,47 @@ function changedManifestPaths(base: Manifest, local: Manifest): string[] {
   return [...paths].filter(file => (base[file] ?? null) !== (local[file] ?? null)).sort(comparePath);
 }
 
-function validateManifest(value: unknown): Manifest {
+/** `config` null: a stored manifest, checked structurally only (see validateStoredPath). */
+function validateManifest(value: unknown, config: CollaborationConfig | null): Manifest {
   if (!isRecord(value)) throw new Error('localManifest must be an object mapping relative paths to SHA-256 hashes');
-  const entries = Object.entries(value);
-  if (entries.length > MAX_FILES) throw new Error(`Manifest exceeds the ${MAX_FILES} file limit`);
   const sorted: Manifest = {};
-  let serializedBytes = 0;
-  for (const [rawPath, rawHash] of entries.sort(([a], [b]) => comparePath(a, b))) {
-    const file = validatePath(rawPath);
+  for (const [rawPath, rawHash] of Object.entries(value).sort(([a], [b]) => comparePath(a, b))) {
+    const file = config ? validatePath(rawPath, config) : validateStoredPath(rawPath);
     if (typeof rawHash !== 'string' || !/^[a-f0-9]{64}$/.test(rawHash)) throw new Error(`Invalid SHA-256 hash for ${file}`);
-    serializedBytes += Buffer.byteLength(file) + 64;
-    if (serializedBytes > MAX_TOTAL_BYTES) throw new Error('Manifest exceeds the collaboration byte limit');
     sorted[file] = rawHash;
   }
   return sorted;
 }
 
-function validateChanges(value: unknown, manifest: Manifest): Change[] {
-  if (!Array.isArray(value) || value.length > MAX_FILES) throw new Error(`changes must be an array of at most ${MAX_FILES} entries`);
+function validateChanges(value: unknown, manifest: Manifest, config: CollaborationConfig): Change[] {
+  if (!Array.isArray(value)) throw new Error('changes must be an array');
   const seen = new Set<string>();
-  let totalBytes = 0;
   const result: Change[] = [];
   for (const item of value) {
     if (!isRecord(item) || Object.keys(item).some(key => !['path', 'content'].includes(key))) {
       throw new Error('Each change must contain only path and content');
     }
-    const file = validatePath(item.path);
+    const file = validatePath(item.path, config);
     if (seen.has(file)) throw new Error(`Duplicate change path: ${file}`);
     seen.add(file);
     if (item.content !== null && typeof item.content !== 'string') throw new Error(`Content for ${file} must be a UTF-8 string or null`);
     const content = item.content as string | null;
     if (content !== null) {
-      const bytes = Buffer.byteLength(content);
-      if (bytes > MAX_FILE_BYTES) throw new Error(`Content for ${file} exceeds ${MAX_FILE_BYTES} bytes`);
-      totalBytes += bytes;
+      if (content.includes('\0')) throw new Error(`Content for ${file} is binary (contains NUL)`);
+      if (Buffer.byteLength(content) > config.maxFileBytes) throw new Error(`Content for ${file} exceeds the corpus maxFileBytes (${config.maxFileBytes} bytes)`);
       if (sha256(content) !== manifest[file]) throw new Error(`Content hash does not match localManifest for ${file}`);
     } else if (manifest[file] !== undefined) throw new Error(`Deleted path ${file} must be absent from localManifest`);
     result.push({ path: file, content });
   }
-  if (totalBytes > MAX_TOTAL_BYTES) throw new Error(`Changes exceed the ${MAX_TOTAL_BYTES} byte limit`);
   return result;
 }
 
-function validateResolutions(value: unknown): Record<string, 'local' | 'shared'> {
+function validateResolutions(value: unknown, config: CollaborationConfig): Record<string, 'local' | 'shared'> {
   if (value === undefined) return {};
   if (!isRecord(value)) throw new Error('resolutions must map conflict paths to local or shared');
   const result: Record<string, 'local' | 'shared'> = {};
   for (const [rawPath, resolution] of Object.entries(value)) {
-    const file = validatePath(rawPath);
+    const file = validatePath(rawPath, config);
     if (resolution !== 'local' && resolution !== 'shared') throw new Error(`Resolution for ${file} must be local or shared`);
     result[file] = resolution;
   }

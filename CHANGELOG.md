@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Collaboration, per-user overlays and remote sync carry the same files as the index: every UTF-8 text file the
+  corpus config accepts (RAG list included), except sensitive paths and Office/PDF originals, instead of the fixed
+  AI-KIDO extension list. Collaboration is available in RAG mode; remote Git sync stays AI-KIDO-only.
+- Removed the collaboration-wide caps (2,000 files, 256 KiB per file, 8 MiB in total, 512 KiB publish request):
+  the corpus `maxFiles`, `maxCorpusBytes` and `maxFileBytes` apply. Manifests reuse cached hashes, contents are read
+  one file at a time, and a publication writes only the changed files to ROOT.
+
 ## 0.10.0 - 2026-12-11
 
 - Node.js 26 (Docker images `node:26-trixie-slim`, CI, `engines >=26`, `@types/node` 26). `ignore` 7.0.17, Vitest 5.1.2.

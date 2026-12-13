@@ -1,8 +1,8 @@
 import { mkdir, readFile, readdir, rm } from 'node:fs/promises';
 import path from 'node:path';
-import { isKnowledgeFile } from './knowledge.js';
+import { isCollaborativeFile } from './knowledge.js';
 import {
-  MAX_FILES, MAX_FILE_BYTES, MAX_TOTAL_BYTES, comparePath, isMissing, isRecord, sha256, validatePath, writeAtomic,
+  comparePath, isMissing, isRecord, sha256, validatePath, validateStoredPath, writeAtomic, type CollaborationConfig,
 } from './collab-util.js';
 
 /**
@@ -53,15 +53,19 @@ export function validateOwner(value: unknown): string {
   return value;
 }
 
-export function validateOverlayContent(file: string, content: unknown): string {
+export function validateOverlayContent(file: string, content: unknown, maxFileBytes: number): string {
   if (typeof content !== 'string') throw new Error(`Content for ${file} must be a UTF-8 string or null`);
   if (content.includes('\0')) throw new Error(`Content for ${file} is binary (contains NUL)`);
-  if (Buffer.byteLength(content) > MAX_FILE_BYTES) throw new Error(`Content for ${file} exceeds ${MAX_FILE_BYTES} bytes`);
+  if (Buffer.byteLength(content) > maxFileBytes) throw new Error(`Content for ${file} exceeds the corpus maxFileBytes (${maxFileBytes} bytes)`);
   return content;
 }
 
-/** Non-blocking quality hints for a Markdown file, resolved against the merged (global + overlay) view. */
-export function markdownWarnings(file: string, content: string, exists: (candidate: string) => boolean): string[] {
+/**
+ * Non-blocking quality hints for a Markdown file, resolved against the merged (global + overlay) view. Only links to
+ * files collaboration carries (`collaborates`) can be checked; other targets (images, binaries) are not reported.
+ */
+export function markdownWarnings(file: string, content: string, exists: (candidate: string) => boolean,
+  collaborates: (candidate: string) => boolean): string[] {
   if (!file.endsWith('.md')) return [];
   const warnings: string[] = [];
   const directory = path.posix.dirname(file);
@@ -73,7 +77,7 @@ export function markdownWarnings(file: string, content: string, exists: (candida
     try { target = decodeURI(raw); } catch { continue; }
     const resolved = path.posix.normalize(path.posix.join(directory, target));
     if (resolved === '..' || resolved.startsWith('../')) { warnings.push(`link leaves the knowledge root: ${raw}`); continue; }
-    if (!isKnowledgeFile(resolved) || seen.has(resolved)) continue;
+    if (!collaborates(resolved) || seen.has(resolved)) continue;
     seen.add(resolved);
     if (!exists(resolved)) warnings.push(`broken relative link: ${raw}`);
   }
@@ -87,7 +91,7 @@ export class UserOverlay {
   private readonly directory: string;
   private readonly blobs: string;
 
-  constructor(cacheDirectory: string, readonly owner: string) {
+  constructor(cacheDirectory: string, readonly owner: string, private readonly config: CollaborationConfig) {
     validateOwner(owner);
     this.directory = path.join(cacheDirectory, 'collaboration', 'overlays', owner);
     this.blobs = path.join(this.directory, 'blobs');
@@ -109,17 +113,15 @@ export class UserOverlay {
 
   /** Stage changes, re-anchoring each on the current global manifest. Changes identical to the global are dropped. */
   async stage(changes: OverlayChange[], shared: Manifest): Promise<{ staged: string[]; unchanged: string[] }> {
-    if (!Array.isArray(changes) || !changes.length || changes.length > MAX_FILES) {
-      throw new Error(`changes must contain 1-${MAX_FILES} entries`);
-    }
+    if (!Array.isArray(changes) || !changes.length) throw new Error('changes must contain at least one entry');
     const prepared = new Map<string, { content: string | null }>();
     for (const change of changes) {
       if (!isRecord(change) || Object.keys(change).some(key => !['path', 'content'].includes(key))) {
         throw new Error('Each change must contain only path and content');
       }
-      const file = validatePath(change.path);
+      const file = validatePath(change.path, this.config);
       if (prepared.has(file)) throw new Error(`Duplicate change path: ${file}`);
-      prepared.set(file, { content: change.content === null ? null : validateOverlayContent(file, change.content) });
+      prepared.set(file, { content: change.content === null ? null : validateOverlayContent(file, change.content, this.config.maxFileBytes) });
     }
     return this.serial(async () => {
       const next = { ...await this.read() };
@@ -134,10 +136,6 @@ export class UserOverlay {
           bytes: content === null ? 0 : Buffer.byteLength(content), stagedAt: new Date().toISOString() };
         if (content !== null) blobs.set(hash!, content);
         staged.push(file);
-      }
-      if (Object.keys(next).length > MAX_FILES) throw new Error(`Overlay is limited to ${MAX_FILES} files`);
-      if (Object.values(next).reduce((total, entry) => total + entry.bytes, 0) > MAX_TOTAL_BYTES) {
-        throw new Error(`Overlay is limited to ${MAX_TOTAL_BYTES} bytes`);
       }
       for (const [hash, content] of blobs) await writeAtomic(path.join(this.blobs, hash), Buffer.from(content, 'utf8'));
       await this.write(next);
@@ -165,7 +163,7 @@ export class UserOverlay {
       const status: OverlayStatus = sharedHash === entry.hash ? 'integrated'
         : sharedHash !== entry.baseHash ? 'conflict' : 'pending';
       const warnings = entry.op === 'put' && status !== 'integrated'
-        ? markdownWarnings(file, await this.readBlob(entry.hash!), visible) : [];
+        ? markdownWarnings(file, await this.readBlob(entry.hash!), visible, candidate => isCollaborativeFile(candidate, this.config)) : [];
       items.push({ path: file, op: entry.op, status, hash: entry.hash, baseHash: entry.baseHash, sharedHash, stagedAt: entry.stagedAt, warnings });
     }
     return items;
@@ -205,7 +203,7 @@ export class UserOverlay {
     };
     const entries: Record<string, OverlayEntry> = {};
     for (const [rawPath, value] of Object.entries(parsed.entries)) {
-      const file = validatePath(rawPath);
+      const file = validateStoredPath(rawPath);
       if (!isRecord(value) || (value.op !== 'put' && value.op !== 'delete') || typeof value.bytes !== 'number'
         || typeof value.stagedAt !== 'string') throw new Error(`Invalid stored overlay entry: ${file}`);
       const hash = hashOrNull(value.hash);

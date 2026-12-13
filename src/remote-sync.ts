@@ -4,7 +4,8 @@ import { TextDecoder } from 'node:util';
 import path from 'node:path';
 import { homedir } from 'node:os';
 import type { AikidoKnowledgeBase } from './knowledge.js';
-import { AikidoKnowledgeBase as KnowledgeBase, isKnowledgeFile, isSensitiveKnowledgePath } from './knowledge.js';
+import { AikidoKnowledgeBase as KnowledgeBase, isCollaborativeFile, isSensitiveKnowledgePath } from './knowledge.js';
+import type { CorpusConfig } from './corpus-config.js';
 import { runProcess } from './process.js';
 import { withRemoteGitProfile, type GitReadProfile } from './git-profile.js';
 import { validateBranch, validateGitUrl } from './project-policy.js';
@@ -12,9 +13,6 @@ import { sourceSnapshot } from './index-basis.js';
 import { AIKIDO_DIR, LEGACY_AIKIDO_DIR, LEGACY_MIGRATION_MESSAGE } from './aikido-dir.js';
 
 const MAX_ARCHIVE_BYTES = 128 * 1024 * 1024;
-const MAX_CORPUS_BYTES = 64 * 1024 * 1024;
-const MAX_DOCUMENT_BYTES = 2 * 1024 * 1024;
-const MAX_FILES = 20_000;
 const TEXT = new TextDecoder('utf-8', { fatal: true });
 
 export interface RemoteSyncTarget {
@@ -38,40 +36,59 @@ export interface RootPublication {
   finalize(): Promise<void>;
 }
 
+/**
+ * Applies collaboration changes to ROOT: only the listed files are written (string) or removed (null), never the
+ * whole corpus. `expectedManifest` is the collaborative manifest of ROOT the changes were prepared against; ROOT must
+ * still match it, and after writing it must match the expected manifest with the changes applied (a change ROOT rules
+ * do not accept, such as a .gitignore'd path, is rolled back). Contents are held only for the touched files.
+ */
 export async function synchronizeKnowledgeRoot(
   knowledge: AikidoKnowledgeBase,
-  desired: Map<string, string>,
+  changes: Map<string, string | null>,
   expectedManifest: Record<string, string>,
 ): Promise<RootPublication> {
   await knowledge.refresh();
   const metadataOnly = new Set(knowledge.list().filter(entry => entry.metadata).map(entry => entry.path));
-  for (const file of desired.keys()) {
-    if (metadataOnly.has(file)) throw new Error(`Cannot replace metadata-only file during text publication: ${file}`);
+  for (const [file, content] of changes) {
+    if (content !== null && metadataOnly.has(file)) throw new Error(`Cannot replace metadata-only file during text publication: ${file}`);
   }
-  const previousFiles = await readManagedFiles(knowledge);
-  const currentManifest: Record<string, string> = {};
-  for (const [file, content] of previousFiles) currentManifest[file] = hash(content);
+  const currentManifest = await knowledge.collaborativeManifest();
   if (JSON.stringify(sortedManifest(currentManifest)) !== JSON.stringify(sortedManifest(expectedManifest))) {
     throw new Error('AIKIDO_ROOT changed while collaboration publication was prepared; refresh and compare before retrying');
   }
+  const desiredManifest: Record<string, string> = { ...currentManifest };
+  for (const [file, content] of changes) {
+    if (content === null) delete desiredManifest[file];
+    else desiredManifest[file] = hash(content);
+  }
+  const previousFiles = new Map<string, string>();
+  for (const file of changes.keys()) {
+    if (currentManifest[file] === undefined) continue;
+    const text = await knowledge.readCollaborative(file);
+    if (!text || hash(text.content) !== currentManifest[file]) {
+      throw new Error('AIKIDO_ROOT changed while collaboration publication was prepared; refresh and compare before retrying');
+    }
+    previousFiles.set(file, text.content);
+  }
+  const writes = new Map([...changes].filter((entry): entry is [string, string] => entry[1] !== null));
   const rootPath = await validateRootForPublication(knowledge.root);
-  const touched = new Set([...previousFiles.keys(), ...desired.keys()]);
+  // A deletion only removes a file the manifest holds: a non-collaborative file at that path (binary…) is never touched.
+  const touched = new Set([...changes].filter(([file, content]) => content !== null || currentManifest[file] !== undefined).map(([file]) => file));
   let published = false;
   try {
     published = true;
-    await publishFiles(rootPath, desired, touched);
+    await publishFiles(rootPath, writes, touched);
     await knowledge.refresh();
-    const writtenFiles = await readManagedFiles(knowledge);
-    const writtenManifest: Record<string, string> = {};
-    for (const [file, content] of writtenFiles) writtenManifest[file] = hash(content);
-    const desiredManifest: Record<string, string> = {};
-    for (const [file, content] of desired) desiredManifest[file] = hash(content);
+    const writtenManifest = await knowledge.collaborativeManifest();
     if (JSON.stringify(sortedManifest(writtenManifest)) !== JSON.stringify(sortedManifest(desiredManifest))) {
       throw new Error('Published collaboration revision is not eligible under the current ROOT rules; no revision was advanced');
     }
     return {
       rollback: async () => {
-        if (published) await publishFiles(rootPath, previousFiles, touched);
+        if (published) {
+          await publishFiles(rootPath, previousFiles, touched);
+          await knowledge.refresh();
+        }
         published = false;
       },
       finalize: async () => { published = false; },
@@ -134,7 +151,7 @@ export async function publishRemoteKnowledge(knowledge: AikidoKnowledgeBase, tar
     const archiveInfo = await stat(archive);
     if (archiveInfo.size > MAX_ARCHIVE_BYTES) throw new Error(`Remote archive exceeds ${MAX_ARCHIVE_BYTES} bytes`);
     await mkdir(remoteRoot, { recursive: true, mode: 0o700 });
-    const remoteFiles = await extractKnowledgeArchive(archive, remoteRoot);
+    const remoteFiles = await extractKnowledgeArchive(archive, remoteRoot, knowledge.config);
     const remoteKnowledge = new KnowledgeBase(remoteRoot, false, knowledge.config);
     await remoteKnowledge.initialize();
     const remoteHashes = await hashKnowledge(remoteKnowledge);
@@ -161,7 +178,7 @@ export async function publishRemoteKnowledge(knowledge: AikidoKnowledgeBase, tar
     }
     const newIgnores = await collectIgnoreFiles(publishRoot);
     for (const [file, content] of newIgnores) nextFiles.set(file, content);
-    if (nextFiles.size > MAX_FILES) throw new Error(`Remote knowledge exceeds the ${MAX_FILES} file limit`);
+    if (nextFiles.size > knowledge.config.maxFiles) throw new Error(`Remote knowledge exceeds the corpus maxFiles (${knowledge.config.maxFiles})`);
 
     rootPath = await validateRootForPublication(knowledge.root);
     const sourceNow = await sourceSnapshot(knowledge);
@@ -209,7 +226,7 @@ export async function publishRemoteKnowledge(knowledge: AikidoKnowledgeBase, tar
   }
 }
 
-async function extractKnowledgeArchive(archive: string, root: string): Promise<Map<string, string>> {
+async function extractKnowledgeArchive(archive: string, root: string, config: Readonly<CorpusConfig>): Promise<Map<string, string>> {
   const buffer = await readFile(archive);
   if (buffer.length > MAX_ARCHIVE_BYTES || buffer.length % 512 !== 0) throw new Error('Remote archive has an invalid size');
   const files = new Map<string, string>();
@@ -238,20 +255,20 @@ async function extractKnowledgeArchive(archive: string, root: string): Promise<M
     if (type !== '0' && type !== '\0' && type !== '5') continue;
     const normalized = safeArchivePath(headerPath);
     if (type === '5' || !normalized || isSensitiveKnowledgePath(normalized)) continue;
-    if (normalized !== '.gitignore' && !normalized.endsWith('/.gitignore') && !isKnowledgeFile(normalized)) continue;
-    if (size > MAX_DOCUMENT_BYTES) continue;
+    if (normalized !== '.gitignore' && !normalized.endsWith('/.gitignore') && !isCollaborativeFile(normalized, config)) continue;
+    if (size > config.maxFileBytes) continue;
     let text: string;
     try { text = TEXT.decode(content); }
     catch { continue; }
     if (text.includes('\0')) continue;
     totalBytes += size;
-    if (totalBytes > MAX_CORPUS_BYTES) throw new Error(`Remote knowledge exceeds the ${MAX_CORPUS_BYTES} byte corpus limit`);
+    if (totalBytes > config.maxCorpusBytes) throw new Error(`Remote knowledge exceeds the corpus maxCorpusBytes (${config.maxCorpusBytes})`);
     const target = path.resolve(root, ...normalized.split('/'));
     if (!within(root, target)) throw new Error(`Remote archive path escaped staging: ${normalized}`);
     await mkdir(path.dirname(target), { recursive: true, mode: 0o700 });
     await writeFile(target, text, { mode: 0o600, flag: 'wx' });
     files.set(normalized, text);
-    if (files.size > MAX_FILES) throw new Error(`Remote knowledge exceeds the ${MAX_FILES} file limit`);
+    if (files.size > config.maxFiles) throw new Error(`Remote knowledge exceeds the corpus maxFiles (${config.maxFiles})`);
   }
   if (!files.has(`${AIKIDO_DIR}/index.md`) && files.has(`${LEGACY_AIKIDO_DIR}/index.md`)) throw new Error(LEGACY_MIGRATION_MESSAGE);
   if (!files.has(`${AIKIDO_DIR}/index.md`) && !files.has('index.md')) throw new Error('Remote repository has no AI-KIDO entry point');
@@ -265,8 +282,10 @@ async function copyLocalUnpublishedKnowledge(
   priorRemote: Record<string, string>,
 ): Promise<void> {
   const remotePaths = new Set(remote.list().map(entry => entry.path));
-  for (const entry of current.list().filter(entry => isKnowledgeFile(entry.path) && !entry.metadata)) {
-    const { content } = await current.read(entry.path);
+  for (const entry of current.collaborativeEntries()) {
+    const text = await current.readCollaborative(entry.path);
+    if (!text) continue;
+    const { content } = text;
     const previousHash = priorRemote[entry.path];
     const currentHash = hash(content);
     const isRemoteOwnedAndUnchanged = previousHash !== undefined && previousHash === currentHash;
@@ -290,14 +309,12 @@ async function copyLocalUnpublishedKnowledge(
   }
 }
 
+/** Collaborative text files of a corpus (same predicate as collaboration), for a whole-corpus remote replacement. */
 async function readManagedFiles(knowledge: AikidoKnowledgeBase): Promise<Map<string, string>> {
   const files = new Map<string, string>();
-  let total = 0;
-  for (const entry of knowledge.list().filter(entry => isKnowledgeFile(entry.path) && !entry.metadata)) {
-    const { content } = await knowledge.read(entry.path);
-    total += Buffer.byteLength(content);
-    if (total > MAX_CORPUS_BYTES) throw new Error(`Knowledge corpus exceeds ${MAX_CORPUS_BYTES} bytes`);
-    files.set(entry.path, content);
+  for (const entry of knowledge.collaborativeEntries()) {
+    const text = await knowledge.readCollaborative(entry.path);
+    if (text) files.set(entry.path, text.content);
   }
   return files;
 }
@@ -398,12 +415,7 @@ async function copyDirectory(source: string, destination: string): Promise<void>
 }
 
 async function hashKnowledge(knowledge: AikidoKnowledgeBase): Promise<Record<string, string>> {
-  const result: Record<string, string> = {};
-  for (const entry of knowledge.list().filter(entry => isKnowledgeFile(entry.path) && !entry.metadata)) {
-    const { content } = await knowledge.read(entry.path);
-    result[entry.path] = hash(content);
-  }
-  return result;
+  return knowledge.collaborativeManifest();
 }
 
 export async function remoteSyncChanges(knowledge: AikidoKnowledgeBase): Promise<{
@@ -419,11 +431,7 @@ export async function remoteSyncChanges(knowledge: AikidoKnowledgeBase): Promise
   }
   const synced = await readRemoteFileManifest(cacheRoot);
   await knowledge.refresh();
-  const current: Record<string, string> = {};
-  for (const entry of knowledge.list().filter(entry => isKnowledgeFile(entry.path) && !entry.metadata)) {
-    const { content } = await knowledge.read(entry.path);
-    current[entry.path] = hash(content);
-  }
+  const current = await knowledge.collaborativeManifest();
   const changes: Array<{ path: string; kind: 'addition' | 'modification' | 'deletion'; localHash: string | null; syncedHash: string | null }> = [];
   const paths = new Set([...Object.keys(current), ...Object.keys(synced)]);
   for (const file of [...paths].sort((a, b) => a.localeCompare(b))) {

@@ -10,7 +10,7 @@ import { FastGrepIndex } from './search.js';
 import { SemanticIndex } from './semantic.js';
 import { within } from './synchronization.js';
 import { ProjectVocabulary } from './query-plan.js';
-import { AIKIDO_EXTENSIONS, loadCorpusConfig, type CorpusConfig } from './corpus-config.js';
+import { loadCorpusConfig, type CorpusConfig } from './corpus-config.js';
 import { documentSignatureValid, extractDocument, isExtractedDocument } from './documents.js';
 import { debug, debugEnabled } from './diagnostics.js';
 import { AIKIDO_DIR, LEGACY_AIKIDO_DIR, LEGACY_MIGRATION_MESSAGE } from './aikido-dir.js';
@@ -65,7 +65,7 @@ const RAG_EXCLUDED_DIRECTORIES = new Set(['target', 'vendor', '.gradle', '.terra
 // `bin`/`obj` are build output next to a .NET project file but ordinary source folders elsewhere.
 const DOTNET_PROJECT = /\.(?:cs|fs|vb)proj$/i;
 const DOTNET_OUTPUT_DIRECTORIES = new Set(['bin', 'obj']);
-const KNOWLEDGE_EXTENSIONS = new Set(AIKIDO_EXTENSIONS);
+const UTF8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 
 export class AikidoKnowledgeBase {
   readonly root: string;
@@ -81,6 +81,7 @@ export class AikidoKnowledgeBase {
   private scanStats = { files: 0, bytes: 0, oversized: 0, binary: 0, metadataOnly: 0 };
   private repositoryAccounting: RepositoryAccounting[] = [];
   private gitViews = new Map<string, { files: string[]; trackedIgnored: Set<string> } | null>();
+  private collaborativeHashes = new Map<string, { key: string; hash: string | null }>();
 
   constructor(root: string, readonly immutable = false, readonly config: Readonly<CorpusConfig> = loadCorpusConfig(),
     private readonly snapshotMemoryRoot?: boolean, readonly materializedText = false,
@@ -161,7 +162,60 @@ export class AikidoKnowledgeBase {
   }
 
   acceptsFile(file: string): boolean {
-    return this.config.extensions.includes(path.posix.extname(file).toLowerCase()) || this.config.filenames.includes(path.posix.basename(file));
+    return acceptsCorpusFile(file, this.config);
+  }
+
+  /** Whether collaboration, overlays and remote sync may carry this path: see {@link isCollaborativeFile}. */
+  collaborates(file: string): boolean {
+    return isCollaborativeFile(file, this.config);
+  }
+
+  /** Indexed text entries collaboration may carry (metadata-only entries, documents and secrets excluded). */
+  collaborativeEntries(): KnowledgeEntry[] {
+    return this.list().filter(entry => !entry.metadata && this.collaborates(entry.path));
+  }
+
+  /**
+   * Raw content of a collaborative file, or undefined when it is not UTF-8 text the collaboration can carry
+   * (binary, other charsets, larger than maxFileBytes, missing, outside ROOT). Such files travel by another channel.
+   */
+  async readCollaborative(file: string): Promise<{ bytes: Buffer; content: string } | undefined> {
+    if (!this.collaborates(file)) return undefined;
+    try {
+      const rootReal = await realpath(this.root);
+      const fileReal = await realpath(path.resolve(this.root, file));
+      if (!fileReal.startsWith(`${rootReal}${path.sep}`)) return undefined;
+      const info = await stat(fileReal);
+      if (!info.isFile() || info.size > this.config.maxFileBytes) return undefined;
+      const bytes = await readFile(fileReal);
+      if (bytes.length > this.config.maxFileBytes || bytes.includes(0)) return undefined;
+      return { bytes, content: UTF8.decode(bytes) };
+    } catch { return undefined; }
+  }
+
+  /**
+   * SHA-256 of every collaborative file of ROOT, read one file at a time. A file whose size, mtime, ctime and inode
+   * did not change since the previous call keeps its cached hash, so unchanged projects are not read again.
+   */
+  async collaborativeManifest(): Promise<Record<string, string>> {
+    const manifest: Record<string, string> = {};
+    const seen = new Set<string>();
+    for (const entry of this.collaborativeEntries()) {
+      seen.add(entry.path);
+      const info = await stat(path.join(this.root, entry.path)).catch(() => undefined);
+      if (!info?.isFile()) { this.collaborativeHashes.delete(entry.path); continue; }
+      const key = `${info.size}:${info.mtimeMs}:${info.ctimeMs}:${info.ino}`;
+      const cached = this.collaborativeHashes.get(entry.path);
+      let hash = cached?.key === key ? cached.hash : undefined;
+      if (hash === undefined) {
+        const text = await this.readCollaborative(entry.path);
+        hash = text ? createHash('sha256').update(text.bytes).digest('hex') : null;
+        this.collaborativeHashes.set(entry.path, { key, hash });
+      }
+      if (hash) manifest[entry.path] = hash;
+    }
+    for (const file of this.collaborativeHashes.keys()) if (!seen.has(file)) this.collaborativeHashes.delete(file);
+    return manifest;
   }
 
   async initialize(): Promise<void> {
@@ -725,8 +779,18 @@ export function fileId(filePath: string): string {
   return createHash('sha256').update(filePath).digest('hex').slice(0, 12);
 }
 
-export function isKnowledgeFile(filePath: string): boolean {
-  return KNOWLEDGE_EXTENSIONS.has(path.extname(filePath).toLowerCase());
+/** Whether the corpus allowlist (configured `extensions` and `filenames`) accepts a path. */
+export function acceptsCorpusFile(file: string, config: Pick<CorpusConfig, 'extensions' | 'filenames'>): boolean {
+  return config.extensions.includes(path.posix.extname(file).toLowerCase()) || config.filenames.includes(path.posix.basename(file));
+}
+
+/**
+ * The one predicate shared by collaboration, overlays and remote sync: the paths the index reads as text under the
+ * corpus config (its `extensions` and `filenames`, RAG list included), minus extracted documents (Office/PDF
+ * originals are binary) and sensitive paths. Content must also be UTF-8 text (see readCollaborative).
+ */
+export function isCollaborativeFile(file: string, config: Pick<CorpusConfig, 'extensions' | 'filenames'>): boolean {
+  return acceptsCorpusFile(file, config) && !isExtractedDocument(file) && !isSensitiveKnowledgePath(file);
 }
 
 export function isSensitiveKnowledgePath(filePath: string): boolean {

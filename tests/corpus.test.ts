@@ -317,14 +317,16 @@ it('captures more than the former 64 MiB ceiling using bounded per-document hash
   await manager.end(String(begin.snapshotId));
 }, 60_000);
 
-it('reports corpus mode/limits via MCP and refuses publication/sync in RAG mode', async () => {
+it('reports corpus mode/limits via MCP, offers collaboration and refuses remote Git sync in RAG mode', async () => {
   const { knowledge, write } = await fixture();
   await write('src/lib.rs', 'pub fn local() {}');
   await knowledge.initialize();
   const runtime = runtimeFor(knowledge);
   expect(JSON.parse(await runtime.call('aikido_root', { operation: 'status' })).corpus).toMatchObject({ mode: 'rag', files: 1 });
-  for (const [name, operation] of [['aikido_collaboration', 'publish'], ['aikido_git', 'sync'], ['aikido_git', 'retarget']]) {
-    await expect(runtime.call(name, { operation })).rejects.toThrow('local read-only retrieval');
+  for (const [name, operation] of [['aikido_git', 'sync'], ['aikido_git', 'retarget']]) {
+    await expect(runtime.call(name, { operation })).rejects.toThrow('remote Git sync is AI-KIDO-only');
   }
+  const status = JSON.parse(await runtime.call('aikido_collaboration', { operation: 'status' }));
+  expect(Object.keys(status.localManifest)).toEqual(['src/lib.rs']);
   expect(await readFile(path.join(knowledge.root, 'src/lib.rs'), 'utf8')).toBe('pub fn local() {}');
 });

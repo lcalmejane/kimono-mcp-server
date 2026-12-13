@@ -12,10 +12,19 @@ d'un client MCP.
 | `rag` (défaut) | Rechercher dans le code et la documentation d'un projet courant | Code, documentation, texte Office/PDF et métadonnées des fichiers ; aucune structure AI-KIDO requise |
 | `aikido` | Exploiter une base de connaissances AI-KIDO existante | Nécessite `.aikido/index.md` ou `index.md` dans le ROOT configuré |
 
-RAG effectue une recherche locale en lecture seule. Kimono découvre les fichiers
-éligibles, crée des index lexicaux et sémantiques et expose des outils MCP de
-recherche et de lecture. Il ne modifie pas les fichiers du projet et n'effectue
-pas de publication ni de collaboration AI-KIDO.
+RAG effectue une recherche locale. Kimono découvre les fichiers éligibles, crée
+des index lexicaux et sémantiques et expose des outils MCP de recherche et de
+lecture. Il n'écrit dans le projet que par une publication explicite
+d'`aikido_collaboration` (`publish` ou `sync`) ; il ne synchronise jamais le
+ROOT depuis un dépôt Git distant (la synchronisation `aikido_git` est réservée
+au mode AI-KIDO).
+
+Dans les deux modes, la collaboration porte les mêmes fichiers que l'index :
+tout fichier texte UTF-8 accepté par les `extensions` et `filenames` du corpus
+(la liste RAG en mode RAG), hors chemins sensibles et originaux Office/PDF. Les
+fichiers binaires ou non UTF-8 restent hors collaboration. Aucun plafond global
+de fichiers ou d'octets n'est propre à la collaboration : `maxFiles`,
+`maxCorpusBytes` et `maxFileBytes` du corpus s'appliquent.
 
 Le mode AI-KIDO ajoute la découverte structurée des connaissances et leur
 activation, ainsi que les opérations explicites de publication, comparaison et

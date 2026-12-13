@@ -1,8 +1,19 @@
 import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import path from 'node:path';
+import { tmpdir } from 'node:os';
 import { afterEach, describe, expect, it } from 'vitest';
 import { sha256 } from '../src/collab-util.js';
-import { UserOverlay, markdownWarnings, validateOwner } from '../src/overlay.js';
+import { corpusConfig } from '../src/corpus-config.js';
+import { isCollaborativeFile } from '../src/knowledge.js';
+import { UserOverlay as BaseOverlay, markdownWarnings, validateOwner } from '../src/overlay.js';
+
+const AIKIDO = corpusConfig({ mode: 'aikido' });
+const RAG = corpusConfig({ mode: 'rag' });
+/** AI-KIDO corpus config unless a test passes another one. */
+class UserOverlay extends BaseOverlay {
+  constructor(directory: string, owner: string, config = AIKIDO) { super(directory, owner, config); }
+}
+const collaborates = (file: string) => isCollaborativeFile(file, AIKIDO);
 
 const directories: string[] = [];
 afterEach(async () => {
@@ -10,7 +21,7 @@ afterEach(async () => {
 });
 
 async function cache() {
-  const directory = await mkdtemp(path.resolve('.overlay-test-'));
+  const directory = await mkdtemp(path.join(tmpdir(), 'kimono-overlay-test-'));
   directories.push(directory);
   return directory;
 }
@@ -91,12 +102,26 @@ describe('per-user overlay', () => {
     for (const bad of [
       { path: '../escape.md', content: 'x' }, { path: '/abs.md', content: 'x' }, { path: '.aikido/.env', content: 'x' },
       { path: '.aikido/secrets/a.md', content: 'x' }, { path: '.aikido/visual.html', content: '<p>' },
-      { path: '.aikido/bin.md', content: 'a\0b' }, { path: '.aikido/big.md', content: 'x'.repeat(256 * 1024 + 1) },
+      { path: '.aikido/bin.md', content: 'a\0b' }, { path: '.aikido/big.md', content: 'x'.repeat(AIKIDO.maxFileBytes + 1) },
+      { path: 'docs/guide.pdf', content: 'not a PDF' },
       { path: '.aikido/num.md', content: 42 as unknown as string },
     ]) await expect(overlay.stage([bad], {})).rejects.toThrow();
     await expect(overlay.stage([{ path: '.aikido/a.md', content: '1' }, { path: '.aikido/a.md', content: '2' }], {})).rejects.toThrow('Duplicate');
     await expect(overlay.stage([], {})).rejects.toThrow();
     expect(await overlay.entries()).toEqual({});
+  });
+
+  it('accepts every text file the corpus config indexes, RAG list included, and no global count or size cap', async () => {
+    const directory = await cache();
+    const rag = new UserOverlay(directory, 'alice', RAG);
+    const files = ['src/App.tsx', 'src/app.css', 'public/index.html', 'Dockerfile', 'spec/api.go'];
+    const many = Array.from({ length: 2_500 }, (_, index) => ({ path: `src/gen/f${index}.ts`, content: `export const v = ${index};` }));
+    const large = 'x'.repeat(300 * 1024);
+    const result = await rag.stage([...files.map(file => ({ path: file, content: large })), ...many], {});
+    expect(result.staged).toHaveLength(files.length + many.length);
+    for (const bad of ['.env', 'certs/server.pem', 'deck.pptx', 'logo.png']) await expect(rag.stage([{ path: bad, content: 'x' }], {})).rejects.toThrow();
+    // The AI-KIDO allowlist stays narrower: .tsx is not an AI-KIDO file.
+    await expect(new UserOverlay(directory, 'bob').stage([{ path: 'src/App.tsx', content: 'x' }], {})).rejects.toThrow('ineligible');
   });
 
   it('serializes concurrent staging for the same owner without losing updates', async () => {
@@ -114,13 +139,13 @@ describe('per-user overlay', () => {
   it('warns about broken relative links and a missing header in the merged view, ignoring non-knowledge targets', () => {
     const present = new Set(['.aikido/gen/index.md']);
     const exists = (file: string) => present.has(file);
-    expect(markdownWarnings('.aikido/gen/f.md', fiche, exists)).toEqual([]); // a.mmd is not a knowledge file; index.md exists
+    expect(markdownWarnings('.aikido/gen/f.md', fiche, exists, collaborates)).toEqual([]); // a.mmd is not a knowledge file; index.md exists
     const broken = '# T\n[x](missing.md) [y](https://e.org/a.md) [z](#top) [w](../../../outside.md) [d](dir/)\n';
-    expect(markdownWarnings('.aikido/gen/f.md', broken, exists)).toEqual([
+    expect(markdownWarnings('.aikido/gen/f.md', broken, exists, collaborates)).toEqual([
       'broken relative link: missing.md',
       'link leaves the knowledge root: ../../../outside.md',
       'missing AI-KIDO header (> **Version**: ...)',
     ]);
-    expect(markdownWarnings('.aikido/gen/f.txt', broken, exists)).toEqual([]);
+    expect(markdownWarnings('.aikido/gen/f.txt', broken, exists, collaborates)).toEqual([]);
   });
 });

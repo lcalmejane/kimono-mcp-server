@@ -54,7 +54,7 @@ the rebuild. E5 remains host-bundled only and has no download action here.
   path, extension, size and modification date where available.
 - **Targeted context:** receive file paths and line ranges before requesting
   source text.
-- **Read-only project access:** Kimono does not change your source files.
+- **No silent writes:** Kimono changes project files only when you publish explicitly (knowledge collaboration).
 - **Useful defaults:** `.gitignore` rules apply and common dependency, build
   and cache folders are excluded.
 - **Included runtime:** the extension bundles the server, Node.js, search

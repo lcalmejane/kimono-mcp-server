@@ -12,9 +12,17 @@ and how to connect an MCP client.
 | `rag` (default) | You want code and documentation search in a regular project | Source, documentation, Office/PDF text and file metadata; no AI-KIDO structure required |
 | `aikido` | You already have an AI-KIDO knowledge base and want its discovery and knowledge workflows | Requires `.aikido/index.md` or `index.md` at the configured ROOT |
 
-RAG is local, read-only retrieval. It discovers eligible files, builds lexical
-and semantic indexes, and exposes MCP tools for search and explicit reads.
-It does not write project files or perform AI-KIDO publication/collaboration.
+RAG is local retrieval. It discovers eligible files, builds lexical and
+semantic indexes, and exposes MCP tools for search and explicit reads. It
+writes project files only through an explicit `aikido_collaboration`
+publication (`publish` or `sync`); it never syncs ROOT from a remote Git
+repository (`aikido_git` sync is AI-KIDO-only).
+
+In both modes, collaboration carries the same files as the index: every UTF-8
+text file accepted by the corpus `extensions` and `filenames` (the RAG list in
+RAG mode), except sensitive paths and Office/PDF originals. Binary and
+non-UTF-8 files stay out of collaboration. There is no collaboration-wide file
+or byte cap: the corpus `maxFiles`, `maxCorpusBytes` and `maxFileBytes` apply.
 
 AI-KIDO mode adds structured knowledge discovery and activation, together with
 the existing explicit knowledge publication, comparison and Git-sync

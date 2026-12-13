@@ -210,7 +210,7 @@ export const RUNTIME_TOOLS: Tool[] = [
         operation: { type: 'string', enum: ['guidance', 'mode', 'status', 'compare', 'read', 'publish', 'stage', 'overlay', 'sync', 'discard'] },
         clientRoot: { type: 'string', description: 'Absolute client workspace; ROOT => same-root.' },
         owner: { type: 'string', description: 'Overlay id (default "default").' },
-        localManifest: { type: 'object', maxProperties: 2000, additionalProperties: { type: 'string', pattern: '^[a-f0-9]{64}$' },
+        localManifest: { type: 'object', additionalProperties: { type: 'string', pattern: '^[a-f0-9]{64}$' },
           description: 'Path->SHA-256; omit for ROOT.' },
         baseVersion: { type: 'string', pattern: '^[a-f0-9]{64}$' },
         expectedSharedVersion: { type: 'string', pattern: '^[a-f0-9]{64}$' },
@@ -218,10 +218,10 @@ export const RUNTIME_TOOLS: Tool[] = [
         paths: { type: 'array', minItems: 1, maxItems: 100, items: { type: 'string' }, description: 'read/discard paths.' },
         offset: { type: 'integer', minimum: 0, default: 0 },
         limit: { type: 'integer', minimum: 1, maximum: 100, default: 100 },
-        changes: { type: 'array', maxItems: 2000, items: { type: 'object', additionalProperties: false, required: ['path', 'content'],
+        changes: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['path', 'content'],
           properties: { path: { type: 'string' }, content: { type: ['string', 'null'] } } },
-          description: 'UTF-8; null deletes.' },
-        resolutions: { type: 'object', maxProperties: 2000, additionalProperties: { type: 'string', enum: ['local', 'shared'] } },
+          description: 'UTF-8 text files the index accepts; null deletes. Page large sets with repeated stage calls.' },
+        resolutions: { type: 'object', additionalProperties: { type: 'string', enum: ['local', 'shared'] } },
       },
     },
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
@@ -397,9 +397,9 @@ class RuntimeTools {
       if (operation === 'install') return JSON.stringify(await this.knowledge.semanticIndex.installModel(input.model, input.confirmed));
       return JSON.stringify(await this.knowledge.semanticIndex.configureModels(input.policy, input.confirmed, input.custom));
     }
-    if (this.knowledge.config.mode === 'rag' &&
-      (name === 'aikido_collaboration' || name === 'aikido_git' && input.operation !== 'infos')) {
-      throw new Error('RAG mode is local read-only retrieval: collaboration publication and remote Git sync are AI-KIDO-only. Use client tools for project edits and Git.');
+    // Collaboration covers the files the index covers in both modes; replacing ROOT from a remote Git repository stays AI-KIDO-only.
+    if (this.knowledge.config.mode === 'rag' && name === 'aikido_git' && input.operation !== 'infos') {
+      throw new Error('RAG mode does not sync ROOT from a remote Git repository: remote Git sync is AI-KIDO-only. Use client tools for Git.');
     }
     if (name === 'aikido_snapshot') {
       const operation = text(input, 'operation', true);

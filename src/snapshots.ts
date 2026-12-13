@@ -260,7 +260,7 @@ export class SnapshotManager {
     try {
       if (work && (await this.workView(work, paths)).basis !== snapshot.workBasis) return false;
       // An owner snapshot merges that user's overlay: a newly staged edit must also give a fresh snapshot.
-      if (owner !== undefined && JSON.stringify(await new UserOverlay(this.cacheRoot_(), owner).entries()) !== snapshot.overlayBasis) return false;
+      if (owner !== undefined && JSON.stringify(await new UserOverlay(this.cacheRoot_(), owner, this.source.config).entries()) !== snapshot.overlayBasis) return false;
       // The capture state is the baseline: clean Git reads nothing, a dirty tree rereads only changed files.
       const before = JSON.parse(snapshot.sourceBasis) as Awaited<ReturnType<typeof sourceSnapshot>>;
       const after = await sourceSnapshot(this.source, paths, before);
@@ -385,7 +385,7 @@ export class SnapshotManager {
 
       // The user's staged overlay (replica workflow) is merged over the shared ROOT: puts replace or add files,
       // deletes hide them. Stability is still checked against the ROOT alone, so the shared state is what must not move.
-      const overlay = owner === undefined ? undefined : new UserOverlay(this.cacheRoot_(), owner);
+      const overlay = owner === undefined ? undefined : new UserOverlay(this.cacheRoot_(), owner, this.source.config);
       const view = work ? await this.workView(work, paths) : undefined;
       // A work view reuses the overlay merge: worktree differences act as staged puts and deletes.
       const staged: Record<string, { op: string }> = view

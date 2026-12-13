@@ -1,24 +1,38 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { isKnowledgeFile, isSensitiveKnowledgePath } from './knowledge.js';
+import type { CorpusConfig } from './corpus-config.js';
+import { isCollaborativeFile } from './knowledge.js';
 
-/** Shared limits and helpers for collaboration revisions and per-user overlays. */
-export const MAX_FILES = 2_000;
-export const MAX_FILE_BYTES = 256 * 1024;
-export const MAX_TOTAL_BYTES = 8 * 1024 * 1024;
+/**
+ * Shared helpers for collaboration revisions and per-user overlays. There is no global file-count or byte cap: the
+ * corpus config bounds the project (maxFiles, maxCorpusBytes) and each file (maxFileBytes), as for the index.
+ */
+export type CollaborationConfig = Pick<CorpusConfig, 'mode' | 'extensions' | 'filenames' | 'maxFileBytes'>;
 
 const EXCLUDED_DIRECTORIES = new Set([
   '.git', '.ssh', 'node_modules', 'dist', 'build', 'coverage', '.venv', '__pycache__',
   '.next', '.nuxt', '.cache', '.nyc_output', 'temp', 'credentials', 'secrets',
 ]);
 
-export function validatePath(file: unknown): string {
+export function validatePath(file: unknown, config: CollaborationConfig): string {
+  const checked = validateStoredPath(file);
+  if ((config.mode === 'aikido' && process.env.AIKIDO_INCLUDE_SPEC !== 'true' && (checked === 'spec' || checked.startsWith('spec/') || checked === '.aikido/spec' || checked.startsWith('.aikido/spec/')))
+    || !isCollaborativeFile(checked, config)) {
+    throw new Error(`Unsafe or ineligible relative knowledge path: ${checked}`);
+  }
+  return checked;
+}
+
+/**
+ * Structural checks only (relative, normalized, no excluded directory), for paths read back from stored revisions
+ * and baselines: a path that a later corpus config no longer accepts is dropped by the next refresh, not an error.
+ */
+export function validateStoredPath(file: unknown): string {
   if (typeof file !== 'string' || !file || Buffer.byteLength(file) > 1024 || file.startsWith('/')
     || /^[a-z]:/i.test(file) || file.includes('\\') || /[\u0000-\u001f\u007f]/.test(file)
     || file.split('/').some(part => !part || part === '.' || part === '..' || EXCLUDED_DIRECTORIES.has(part.toLowerCase()))
-    || (process.env.AIKIDO_INCLUDE_SPEC !== 'true' && (file === 'spec' || file.startsWith('spec/') || file === '.aikido/spec' || file.startsWith('.aikido/spec/')))
-    || path.posix.normalize(file) !== file || !isKnowledgeFile(file) || isSensitiveKnowledgePath(file)) {
+    || path.posix.normalize(file) !== file) {
     throw new Error(`Unsafe or ineligible relative knowledge path: ${String(file)}`);
   }
   return file;
