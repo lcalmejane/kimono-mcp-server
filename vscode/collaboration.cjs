@@ -27,14 +27,16 @@ function coreTransportOrigin(origin, environment = process.env) {
 }
 
 const toolName = "aikido_collaboration";
-const maxFiles = 2000;
-const maxFileBytes = 256 * 1024;
-const maxTotalBytes = 8 * 1024 * 1024;
 const pageSize = 100;
-const textExtensions = new Set([
+// Taille visée pour une requête de publication : les relais (Tatami Core) bornent le corps d'une requête MCP ; une
+// publication plus grosse part en plusieurs lots, jamais refusée pour sa taille.
+const requestBudget = 512 * 1024;
+/** Règle des serveurs Kimono 0.10 et antérieurs, qui ne publient pas la leur dans `guidance`. */
+const legacyExtensions = [
   ".md", ".mdx", ".mdc", ".txt", ".json", ".yaml", ".yml", ".toml", ".js", ".mjs", ".cjs",
   ".sh", ".py", ".ts", ".xml",
-]);
+];
+const legacyMaxFileBytes = 256 * 1024;
 const excludedDirectories = new Set([
   ".git", ".ssh", "node_modules", "dist", "build", "coverage", ".venv", "__pycache__", ".next",
   ".nuxt", ".cache", ".nyc_output", "temp", "credentials", "secrets",
@@ -67,33 +69,71 @@ function validHash(value) {
   return typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
 }
 
-function validManifest(value) {
+function legacyRule() {
+  return { extensions: new Set(legacyExtensions), filenames: new Set(), maxFileBytes: legacyMaxFileBytes,
+    excludesSpec: process.env.AIKIDO_INCLUDE_SPEC !== "true" };
+}
+
+/**
+ * Règle des fichiers que porte la collaboration, publiée par le serveur dans `guidance` (0.11 et suivants) : celle de
+ * son index (extensions et noms du corpus, sans originaux Office/PDF), sa taille par fichier et l'exclusion de `spec/`.
+ * L'extension porte ainsi les mêmes fichiers que le serveur, sans plafond global.
+ */
+function corpusRule(guidance) {
+  const corpus = guidance?.corpus;
+  if (corpus === undefined) return legacyRule();
+  const strings = value => Array.isArray(value) && value.every(item => typeof item === "string" && item.length <= 255);
+  if (!corpus || typeof corpus !== "object" || !strings(corpus.extensions) || !strings(corpus.filenames) ||
+      !Number.isSafeInteger(corpus.maxFileBytes) || corpus.maxFileBytes < 1 || typeof corpus.excludesSpec !== "boolean") {
+    throw new Error("Kimono returned an invalid collaboration corpus rule.");
+  }
+  return { extensions: new Set(corpus.extensions.map(item => item.toLowerCase())), filenames: new Set(corpus.filenames),
+    maxFileBytes: corpus.maxFileBytes, excludesSpec: corpus.excludesSpec };
+}
+
+/** Chemins sensibles exclus de la collaboration : même liste que le serveur (`isSensitiveKnowledgePath`). */
+function isSensitivePath(value) {
+  const segments = value.split("/");
+  const basename = segments.at(-1) ?? "";
+  return segments.some(segment => blockedSegments.has(segment.toLowerCase())) ||
+    segments.some(segment => segment.startsWith(".env")) ||
+    /\.(?:pem|key|p12|pfx|snk|jks|keystore|p8|publishsettings|tfstate)$/i.test(basename) ||
+    /\.(?:csproj|fsproj|vbproj)\.user$/i.test(basename) || /\.pubxml\.user$/i.test(basename) ||
+    /^(?:id_(?:rsa|ed25519)(?:\.pub)?|credentials(?:\.[^.]+)?|\.netrc|\.npmrc|\.pypirc|\.pgpass|\.dockercfg|secrets\.json|\.git-credentials)$/i.test(basename) ||
+    /^terraform\.tfstate\.backup$/i.test(basename);
+}
+
+function eligible(rule, relative) {
+  return rule.extensions.has(path.posix.extname(relative).toLowerCase()) || rule.filenames.has(path.posix.basename(relative));
+}
+
+function validManifest(value, rule) {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Kimono returned an invalid manifest.");
-  const entries = Object.entries(value);
-  if (entries.length > maxFiles || entries.some(([name, hash]) => !validKnowledgePath(name) || !validHash(hash))) {
-    throw new Error("Kimono returned an invalid or oversized manifest.");
+  if (Object.entries(value).some(([name, hash]) => !validKnowledgePath(name, rule) || !validHash(hash))) {
+    throw new Error("Kimono returned an invalid manifest.");
   }
   return value;
 }
 
-function validKnowledgePath(value) {
+/**
+ * Chemin relatif sûr et admis par la règle de collaboration. `rule` absent : ancienne règle (serveurs 0.10) ;
+ * `null` : contrôle de structure et de secrets seulement, quand c'est le serveur (Tatami Core) qui choisit les fichiers.
+ */
+function validKnowledgePath(value, rule = legacyRule()) {
   if (typeof value !== "string" || !value || value.length > 1000 || value.includes("\\") ||
       value.startsWith("/") || /^[a-zA-Z]:/.test(value) || value.includes("\0")) return false;
   const segments = value.split("/");
-  if (segments.some(segment => !segment || segment === "." || segment === ".." || blockedSegments.has(segment.toLowerCase()))) return false;
-  if (segments[0] === ".aikido" && segments[1] === "spec" && process.env.AIKIDO_INCLUDE_SPEC !== "true") return false;
-  if (segments[0] === "spec" && process.env.AIKIDO_INCLUDE_SPEC !== "true") return false;
-  if (!textExtensions.has(path.extname(value).toLowerCase())) return false;
-  const lower = value.toLowerCase();
-  return !/(?:^|\/)\.env(?:$|\.)/.test(lower) &&
-    !/(?:^|\/)(?:id_rsa|id_ed25519|\.netrc|\.npmrc|\.pypirc)$/.test(lower) &&
-    !/\.(?:pem|key|p12|pfx)$/.test(lower);
+  if (segments.some(segment => !segment || segment === "." || segment === ".." || excludedDirectories.has(segment.toLowerCase()))) return false;
+  if (isSensitivePath(value)) return false;
+  if (rule === null) return true;
+  if (rule.excludesSpec && (segments[0] === "spec" || segments[0] === ".aikido" && segments[1] === "spec")) return false;
+  return eligible(rule, value);
 }
 
-function cleanRecords(value, label) {
-  if (!Array.isArray(value) || value.length > maxFiles) throw new Error(`Kimono returned invalid ${label}.`);
+function cleanRecords(value, label, rule) {
+  if (!Array.isArray(value)) throw new Error(`Kimono returned invalid ${label}.`);
   return value.map(record => {
-    if (!record || typeof record !== "object" || !validKnowledgePath(record.path)) {
+    if (!record || typeof record !== "object" || !validKnowledgePath(record.path, rule)) {
       throw new Error(`Kimono returned an unsafe path in ${label}.`);
     }
     for (const key of ["baseHash", "localHash", "sharedHash"]) {
@@ -114,21 +154,22 @@ function manifestHash(buffer) {
   return crypto.createHash("sha256").update(buffer).digest("hex");
 }
 
-function shouldSkipFile(relative, includeSpec) {
-  const segments = relative.split("/");
-  const lowerSegments = segments.map(segment => segment.toLowerCase());
+function shouldSkipFile(relative, rule) {
+  const lowerSegments = relative.split("/").map(segment => segment.toLowerCase());
   if (lowerSegments.some(segment => excludedDirectories.has(segment) || blockedSegments.has(segment))) return true;
-  if (!includeSpec && (lowerSegments[0] === "spec" ||
+  if (rule.excludesSpec && (lowerSegments[0] === "spec" ||
       lowerSegments[0] === ".aikido" && lowerSegments[1] === "spec")) return true;
-  const lower = relative.toLowerCase();
-  return /(?:^|\/)\.env(?:$|\.)/.test(lower) ||
-    /(?:^|\/)(?:id_rsa|id_ed25519|\.netrc|\.npmrc|\.pypirc)$/.test(lower) ||
-    /\.(?:pem|key|p12|pfx)$/.test(lower);
+  return isSensitivePath(relative);
 }
 
-async function scanReplica(root) {
+const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+
+/**
+ * Manifeste des fichiers du poste que porte la collaboration, avec la règle du serveur : comme son index, un fichier
+ * trop gros, binaire ou non UTF-8 est laissé de côté, sans erreur ni plafond global.
+ */
+async function scanReplica(root, rule = legacyRule()) {
   const canonicalRoot = await fs.realpath(root);
-  const includeSpec = process.env.AIKIDO_INCLUDE_SPEC === "true";
   const candidates = [];
   let hasGitIgnore = false;
   async function walk(directory, relative = "") {
@@ -136,14 +177,13 @@ async function scanReplica(root) {
     for (const entry of entries) {
       const name = relative ? `${relative}/${entry.name}` : entry.name;
       if (entry.name === ".gitignore" && entry.isFile()) hasGitIgnore = true;
-      if (shouldSkipFile(name, includeSpec)) continue;
+      if (shouldSkipFile(name, rule)) continue;
       const fullPath = path.join(directory, entry.name);
       if (entry.isSymbolicLink()) continue;
       if (entry.isDirectory()) {
         await walk(fullPath, name);
-      } else if (entry.isFile() && textExtensions.has(path.extname(entry.name).toLowerCase())) {
+      } else if (entry.isFile() && eligible(rule, name)) {
         candidates.push(name);
-        if (candidates.length > maxFiles * 10) throw new Error("Workspace has too many candidate knowledge files to sync safely.");
       }
     }
   }
@@ -181,27 +221,27 @@ async function scanReplica(root) {
 
   const manifest = {};
   let totalBytes = 0;
+  const skipped = [];
   const paths = candidates.filter(name => !ignored.has(name)).sort();
-  if (paths.length > maxFiles) throw new Error(`Workspace exceeds the ${maxFiles}-file Kimono collaboration limit.`);
   for (const relative of paths) {
     const fullPath = path.join(canonicalRoot, ...relative.split("/"));
     const info = await fs.lstat(fullPath);
     if (!info.isFile() || info.isSymbolicLink()) throw new Error(`Workspace file changed during scan: ${relative}`);
-    if (info.size > maxFileBytes) throw new Error(`Workspace file exceeds the 256 KiB sync limit: ${relative}`);
+    if (info.size > rule.maxFileBytes) { skipped.push(relative); continue; }
     const content = await fs.readFile(fullPath);
-    if (content.length > maxFileBytes) throw new Error(`Workspace file exceeds the 256 KiB sync limit: ${relative}`);
-    if (!Buffer.from(content.toString("utf8"), "utf8").equals(content)) {
-      throw new Error(`Knowledge file is not valid UTF-8 and cannot be synchronized: ${relative}`);
-    }
+    if (content.length > rule.maxFileBytes || content.includes(0) || !isUtf8(content)) { skipped.push(relative); continue; }
     totalBytes += content.length;
-    if (totalBytes > maxTotalBytes) throw new Error("Workspace exceeds the 8 MiB Kimono collaboration limit.");
     manifest[relative] = manifestHash(content);
   }
-  return { root: canonicalRoot, manifest, totalBytes };
+  return { root: canonicalRoot, manifest, totalBytes, skipped };
 }
 
-async function verifyRootFile(root, relative, expectedHash, { createParents = false } = {}) {
-  if (!validKnowledgePath(relative)) throw new Error(`Unsafe knowledge path: ${relative}`);
+function isUtf8(bytes) {
+  try { utf8.decode(bytes); return true; } catch { return false; }
+}
+
+async function verifyRootFile(root, relative, expectedHash, { createParents = false, rule } = {}) {
+  if (!validKnowledgePath(relative, rule)) throw new Error(`Unsafe knowledge path: ${relative}`);
   const canonicalRoot = await fs.realpath(root);
   const fullPath = path.resolve(canonicalRoot, ...relative.split("/"));
   const rel = path.relative(canonicalRoot, fullPath);
@@ -225,7 +265,6 @@ async function verifyRootFile(root, relative, expectedHash, { createParents = fa
     if (stat.isSymbolicLink() || !stat.isFile()) throw new Error(`Unsafe target file: ${relative}`);
     if (await fs.realpath(fullPath) !== fullPath) throw new Error(`Knowledge path resolves through a symlink: ${relative}`);
     const content = await fs.readFile(fullPath);
-    if (content.length > maxFileBytes) throw new Error(`Local file exceeds the 256 KiB sync limit: ${relative}`);
     current = { content, hash: manifestHash(content), mode: stat.mode & 0o777 };
   } catch (error) {
     if (error.code !== "ENOENT") throw error;
@@ -234,21 +273,20 @@ async function verifyRootFile(root, relative, expectedHash, { createParents = fa
   return { fullPath, current };
 }
 
-async function writeReplicaFile(root, relative, content, expectedHash, nextHash) {
-  const { fullPath, current } = await verifyRootFile(root, relative, expectedHash, { createParents: content !== null });
+async function writeReplicaFile(root, relative, content, expectedHash, nextHash, rule) {
+  const { fullPath, current } = await verifyRootFile(root, relative, expectedHash, { createParents: content !== null, rule });
   if (content === null) {
     if (current) await fs.unlink(fullPath);
     return;
   }
-  if (typeof content !== "string" || Buffer.byteLength(content, "utf8") > maxFileBytes ||
-      manifestHash(Buffer.from(content, "utf8")) !== nextHash) {
-    throw new Error(`Invalid or oversized shared content for ${relative}`);
+  if (typeof content !== "string" || manifestHash(Buffer.from(content, "utf8")) !== nextHash) {
+    throw new Error(`Invalid shared content for ${relative}`);
   }
   const parent = path.dirname(fullPath);
   const temporary = path.join(parent, `.tatami-collaboration-${crypto.randomBytes(12).toString("hex")}.tmp`);
   try {
     await fs.writeFile(temporary, content, { flag: "wx", mode: current?.mode ?? 0o600 });
-    const latest = await verifyRootFile(root, relative, expectedHash);
+    const latest = await verifyRootFile(root, relative, expectedHash, { rule });
     if (latest.fullPath !== fullPath) throw new Error("Workspace path changed during collaboration.");
     await fs.rename(temporary, fullPath);
   } finally {
@@ -256,12 +294,11 @@ async function writeReplicaFile(root, relative, content, expectedHash, nextHash)
   }
 }
 
-async function readLocalChanges(root, localManifest, records) {
+async function readLocalChanges(root, localManifest, records, rule) {
   const changes = [];
-  let total = 0;
   for (const record of records) {
     const expected = record.localHash ?? null;
-    const { fullPath, current } = await verifyRootFile(root, record.path, expected);
+    const { current } = await verifyRootFile(root, record.path, expected, { rule });
     if (expected === null) {
       changes.push({ path: record.path, content: null });
       continue;
@@ -273,25 +310,24 @@ async function readLocalChanges(root, localManifest, records) {
     if (!Buffer.from(content, "utf8").equals(current.content)) {
       throw new Error(`Local knowledge is not valid UTF-8: ${record.path}`);
     }
-    total += Buffer.byteLength(content, "utf8");
-    if (total > maxTotalBytes) throw new Error("Local changes exceed the 8 MiB publication limit.");
     changes.push({ path: record.path, content });
   }
   return changes;
 }
 
-function pageRecords(page, key, label) {
-  return cleanRecords(page[key] ?? [], label);
+function pageRecords(page, key, label, rule) {
+  return cleanRecords(page[key] ?? [], label, rule);
 }
 
 async function remoteSnapshot(kimono, root, workspaceState, target) {
-  const rootScan = await scanReplica(root);
+  const rule = corpusRule(await callMcp(kimono, { operation: "guidance" }));
+  const rootScan = await scanReplica(root, rule);
   const status = await callMcp(kimono, { operation: "status" });
   if (typeof status.sharedVersion !== "string" || !status.sharedVersion) {
     throw new Error("Kimono status did not include a shared revision.");
   }
-  const manifest = validManifest(status.sharedManifest ?? status.manifest);
-  const rootConflicts = cleanRecords(status.rootConflicts ?? [], "ROOT conflicts");
+  const manifest = validManifest(status.sharedManifest ?? status.manifest, rule);
+  const rootConflicts = cleanRecords(status.rootConflicts ?? [], "ROOT conflicts", rule);
   const baseKey = collaborationBaseKey(rootScan.root, target);
   let baseVersion = workspaceState.get(baseKey);
   if (baseVersion !== undefined && baseVersion !== null && typeof baseVersion !== "string") {
@@ -301,12 +337,12 @@ async function remoteSnapshot(kimono, root, workspaceState, target) {
     baseVersion = status.sharedVersion;
     await workspaceState.update(baseKey, baseVersion);
   }
-  const compare = await collectCompare(kimono, rootScan.manifest, baseVersion);
+  const compare = await collectCompare(kimono, rootScan.manifest, baseVersion, rule);
   if (compare.sharedVersion !== status.sharedVersion) {
     throw new Error("Shared Kimono knowledge changed during comparison. Refresh and retry.");
   }
   return {
-    ...status, manifest, rootConflicts, localManifest: rootScan.manifest,
+    ...status, manifest, rootConflicts, localManifest: rootScan.manifest, rule, skipped: rootScan.skipped,
     localBytes: rootScan.totalBytes, baseVersion, baseKey, ...compare,
   };
 }
@@ -321,11 +357,10 @@ async function callMcp(kimono, args) {
   return result;
 }
 
-async function collectCompare(kimono, localManifest, baseVersion) {
+async function collectCompare(kimono, localManifest, baseVersion, rule) {
   const result = { sharedVersion: "", additions: [], modifications: [], deletions: [], localChanges: [], conflicts: [] };
-  const paths = new Set();
   let offset = 0;
-  for (let pageNumber = 0; pageNumber < 20; pageNumber++) {
+  for (;;) {
     const page = await callMcp(kimono, {
       operation: "compare", localManifest, ...(baseVersion ? { baseVersion } : {}), offset, limit: pageSize,
     });
@@ -333,18 +368,81 @@ async function collectCompare(kimono, localManifest, baseVersion) {
     if (result.sharedVersion && page.sharedVersion !== result.sharedVersion) throw new Error("Shared Kimono knowledge changed during pagination.");
     result.sharedVersion = page.sharedVersion;
     for (const key of ["additions", "modifications", "deletions", "localChanges", "conflicts"]) {
-      result[key].push(...pageRecords(page, key, key));
-      if (result[key].length > maxFiles) throw new Error("Kimono comparison exceeds the 2000-file limit.");
-      for (const record of result[key]) {
-        paths.add(record.path);
-        if (paths.size > maxFiles) throw new Error("Kimono comparison exceeds the 2000-file limit.");
-      }
+      result[key].push(...pageRecords(page, key, key, rule));
     }
     if (page.nextOffset === null || page.nextOffset === undefined) return result;
     if (!Number.isInteger(page.nextOffset) || page.nextOffset <= offset) throw new Error("Kimono returned invalid comparison pagination.");
     offset = page.nextOffset;
   }
-  throw new Error("Kimono comparison exceeded its pagination limit.");
+}
+
+/** Taille d'un changement dans une requête de publication (JSON). */
+function changeBytes(change) {
+  return Buffer.byteLength(JSON.stringify(change), "utf8") + 1;
+}
+
+/**
+ * Publie les changements locaux en une requête, ou en plusieurs lots quand ils dépassent la taille d'une requête. Le
+ * premier lot porte les conflits et leurs choix, sur la base comparée ; les fichiers des lots suivants y gardent leur
+ * valeur de base, donc restent inchangés. Chaque lot suivant part de la révision que le précédent a publiée, avec
+ * `expectedSharedVersion` : une publication concurrente l'arrête sans écraser, et la base enregistrée après chaque lot
+ * permet de reprendre par une nouvelle comparaison. Rend le nombre de requêtes.
+ */
+async function publishInBatches(kimono, snapshotValue, localRecords, changes, resolutions, saveBaseline) {
+  const rule = snapshotValue.rule;
+  const conflictPaths = new Set(snapshotValue.conflicts.map(conflict => conflict.path));
+  const manifestBytes = manifest => Buffer.byteLength(JSON.stringify(manifest), "utf8");
+  const budget = Math.max(requestBudget - manifestBytes(snapshotValue.localManifest), 64 * 1024);
+  const ordered = [...changes.filter(change => conflictPaths.has(change.path)), ...changes.filter(change => !conflictPaths.has(change.path))];
+  const batches = [];
+  let current = [], size = 0;
+  for (const change of ordered) {
+    const bytes = changeBytes(change);
+    const keepWithConflicts = batches.length === 0 && conflictPaths.has(change.path);
+    if (current.length && size + bytes > budget && !keepWithConflicts) { batches.push(current); current = []; size = 0; }
+    current.push(change);
+    size += bytes;
+  }
+  if (current.length || !batches.length) batches.push(current);
+
+  const later = new Set(batches.slice(1).flat().map(change => change.path));
+  const firstManifest = { ...snapshotValue.localManifest };
+  for (const file of later) {
+    const baseHash = localRecords.get(file)?.baseHash ?? null;
+    if (baseHash === null) delete firstManifest[file];
+    else firstManifest[file] = baseHash;
+  }
+  let sharedVersion = snapshotValue.sharedVersion;
+  for (let index = 0; index < batches.length; index++) {
+    let payload;
+    if (index === 0) {
+      payload = {
+        operation: "publish", expectedSharedVersion: sharedVersion,
+        ...(snapshotValue.baseVersion ? { baseVersion: snapshotValue.baseVersion } : {}),
+        localManifest: firstManifest, changes: batches[0], resolutions,
+      };
+    } else {
+      const status = await callMcp(kimono, { operation: "status", sharedVersion });
+      const shared = validManifest(status.requestedRevision?.manifest ?? status.sharedManifest, rule);
+      const manifest = { ...shared };
+      for (const change of batches[index]) {
+        if (change.content === null) delete manifest[change.path];
+        else manifest[change.path] = snapshotValue.localManifest[change.path];
+      }
+      payload = { operation: "publish", expectedSharedVersion: sharedVersion, baseVersion: sharedVersion,
+        localManifest: manifest, changes: batches[index], resolutions: {} };
+    }
+    const result = await callMcp(kimono, payload);
+    if (Array.isArray(result.conflicts) && result.conflicts.length) {
+      throw new Error(index === 0
+        ? "Kimono detected unresolved or stale conflicts. Compare again and choose a resolution; no baseline was advanced."
+        : `Shared knowledge changed during publication: ${index} of ${batches.length} batches were published. Compare again to publish the rest.`);
+    }
+    if (typeof result.sharedVersion !== "string" || !result.sharedVersion) throw new Error("Kimono did not confirm the published revision.");
+    sharedVersion = result.sharedVersion;
+    await saveBaseline(sharedVersion);
+  }
+  return batches.length;
 }
 
 function allSharedChanges(snapshot) {
@@ -443,7 +541,7 @@ function validateCoreSnapshot(snapshot) {
     throw new Error("Tatami Core returned an invalid collaboration snapshot.");
   }
   for (const change of snapshot.changes) {
-    if (!change || !validKnowledgePath(change.path) || !["local", "shared", "conflict"].includes(change.status)) {
+    if (!change || !validKnowledgePath(change.path, null) || !["local", "shared", "conflict"].includes(change.status)) {
       throw new Error("Tatami Core returned an unsafe collaboration path.");
     }
     for (const key of ["localHash", "sharedHash", "baseHash"]) {
@@ -631,26 +729,24 @@ function registerCollaborationCommands(vscode, context, { api, config: settings 
       { modal: true }, "Pull knowledge");
     if (!confirmation) return;
     const files = await getSharedRead(kimono, snapshotValue.sharedVersion, paths);
-    let total = 0;
+    const rule = snapshotValue.rule;
     for (const [relative, record] of apply) {
       if (!Object.hasOwn(files, relative)) throw new Error(`Kimono omitted a requested shared path: ${relative}`);
       const content = files[relative];
       const expectedSharedHash = record.sharedHash ?? (snapshotValue.manifest[relative] ?? null);
       if (content !== null && typeof content !== "string") throw new Error(`Kimono returned invalid content for ${relative}`);
       if (content !== null) {
-        const bytes = Buffer.byteLength(content, "utf8");
-        total += bytes;
-        if (bytes > maxFileBytes || total > maxTotalBytes || manifestHash(Buffer.from(content, "utf8")) !== expectedSharedHash) {
-          throw new Error(`Shared content failed size or hash validation: ${relative}`);
+        if (manifestHash(Buffer.from(content, "utf8")) !== expectedSharedHash) {
+          throw new Error(`Shared content failed hash validation: ${relative}`);
         }
       } else if (expectedSharedHash !== null) {
         throw new Error(`Shared deletion does not match its manifest: ${relative}`);
       }
-      await verifyRootFile(root, relative, snapshotValue.localManifest[relative] ?? null, { createParents: content !== null });
+      await verifyRootFile(root, relative, snapshotValue.localManifest[relative] ?? null, { createParents: content !== null, rule });
     }
     for (const [relative, record] of apply) {
       await writeReplicaFile(root, relative, files[relative], snapshotValue.localManifest[relative] ?? null,
-        record.sharedHash ?? (snapshotValue.manifest[relative] ?? null));
+        record.sharedHash ?? (snapshotValue.manifest[relative] ?? null), rule);
     }
     await context.workspaceState.update(snapshotValue.baseKey, snapshotValue.sharedVersion);
     report(`Pulled ${paths.length} shared knowledge change(s). No Git operation was performed.`);
@@ -665,7 +761,7 @@ function registerCollaborationCommands(vscode, context, { api, config: settings 
     for (const conflict of snapshotValue.conflicts) {
       if (conflict.localHash !== conflict.baseHash) localRecords.set(conflict.path, conflict);
     }
-    const changes = await readLocalChanges(root, snapshotValue.localManifest, [...localRecords.values()]);
+    const changes = await readLocalChanges(root, snapshotValue.localManifest, [...localRecords.values()], snapshotValue.rule);
     if (!changes.length && !snapshotValue.conflicts.length) {
       report("No local knowledge changes to publish. Git remains unchanged.");
       return;
@@ -674,24 +770,9 @@ function registerCollaborationCommands(vscode, context, { api, config: settings 
       `Send ${changes.length} local knowledge change(s) to the configured remote Kimono service? ${snapshotValue.conflicts.length} conflict(s) will use your explicit selections. Check that service's access policy; this is separate from Git publication.`,
       { modal: true }, "Publish knowledge");
     if (!confirmation) return;
-    const payload = {
-      operation: "publish",
-      expectedSharedVersion: snapshotValue.sharedVersion,
-      ...(snapshotValue.baseVersion ? { baseVersion: snapshotValue.baseVersion } : {}),
-      localManifest: snapshotValue.localManifest,
-      changes,
-      resolutions,
-    };
-    if (Buffer.byteLength(JSON.stringify(payload), "utf8") > 512 * 1024) {
-      throw new Error("Kimono collaboration publication exceeds the 512 KiB MCP request limit. Split the knowledge change into smaller explicit batches.");
-    }
-    const result = await callMcp(kimono, payload);
-    if (Array.isArray(result.conflicts) && result.conflicts.length) {
-      throw new Error("Kimono detected unresolved or stale conflicts. Compare again and choose a resolution; no baseline was advanced.");
-    }
-    if (typeof result.sharedVersion !== "string" || !result.sharedVersion) throw new Error("Kimono did not confirm the published revision.");
-    await context.workspaceState.update(snapshotValue.baseKey, result.sharedVersion);
-    report(`Published ${changes.length} knowledge change(s) to the configured Kimono shared knowledge. No Git operation was performed.`);
+    const requests = await publishInBatches(kimono, snapshotValue, localRecords, changes, resolutions,
+      version => context.workspaceState.update(snapshotValue.baseKey, version));
+    report(`Published ${changes.length} knowledge change(s) to the configured Kimono shared knowledge${requests > 1 ? ` in ${requests} requests` : ""}. No Git operation was performed.`);
   }
   async function applyRemote(operation) {
     let current;
@@ -814,6 +895,7 @@ async function pairWithTatami(origin, { openExternal, signal, fetcher = fetch, i
 
 module.exports = {
   pairWithTatami, tatamiKey,
-  collaborationBaseKey, decodeToolResult, manifestHash, readLocalChanges, scanReplica, validKnowledgePath,
+  collaborationBaseKey, corpusRule, decodeToolResult, manifestHash, publishInBatches, readLocalChanges, scanReplica,
+  validKnowledgePath,
   registerCollaborationCommands,
 };

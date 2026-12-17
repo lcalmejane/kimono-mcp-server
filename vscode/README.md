@@ -122,6 +122,11 @@ Core**: Kimono opens the Tatami pairing page, you approve it for one project, an
 its own project-scoped token (SecretStorage). **Reindex local knowledge** refreshes the
 embedded index. None of these commands changes Git.
 
+With a remote Kimono, the extension carries the same files as the server's index (the server
+tells it its corpus extensions, filenames and per-file size); oversized, binary and non-UTF-8
+files are left out, as the index does. A large publication is sent in several requests:
+conflicts and your choices first, then the remaining changes.
+
 ## Use Kimono from another extension
 
 The extension returns an integration API (version 1) so other extensions consume the Kimono

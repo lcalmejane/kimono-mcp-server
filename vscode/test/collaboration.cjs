@@ -3,7 +3,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const {
-  collaborationBaseKey, decodeToolResult, manifestHash, scanReplica, validKnowledgePath,
+  collaborationBaseKey, corpusRule, decodeToolResult, manifestHash, publishInBatches, scanReplica, validKnowledgePath,
 } = require("../collaboration.cjs");
 
 test("replica file paths reject traversal, symlinks targets, secrets and private specs", () => {
@@ -33,12 +33,89 @@ test("standalone manifest scanner respects file/path eligibility and bounded con
   await fs.writeFile(path.join(root, "generated/large.cjs"), "x".repeat(256 * 1024 + 1));
   const result = await scanReplica(root);
   assert.ok(result.manifest["README.md"]);
-  assert.ok(Object.keys(result.manifest).every(validKnowledgePath));
+  assert.ok(Object.keys(result.manifest).every(file => validKnowledgePath(file)));
   assert.equal(Object.keys(result.manifest).some(path => path.startsWith(".git/")), false);
   assert.equal(Object.hasOwn(result.manifest, "generated/large.cjs"), false);
-  assert.ok(result.totalBytes <= 8 * 1024 * 1024);
   await fs.writeFile(path.join(root, "large.md"), "x".repeat(256 * 1024 + 1));
-  await assert.rejects(scanReplica(root), /256 KiB/);
+  const legacy = await scanReplica(root);
+  assert.equal(Object.hasOwn(legacy.manifest, "large.md"), false);
+  assert.deepEqual(legacy.skipped, ["large.md"]);
+});
+
+test("the server's corpus rule decides the files, with no global caps", async t => {
+  const fs = require("node:fs/promises"), path = require("node:path");
+  const rule = corpusRule({ corpus: { mode: "rag", extensions: [".md", ".html"], filenames: ["Dockerfile"], maxFileBytes: 4 * 1024 * 1024, excludesSpec: false } });
+  assert.equal(validKnowledgePath("web/index.html", rule), true);
+  assert.equal(validKnowledgePath("spec/notes.md", rule), true);
+  assert.equal(validKnowledgePath("Dockerfile", rule), true);
+  assert.equal(validKnowledgePath("tool.py", rule), false);
+  assert.equal(validKnowledgePath("config/.env.local", rule), false);
+  assert.equal(validKnowledgePath("deploy/terraform.tfstate", rule), false);
+  assert.equal(validKnowledgePath("node_modules/a.md", rule), false);
+  assert.equal(validKnowledgePath("any/file.bin", null), true);
+  assert.equal(corpusRule({}).maxFileBytes, 256 * 1024);
+  assert.throws(() => corpusRule({ corpus: { extensions: ".md" } }), /corpus rule/);
+  const root = await fs.mkdtemp(path.join(__dirname, "../.local-runtime-replica-test-"));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  require("node:child_process").execFileSync("git", ["init", "--quiet", root]);
+  for (let index = 0; index < 2100; index++) await fs.writeFile(path.join(root, `page-${index}.html`), `<p>${index}</p>`);
+  await fs.writeFile(path.join(root, "big.md"), "x".repeat(3 * 1024 * 1024));
+  await fs.writeFile(path.join(root, "binary.md"), Buffer.from([0x61, 0, 0x62]));
+  await fs.writeFile(path.join(root, "latin1.md"), Buffer.from([0xe9]));
+  const result = await scanReplica(root, rule);
+  assert.equal(Object.keys(result.manifest).length, 2101);
+  assert.ok(result.manifest["big.md"]);
+  assert.deepEqual(result.skipped.sort(), ["binary.md", "latin1.md"]);
+});
+
+test("a large publication goes out in batches, conflicts first, each on the revision the previous one published", async () => {
+  const hash = text => manifestHash(Buffer.from(text));
+  const rule = corpusRule({ corpus: { mode: "aikido", extensions: [".md"], filenames: [], maxFileBytes: 2 * 1024 * 1024, excludesSpec: true } });
+  const big = "y".repeat(300 * 1024);
+  const changes = [
+    { path: "a.md", content: big }, { path: "b.md", content: big }, { path: "c.md", content: null },
+    { path: "conflict.md", content: "mine" },
+  ];
+  const localManifest = { "a.md": hash(big), "b.md": hash(big), "conflict.md": hash("mine"), "keep.md": hash("keep") };
+  const localRecords = new Map([
+    ["a.md", { path: "a.md", baseHash: null, localHash: hash(big) }],
+    ["b.md", { path: "b.md", baseHash: hash("old b"), localHash: hash(big) }],
+    ["c.md", { path: "c.md", baseHash: hash("c"), localHash: null }],
+    ["conflict.md", { path: "conflict.md", baseHash: hash("base"), localHash: hash("mine") }],
+  ]);
+  const snapshotValue = { rule, localManifest, sharedVersion: "s0", baseVersion: "b0",
+    conflicts: [{ path: "conflict.md", baseHash: hash("base"), localHash: hash("mine"), sharedHash: hash("theirs") }] };
+  const calls = [], saved = [];
+  let version = 0;
+  const shared = { "b.md": hash("old b"), "c.md": hash("c"), "conflict.md": hash("mine"), "keep.md": hash("keep"), "other.md": hash("other") };
+  const kimono = { async call(_tool, input) {
+    calls.push(input);
+    const value = input.operation === "status"
+      ? { sharedVersion: `s${version}`, requestedRevision: { version: input.sharedVersion, manifest: shared } }
+      : { published: true, sharedVersion: `s${++version}` };
+    return JSON.stringify({ content: [{ type: "text", text: JSON.stringify(value) }] });
+  } };
+  const requests = await publishInBatches(kimono, snapshotValue, localRecords, changes, { "conflict.md": "local" }, async v => saved.push(v));
+  const publishes = calls.filter(call => call.operation === "publish");
+  assert.equal(requests, publishes.length);
+  assert.ok(requests >= 2);
+  assert.equal(publishes[0].changes[0].path, "conflict.md");
+  assert.deepEqual(publishes[0].resolutions, { "conflict.md": "local" });
+  assert.equal(publishes[0].baseVersion, "b0");
+  const firstPaths = new Set(publishes[0].changes.map(change => change.path));
+  for (const [file, record] of localRecords) {
+    if (firstPaths.has(file)) continue;
+    assert.equal(publishes[0].localManifest[file] ?? null, record.baseHash, file);
+  }
+  for (const [index, publish] of publishes.entries()) {
+    assert.ok(Buffer.byteLength(JSON.stringify(publish)) < 1024 * 1024);
+    if (index === 0) continue;
+    assert.equal(publish.baseVersion, `s${index}`);
+    assert.equal(publish.expectedSharedVersion, `s${index}`);
+    assert.equal(publish.localManifest["other.md"], hash("other"));
+  }
+  assert.deepEqual(new Set(publishes.flatMap(publish => publish.changes.map(change => change.path))), new Set(changes.map(change => change.path)));
+  assert.deepEqual(saved, publishes.map((_, index) => `s${index + 1}`));
 });
 
 test("MCP tool responses are decoded without trusting error or non-JSON content", () => {

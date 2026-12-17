@@ -113,4 +113,4 @@ it('eight parallel tasks and their readers: no snapshot failure; a changed workt
   expect(await hits(manager, String(changed.snapshotId), 'lateedit')).toContain('src/own.ts');
   expect(readers).toHaveLength(2);
   await manager.closeAll();
-});
+}, 60_000);

@@ -7,6 +7,7 @@ import { UserOverlay, validateOwner, type OverlayChange, type OverlayItem } from
 import {
   comparePath, isMissing, isRecord, sha256, validatePath, validateStoredPath, writeAtomic, type CollaborationConfig,
 } from './collab-util.js';
+import { DOCUMENT_EXTENSIONS } from './documents.js';
 
 const MAX_PAGE_SIZE = 100;
 
@@ -62,6 +63,21 @@ export class KnowledgeCollaboration {
     return { perFileBytes: this.config.maxFileBytes, pageSize: MAX_PAGE_SIZE };
   }
 
+  /**
+   * The eligibility rule clients apply to their own workspace so they carry the same files as this server: corpus
+   * extensions (Office/PDF originals removed) and filenames, the per-file size, and whether `spec/` stays private.
+   * Clients also skip sensitive paths, binary files and invalid UTF-8, as the server does.
+   */
+  private corpusRule() {
+    return {
+      mode: this.config.mode,
+      extensions: this.config.extensions.filter(extension => !DOCUMENT_EXTENSIONS.includes(extension)),
+      filenames: [...this.config.filenames],
+      maxFileBytes: this.config.maxFileBytes,
+      excludesSpec: this.config.mode === 'aikido' && process.env.AIKIDO_INCLUDE_SPEC !== 'true',
+    };
+  }
+
   async call(input: Record<string, unknown>): Promise<Record<string, unknown>> {
     const operation = input.operation;
     if (operation === 'guidance') {
@@ -85,6 +101,7 @@ export class KnowledgeCollaboration {
         },
         model: 'base, local and shared are distinct versions; publish uses an optimistic shared-version guard and explicit conflict resolutions, then synchronizes the merged documents into the configured shared ROOT.',
         limits: this.limits(),
+        corpus: this.corpusRule(),
       };
     }
     if (operation === 'status') {

@@ -172,6 +172,10 @@ describe('AI-KIDO MCP surface', () => {
       const guidance = value(guidanceResult);
       expect(guidance.modes.sharedDirectory).toContain('aikido_index update');
       expect(guidance.modes.personalReplica).toContain('remote endpoint');
+      expect(guidance.corpus.extensions).toContain('.md');
+      expect(guidance.corpus.extensions).not.toContain('.pdf');
+      expect(guidance.corpus.maxFileBytes).toBe(guidance.limits.perFileBytes);
+      expect(typeof guidance.corpus.excludesSpec).toBe('boolean');
 
       const initial = value(await call({ operation: 'status' }));
       const file = '.aikido/index.md';

@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- VS Code extension: knowledge collaboration with a remote Kimono (compare, pull, "Kimono: Publish knowledge
+  changes") applies the server's rule, now published by `aikido_collaboration` `guidance` as `corpus` (corpus
+  extensions without Office/PDF originals, filenames, `maxFileBytes`, `spec/` exclusion). The extension carries the
+  same files as the server, skips oversized, binary and non-UTF-8 files as the index does, and no longer applies the
+  2,000-file, 256 KiB per file, 8 MiB and 512 KiB caps. A large publication goes out in several requests: conflicts
+  and their choices first, then batches built on the revision the previous one published, stopped without
+  overwriting by a concurrent publication. Servers 0.10 and earlier keep their former rule.
+
 ## 0.11.0 - 2026-12-17
 
 - Collaboration, per-user overlays and remote sync carry the same files as the index: every UTF-8 text file the
