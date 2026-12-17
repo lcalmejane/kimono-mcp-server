@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.11.1 - 2026-12-17
 
 - VS Code extension: knowledge collaboration with a remote Kimono (compare, pull, "Kimono: Publish knowledge
   changes") applies the server's rule, now published by `aikido_collaboration` `guidance` as `corpus` (corpus
