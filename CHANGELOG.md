@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.11.0 - 2026-12-17
 
 - Collaboration, per-user overlays and remote sync carry the same files as the index: every UTF-8 text file the
   corpus config accepts (RAG list included), except sensitive paths and Office/PDF originals, instead of the fixed
