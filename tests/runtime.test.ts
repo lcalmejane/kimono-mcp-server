@@ -98,7 +98,7 @@ describe('scoped repository runtime', () => {
     await repository.git({ operation: 'fetch' });
     await repository.git({ operation: 'pull' });
     expect(await readFile(path.join(root, '.aikido/remote.md'), 'utf8')).toBe('# Incoming');
-  });
+  }, 30_000); // about twenty Git processes: over 5 s on a busy machine
 
   it('protects official URLs reached through Git URL rewrites or pushurl overrides', async () => {
     const { root } = await fixture();
