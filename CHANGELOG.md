@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Search: a passage holding an unclosed string with many escapes, or a long run of spaces, no longer freezes the
+  server while results are ranked (two patterns of the scoring took exponential and cubic time).
+
 ## 0.11.1 - 2026-12-17
 
 - VS Code extension: knowledge collaboration with a remote Kimono (compare, pull, "Kimono: Publish knowledge

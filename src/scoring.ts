@@ -150,11 +150,12 @@ export function roleMultiplier(role: FileRole, target: QueryTarget, plan: Pick<Q
 
 const DEFINITION = /^\s*(?:(?:export|pub(?:\([\w:]+\))?|async|static|public|private|protected|default|abstract|final|override|inline|unsafe|extern|declare|readonly|virtual|internal|open|suspend|const)\s+)*(?:function\*?|class|interface|type|struct|enum|trait|impl(?:<[^>]*>)?|def|fn|func|module|namespace|object|record|macro_rules!)\s+(?:\([^)]*\)\s*)?([A-Za-z_$][\w$]*)/;
 const BOUND = /^\s*(?:export\s+)?(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*(?::[^=]+)?=\s*(?:async\s+)?(?:function\b|\(|[A-Za-z_$][\w$]*\s*=>)/;
-const METHOD = /^\s+(?:(?:public|private|protected|static|async|readonly|override|get|set)\s+)*\*?([A-Za-z_$][\w$]*)\s*(?:<[^>]*>)?\s*\([^)]*\)?\s*(?::\s*[^={]+)?\{?\s*$/;
+const METHOD = /^\s+(?:(?:public|private|protected|static|async|readonly|override|get|set)\s+)*\*?([A-Za-z_$][\w$]*)\s*(?:<[^>]*>)?\s*\([^)]*\)?\s*(?::[^={]+)?(?:\{\s*)?$/;
 const KEYWORDS = new Set(['if', 'for', 'while', 'switch', 'catch', 'return', 'await', 'new', 'else', 'do', 'try', 'function', 'typeof']);
 const COMMENT = /^\s*(?:\/\/|#(?!\[|!)|--|\*|\/\*|<!--|;)/;
 const DOC_COMMENT = /^\s*(?:\/\*\*|\*(?!\/)|\/\/\/|\/\/!|"""|''')/;
-const STRING = /(['"`])(?:\\.|(?!\1).)*\1/g;
+// A backslash only starts an escape: were it also an ordinary character, an unclosed string would take exponential time.
+const STRING = /(['"`])(?:\\.|(?!\1)[^\\\r\n])*\1/g;
 /** Removes string literals of several words: messages, labels, log lines (a one-token literal is a constant, like 'SIGTERM'). */
 const withoutMessages = (line: string) => line.replace(STRING, literal => /\s/.test(literal) ? ' ' : literal);
 

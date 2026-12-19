@@ -87,6 +87,13 @@ describe('term location', () => {
     expect(locationScore('src/a.ts', "process.once('SIGTERM', close);", plan('SIGTERM')).best).toBe('body');
   });
 
+  it('reads lines full of escapes or spaces without freezing the server', () => {
+    const lines = [`x \`${'\\n a'.repeat(1000)}`, `x "${'\\'.repeat(3001)}`, ` a(b) : ${' '.repeat(3000)}=`];
+    const start = performance.now();
+    for (const line of lines) locationScore('src/a.ts', line, plan('escape'));
+    expect(performance.now() - start).toBeLessThan(1000);
+  });
+
   it('reads Markdown headings apart from prose', () => {
     expect(locationScore('docs/a.md', '## Vector cache', plan('vector cache')).best).toBe('heading');
     expect(locationScore('docs/a.md', 'The vector cache keeps…', plan('vector cache')).best).toBe('prose');
