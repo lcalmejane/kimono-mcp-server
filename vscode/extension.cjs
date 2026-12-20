@@ -83,12 +83,19 @@ function register(vscode, context, native = nativeEnvironment) {
     // settings replaces the one already written.
     const tools = create ? toolsProfile() : undefined;
     const inspected = config().inspect?.("tools");
-    const chosen = Boolean(inspected && [inspected.globalValue, inspected.workspaceValue, inspected.workspaceFolderValue].some(value => value !== undefined));
+    const set = value => Boolean(value && [value.globalValue, value.workspaceValue, value.workspaceFolderValue].some(item => item !== undefined));
+    const chosen = set(inspected);
+    const modelSettings = { KIMONO_EMBEDDING_POLICY: ["embeddingPolicy", "auto-speed"] };
+    if (config().get("embeddingPolicy", "auto-speed") === "custom") Object.assign(modelSettings, {
+      KIMONO_EMBEDDING_CODE_MODEL: ["embeddingCodeModel", "code"], KIMONO_EMBEDDING_DOCUMENTS_MODEL: ["embeddingDocumentsModel", "multilingual-fast"] });
+    const models = { KIMONO_MODELS_DIR: path.join(context.globalStorageUri.fsPath, "models"),
+      ...Object.fromEntries(Object.entries(modelSettings).map(([key, [name, fallback]]) => [key, config().get(name, fallback)])) };
+    const replaceModels = set(config().inspect?.("embeddingPolicy"));
     const results = [];
     for (const selected of embeddedFolders()) {
       const root = await fs.realpath(selected.root).catch(() => undefined);
       if (!root) continue;
-      results.push(await syncMcpJson(root, launcher, await repositoriesFor(selected, root), create ? { create, tools, replaceTools: chosen } : { create }));
+      results.push(await syncMcpJson(root, launcher, await repositoriesFor(selected, root), { create, models, replaceModels, ...(create ? { tools, replaceTools: chosen } : {}) }));
     }
     return results;
   }

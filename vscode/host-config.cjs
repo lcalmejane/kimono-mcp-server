@@ -80,7 +80,7 @@ function isKimonoEntry(entry, launcher) {
  * With `create`, adds a `kimono` entry (and the file) when none exists. Other servers are never touched.
  * `tools` (agent | full) is merged into each entry as KIMONO_TOOLS when the entry has none; `replaceTools` replaces it.
  */
-async function syncMcpJson(root, launcher, repositories, { create = false, tools, replaceTools = false } = {}) {
+async function syncMcpJson(root, launcher, repositories, { create = false, tools, replaceTools = false, models = {}, replaceModels = false } = {}) {
   const file = path.join(root, ".mcp.json");
   let document;
   try { document = JSON.parse(await fs.readFile(file, "utf8")); }
@@ -107,6 +107,10 @@ async function syncMcpJson(root, launcher, repositories, { create = false, tools
     entry.env = { ...(entry.env || {}) };
     if (repositories.length) entry.env.KIMONO_REPOSITORIES = JSON.stringify(repositories);
     else delete entry.env.KIMONO_REPOSITORIES;
+    // Without the models folder of the extension, a server started by an agent finds no model and searches text only.
+    for (const [key, value] of Object.entries(models)) {
+      if (!entry.env[key] || (replaceModels && key !== "KIMONO_MODELS_DIR")) entry.env[key] = value;
+    }
     if (tools && (replaceTools || !entry.env.KIMONO_TOOLS)) entry.env.KIMONO_TOOLS = tools;
   }
   document.mcpServers = servers;

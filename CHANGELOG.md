@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- VS Code extension: the `.mcp.json` entries it writes or completes now name its models folder and the embedding
+  policy. A server started by an agent finds the models already downloaded and searches by meaning, not text only.
 - Search: a passage holding an unclosed string with many escapes, or a long run of spaces, no longer freezes the
   server while results are ranked (two patterns of the scoring took exponential and cubic time).
 

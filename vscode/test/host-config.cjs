@@ -90,3 +90,23 @@ test("Autoconfig merges the agent tool profile without overwriting an existing c
   assert.equal((await read()).kimono.env.KIMONO_TOOLS, undefined);
   assert.deepEqual(Object.keys(await read()), ["kimono"]);
 });
+
+test("the models folder and policy reach every Kimono entry; a value set by hand stays", async () => {
+  const root = await tree();
+  const file = path.join(root, ".mcp.json");
+  const env = async () => JSON.parse(await fs.readFile(file, "utf8")).mcpServers.kimono.env;
+  const models = { KIMONO_MODELS_DIR: "/s/models", KIMONO_EMBEDDING_POLICY: "auto-speed" };
+  await syncMcpJson(root, "/s/bin/kimono-mcp", [], { create: true });
+  assert.equal((await env()).KIMONO_MODELS_DIR, undefined);
+  // The silent sync completes an entry written by an earlier version.
+  assert.equal((await syncMcpJson(root, "/s/bin/kimono-mcp", [], { models })).changed, true);
+  assert.equal((await env()).KIMONO_MODELS_DIR, "/s/models");
+  assert.equal((await env()).KIMONO_EMBEDDING_POLICY, "auto-speed");
+  assert.equal((await syncMcpJson(root, "/s/bin/kimono-mcp", [], { models })).changed, false);
+  const other = { KIMONO_MODELS_DIR: "/other", KIMONO_EMBEDDING_POLICY: "e5" };
+  assert.equal((await syncMcpJson(root, "/s/bin/kimono-mcp", [], { models: other })).changed, false);
+  // A policy chosen in the settings replaces the one written; the folder set by hand never moves.
+  await syncMcpJson(root, "/s/bin/kimono-mcp", [], { models: other, replaceModels: true });
+  assert.equal((await env()).KIMONO_EMBEDDING_POLICY, "e5");
+  assert.equal((await env()).KIMONO_MODELS_DIR, "/s/models");
+});
