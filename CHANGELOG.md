@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Docker image: ownership label of the official MCP Registry (`io.github.lcalmejane/kimono-mcp-server`), so that the
+  registry entry can offer the image for installation.
+
 ## 0.11.2 - 2026-12-21
 
 - VS Code extension: the `.mcp.json` entries it writes or completes now name its models folder and the embedding

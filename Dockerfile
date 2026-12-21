@@ -99,6 +99,8 @@ USER node
 CMD ["npm", "test"]
 
 FROM bundled-tooling AS runtime-prebuilt
+# Proves to the official MCP Registry that this image belongs to the server of that name.
+LABEL io.modelcontextprotocol.server.name="io.github.lcalmejane/kimono-mcp-server"
 ENV NODE_ENV=production
 COPY --from=production-dependencies --chown=node:node /app/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/dist ./dist
@@ -108,6 +110,7 @@ EXPOSE 3000
 CMD ["node", "dist/index.js"]
 
 FROM semantic-tooling AS runtime
+LABEL io.modelcontextprotocol.server.name="io.github.lcalmejane/kimono-mcp-server"
 ENV NODE_ENV=production
 COPY --from=production-dependencies --chown=node:node /app/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/dist ./dist

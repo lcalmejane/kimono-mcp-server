@@ -16,6 +16,10 @@ const { version } = JSON.parse(await readFile(new URL('../package.json', import.
 const token = randomUUID();
 let container;
 try {
+  assert.equal(
+    await docker('image', 'inspect', '--format', '{{index .Config.Labels "io.modelcontextprotocol.server.name"}}', image),
+    'io.github.lcalmejane/kimono-mcp-server', 'MCP Registry ownership label',
+  );
   container = await docker('run', '--detach', '--publish', '127.0.0.1::3000',
     '--env', 'MCP_TRANSPORT=http', '--env', 'MCP_HOST=0.0.0.0', '--env', 'MCP_PORT=3000',
     '--env', `MCP_AUTH_TOKEN=${token}`, '--env', 'AIKIDO_ROOT=/tmp/kimono-smoke',
