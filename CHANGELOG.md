@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.12.0 - 2026-12-22
 
 - `aikido_graph` `vocabulary`: the project vocabulary (glossary concepts with their aliases, definition, `is_a` parents
   and `see_also`), page by page with `maxFiles` and `offset`, filtered by `query`. A companion or a router can load
