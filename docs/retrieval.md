@@ -361,6 +361,7 @@ hidden, secret and ignored files are never nodes, links or backlinks.
 | `orphans` | `path` (folder), `type`, `maxFiles` | `{root, nodes, total, truncated, limits}`: document files nothing references, entry points excepted |
 | `cycles` | `path` (folder), `edge` (default `imports`), `maxFiles` | `{root, cycles:[{size,files,path}], total, truncated, limits}`: dependency cycles between files |
 | `concept` | `query` (glossary term) | concepts, ranked symbols and files that implement it |
+| `vocabulary` | `query` (filter on the name and aliases), `maxFiles` (100 a page), `offset` | `{concepts:[{id,term,aliases,definition,parents,seeAlso,path,line}], total, offset, next?, sources}`: the project vocabulary, page by page, without building the code graph |
 
 Limits are capped at depth 2 and 100 files (`focus`: 50); larger values are
 capped, not refused. `type` keeps nodes of an ontology type and its subtypes

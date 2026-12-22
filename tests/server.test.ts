@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AikidoKnowledgeBase } from '../src/knowledge.js';
 import { parseGitStatus } from '../src/repository.js';
 import { createAikidoMcpServer } from '../src/server.js';
-import { GRAPH_AUDIT_OPERATIONS, GRAPH_SINCE_PROPERTIES } from '../src/graph-tools.js';
+import { GRAPH_AUDIT_OPERATIONS, GRAPH_SINCE_PROPERTIES, GRAPH_VOCABULARY_OPERATIONS, GRAPH_VOCABULARY_PROPERTIES } from '../src/graph-tools.js';
 import { CODE_FILE_PROPERTIES, CODE_SEARCH_PROPERTIES, PACK_SEARCH_PROPERTIES, RERANK_SEARCH_PROPERTIES, RUNTIME_TOOLS, SEARCH_PROPERTIES, WORK_SESSION_HINT, WORK_SESSION_OPERATIONS, WORK_SESSION_PROPERTIES } from '../src/runtime-tools.js';
 import * as processes from '../src/process.js';
 
@@ -150,7 +150,11 @@ describe('AI-KIDO MCP surface', () => {
     const graphK7 = Buffer.byteLength(JSON.stringify([...GRAPH_AUDIT_OPERATIONS])) - 2 + 1
       + Buffer.byteLength(JSON.stringify({ ...GRAPH_SINCE_PROPERTIES })) - 2 + 1;
     expect(graphK7).toBeLessThanOrEqual(120);
-    expect(bytes(RUNTIME_TOOLS.filter(tool => tool.name === 'aikido_graph')) - graphK7).toBeLessThanOrEqual(850);
+    // The vocabulary listing (operation and its offset) postdates K7: own 110-byte cap.
+    const graphVocabulary = Buffer.byteLength(JSON.stringify([...GRAPH_VOCABULARY_OPERATIONS])) - 2 + 1
+      + Buffer.byteLength(JSON.stringify({ ...GRAPH_VOCABULARY_PROPERTIES })) - 2 + 1;
+    expect(graphVocabulary).toBeLessThanOrEqual(110);
+    expect(bytes(RUNTIME_TOOLS.filter(tool => tool.name === 'aikido_graph')) - graphK7 - graphVocabulary).toBeLessThanOrEqual(850);
   });
 
   it('publishes MCP-only immutable knowledge revisions and detects three-way conflicts', async () => {

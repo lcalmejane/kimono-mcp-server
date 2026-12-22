@@ -232,6 +232,18 @@ describe('aikido_graph', () => {
     expect(found.policy).toContain('not proof');
   });
 
+  it('lists the project vocabulary page by page, without building the code graph', async () => {
+    const all = await graph({ operation: 'vocabulary' });
+    expect(all.concepts.find((concept: { id: string }) => concept.id === 'term:helper')).toMatchObject({ term: 'Helper' });
+    expect(all.total).toBe(all.concepts.length);
+    expect(all.next).toBeUndefined();
+    const page = await graph({ operation: 'vocabulary', maxFiles: 1, offset: 0 });
+    expect(page.concepts).toHaveLength(1);
+    if (all.total > 1) expect(page.next).toBe(1);
+    expect((await graph({ operation: 'vocabulary', query: 'helper' })).concepts.map((c: { id: string }) => c.id)).toContain('term:helper');
+    await expect(graph({ operation: 'tree', offset: 1 })).rejects.toThrow('offset is for vocabulary');
+  });
+
   it('follows aikido_index update: deleted files leave the next snapshot graph', async () => {
     expect((await graph({ operation: 'backlinks', path: 'src/b.ts' })).edges.map((edge: { from: string }) => edge.from)).toContain('src/d.ts#loose');
     await unlink(path.join(root, 'src/d.ts'));

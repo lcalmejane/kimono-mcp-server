@@ -14,7 +14,7 @@ import {
 } from './graph/index.js';
 import { changesSince } from './graph/since.js';
 import { startWatch, type Watcher } from './watch.js';
-import type { VocabularyData } from './query-plan.js';
+import { normalize, type VocabularyData } from './query-plan.js';
 
 /**
  * `aikido_graph` (lot K4, plan §4.5): the code graph of a snapshot (lot K3) fed by the native `analyze` command
@@ -32,7 +32,11 @@ function focusPivot(graph: CodeGraph, target: string | undefined): string {
   return graph.defaultFocus(target.replace(/\/+$/, '')) ?? target;
 }
 
-export const GRAPH_OPERATIONS = ['tree', 'links', 'backlinks', 'broken', 'focus', 'find', 'impact', 'concept', ...GRAPH_AUDIT_OPERATIONS] as const;
+/** The project vocabulary, listed page by page (concepts, aliases, definitions, is_a and see_also): own budget too. */
+export const GRAPH_VOCABULARY_OPERATIONS = ['vocabulary'] as const;
+export const GRAPH_VOCABULARY_PROPERTIES = { offset: { type: 'integer', minimum: 0, description: 'vocabulary: page start.' } } as const;
+export const GRAPH_OPERATIONS = ['tree', 'links', 'backlinks', 'broken', 'focus', 'find', 'impact', 'concept', ...GRAPH_AUDIT_OPERATIONS,
+  ...GRAPH_VOCABULARY_OPERATIONS] as const;
 export type GraphOperation = typeof GRAPH_OPERATIONS[number];
 const EDGE_TYPES: readonly EdgeType[] = ['imports', 'includes', 'links_to', 'contains', 'defines', 'calls', 'mentions', 'is_a', 'see_also'];
 
@@ -51,6 +55,7 @@ export const GRAPH_TOOL: Tool = {
       type: { type: 'string', description: 'With subtypes.' },
       edge: { type: 'array', items: { enum: [...EDGE_TYPES] } },
       ...GRAPH_SINCE_PROPERTIES,
+      ...GRAPH_VOCABULARY_PROPERTIES,
       snapshotId: { type: 'string' },
     },
   },
@@ -323,6 +328,19 @@ export class GraphTools {
     if (input.edge !== undefined) {
       if (!Array.isArray(input.edge) || !input.edge.every(item => EDGE_TYPES.includes(item as EdgeType))) throw new Error(`edge must list edge types: ${EDGE_TYPES.join(', ')}`);
       edges = new Set(input.edge as EdgeType[]);
+    }
+    if (input.offset !== undefined && operation !== 'vocabulary') throw new Error('offset is for vocabulary');
+    if (operation === 'vocabulary') {  // the glossary concepts alone: no code graph to build
+      const vocabulary = await snapshot.knowledge.vocabulary.vocabulary();
+      const offset = integer('offset', 0, Number.MAX_SAFE_INTEGER) ?? 0;
+      const limit = maxFiles ?? 100;
+      const wanted = query?.trim() ? normalize(query) : undefined;
+      const all = vocabulary.concepts.filter(concept => !wanted
+        || [concept.term, ...concept.aliases].some(name => normalize(name).includes(wanted)));
+      const concepts = all.slice(offset, offset + limit).map(({ id, term, aliases, definition, parents, seeAlso, path, line }) =>
+        ({ id, term, aliases, definition, parents, seeAlso, path, line }));
+      return JSON.stringify({ concepts, total: all.length, offset, ...(offset + limit < all.length ? { next: offset + limit } : {}),
+        sources: vocabulary.sources });
     }
     const graph = await this.graphFor(snapshot);
     let older: { graph: CodeGraph; read?: (file: string) => Promise<string | undefined> } | undefined;

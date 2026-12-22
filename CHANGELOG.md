@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `aikido_graph` `vocabulary`: the project vocabulary (glossary concepts with their aliases, definition, `is_a` parents
+  and `see_also`), page by page with `maxFiles` and `offset`, filtered by `query`. A companion or a router can load
+  the project's concepts once instead of asking `concept` term by term.
 - Docker image: ownership label of the official MCP Registry (`io.github.lcalmejane/kimono-mcp-server`), so that the
   registry entry can offer the image for installation.
 

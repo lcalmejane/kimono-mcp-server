@@ -386,6 +386,7 @@ liens ni des rétroliens.
 | `orphans` | `path` (dossier), `type`, `maxFiles` | `{root, nodes, total, truncated, limits}` : documents que rien ne référence, points d'entrée exceptés |
 | `cycles` | `path` (dossier), `edge` (défaut `imports`), `maxFiles` | `{root, cycles:[{size,files,path}], total, truncated, limits}` : cycles de dépendances entre fichiers |
 | `concept` | `query` (terme du glossaire) | concepts, symboles et fichiers classés qui l'implémentent |
+| `vocabulary` | `query` (filtre sur le nom et les alias), `maxFiles` (100 par page), `offset` | `{concepts:[{id,term,aliases,definition,parents,seeAlso,path,line}], total, offset, next?, sources}` : le vocabulaire du projet, page par page, sans construire le graphe du code |
 
 Les limites sont plafonnées à une profondeur de 2 et 100 fichiers (`focus` : 50) ;
 une valeur plus grande est ramenée au plafond, pas refusée. `type` garde les nœuds
