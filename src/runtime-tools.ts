@@ -335,7 +335,9 @@ class RuntimeTools {
             const status = source.status();
             if (status.phase !== 'unknown') {
               if (status.phase === 'ready') source.warmup();
-              availability = { error: status.error ?? 'Semantic index is preparing. Poll aikido_index status; lexical search remains available.',
+              availability = { error: status.error ?? (status.phase === 'ready'
+                ? 'Semantic index is preparing: it no longer matches the files, an update has started. Poll aikido_index status; lexical search remains available.'
+                : 'Semantic index is preparing. Poll aikido_index status; lexical search remains available.'),
                 index: source.status() };
             }
           }

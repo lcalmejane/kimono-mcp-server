@@ -205,6 +205,9 @@ async function acquire(lockPath: string, engine: Engine) {
   throw new IndexLockedError(engine);
 }
 
+/** What of a basis tells that the source moved. `dirtyPaths` carries the edits of the previous index: once committed they leave the list, without any change. */
+const comparable = (basis: Snapshot | null) => JSON.stringify({ ...basis, dirtyPaths: undefined });
+
 export async function trackIndex<T>(
   knowledge: AikidoKnowledgeBase,
   engine: Engine,
@@ -248,7 +251,7 @@ export async function trackIndex<T>(
         engine === 'literal' ? undefined : before ?? undefined);
       const latest = await load(knowledge, engine);
       const expectedFingerprint = engine === 'semantic' ? after?.basisFingerprint : after?.corpusFingerprint;
-      const stable = before && JSON.stringify(before) === JSON.stringify(after)
+      const stable = before && comparable(before) === comparable(after)
         && (indexedFingerprint === expectedFingerprint || indexedFingerprint === after?.corpusFingerprint);
       state.phase = latest?.attempt !== state.attempt ? 'concurrent-change' : paths || partial ? 'partial' : stable ? 'ready' : 'concurrent-change';
       if (state.phase === 'ready' && after) state.lastSuccessful = { ...after, indexedAt: new Date().toISOString() };
@@ -263,6 +266,11 @@ export async function trackIndex<T>(
     await lock.close();
     await rm(lockPath, { force: true });
   }
+}
+
+/** Phase recorded on disk by the last maintenance: the one a search relies on. */
+export async function basisPhase(knowledge: AikidoKnowledgeBase, engine: Engine): Promise<BasisState['phase'] | undefined> {
+  return (await load(knowledge, engine))?.phase;
 }
 
 export async function indexInfos(knowledge: AikidoKnowledgeBase) {

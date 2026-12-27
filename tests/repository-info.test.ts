@@ -105,6 +105,21 @@ describe('repository infos and explicit synchronization', () => {
     expect((await call({ operation: 'infos' })).indexes.literal).toMatchObject({ freshness: 'concurrent-change', lastIndexedSha: oldHead });
   });
 
+  it('validates a semantic update made after the edits of the last one were committed', async () => {
+    const { root, git, knowledge } = await fixture();
+    const { sourceSnapshot } = await import('../src/index-basis.js');
+    const update = () => trackIndex(knowledge, 'semantic', undefined, async observed => {
+      observed((await sourceSnapshot(knowledge)).basisFingerprint!);
+    });
+    await writeFile(path.join(root, 'index.md'), 'edited, not committed');
+    await update();
+    expect((await indexInfos(knowledge)).indexes.semantic).toMatchObject({ freshness: 'fresh' });
+    await git('add', '.');
+    await git('commit', '-m', 'edited');
+    await update();
+    expect((await indexInfos(knowledge)).indexes.semantic).toMatchObject({ freshness: 'fresh', lastIndexedSha: await git('rev-parse', 'HEAD') });
+  });
+
   it('preserves a successful semantic basis when a later batch fails and serializes cache writers', async () => {
     const { knowledge } = await fixture();
     const snapshot = await import('../src/index-basis.js').then(module => module.sourceSnapshot(knowledge));

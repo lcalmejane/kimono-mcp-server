@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Semantic index: an index built with uncommitted edits is validated again once they are committed. Until now every
+  later update stayed `concurrent-change`: the status said "ready" while semantic search always answered "preparing".
+  An index already in that state is repaired at the next start, search or "Update index".
+- Semantic index: files changed during a build are reported as such and checked again automatically, instead of
+  showing an index as ready when it cannot be searched.
+- Stdio server: it ends when the host closes its pipe. Servers no longer outlive the editor or agent that started them.
+
 ## 0.12.0 - 2026-12-22
 
 - `aikido_graph` `vocabulary`: the project vocabulary (glossary concepts with their aliases, definition, `is_a` parents

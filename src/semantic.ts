@@ -6,7 +6,7 @@ import { hostname, tmpdir } from 'node:os';
 import type { AikidoKnowledgeBase, KnowledgeKind, SearchMatch } from './knowledge.js';
 import { runProcess } from './process.js';
 import { within, type ChangeReport } from './synchronization.js';
-import { IndexLockedError, indexInfos, processAlive, trackIndex } from './index-basis.js';
+import { basisPhase, IndexLockedError, indexInfos, processAlive, trackIndex } from './index-basis.js';
 import { nativeDiagnostics } from './diagnostics.js';
 import { semanticLane, semanticWorkerEnabled, semanticWorkerFor, semanticWorkerStatus, shutdownSemanticWorkers, type SemanticWorkerStatus } from './semantic-worker.js';
 import { queryVectors, type QueryVector } from './search-cache.js';
@@ -150,6 +150,7 @@ export class SemanticIndex {
   private embeddingStarted = 0;
   private rebuildRequested = false;
   private retry: NodeJS.Timeout | undefined;
+  private unsettled = 0;
   private selection: EmbeddingSelection | undefined;
   private snapshotSelection: EmbeddingSelection | undefined;
   private managedDocuments: Record<string, string> | undefined;
@@ -506,6 +507,20 @@ export class SemanticIndex {
   }
 
   /**
+   * An index whose files changed while it was built is not searchable: say so and check it again, later each time,
+   * instead of reporting it ready.
+   */
+  private async settle(operation: SemanticStatus['operation']): Promise<void> {
+    if (await basisPhase(this.knowledge, 'semantic') !== 'concurrent-change') { this.unsettled = 0; return; }
+    const seconds = Math.min(60, 2 ** ++this.unsettled);
+    this.update({ ...this.state, phase: 'waiting', operation, stage: 'files_changed_during_index',
+      error: `Files changed while the semantic index was built; Kimono checks it again in ${seconds} s. Lexical search remains available.` });
+    if (this.retry) clearTimeout(this.retry);
+    this.retry = setTimeout(() => { this.retry = undefined; this.warmup(); }, seconds * 1000);
+    this.retry.unref();
+  }
+
+  /**
    * Seeds a snapshot from the live index when both describe the same corpus. The corpus fingerprint is null after
    * an incremental update of a dirty tree (only changed documents are reread), so the per-document basis is accepted too.
    */
@@ -756,7 +771,10 @@ export class SemanticIndex {
         }
         return result;
       };
-      return maintenance ? await trackIndex(this.knowledge, 'semantic', options.syncPaths, execute) : await execute();
+      if (!maintenance) return await execute();
+      const result = await trackIndex(this.knowledge, 'semantic', options.syncPaths, execute);
+      await this.settle(operation);
+      return result;
     } catch (error) {
       if (maintenance) {
         const embedding = this.state.embedding;
@@ -843,6 +861,7 @@ export class SemanticIndex {
           files: { completed: corpus.files, total: corpus.files },
           estimatedTokens: { completed: estimateTokens(corpus.bytes), total: estimateTokens(corpus.bytes) },
           embedded: { completed: output.chunks, total: output.chunks } });
+        if (maintenance && !options.profile) await this.settle(operation);
       } else if (this.state.phase !== 'running') {
         const latest = this.state;
         this.state = { ...(latest.phase === 'ready' ? latest : {}), ...running, phase: 'ready',

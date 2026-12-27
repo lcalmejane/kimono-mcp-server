@@ -379,6 +379,36 @@ it('rejects malformed runtime telemetry instead of reporting a successful GPU se
   } finally { run.mockRestore(); vi.unstubAllEnvs(); }
 });
 
+it('never reports ready an index whose files changed while it was built, and repairs it by itself', async () => {
+  const knowledge = await fixture();
+  vi.stubEnv('KIMONO_MODEL_DIR', 'unused-test-model');
+  const realRunProcess = processes.runProcess;
+  let edits = 1;
+  const run = vi.spyOn(processes, 'runProcess').mockImplementation(async (executable, args, cwd, exitCodes, timeout, onStderr, environment) => {
+    if (executable !== (process.env.KIMONO_SEMANTIC_BIN ?? 'kimono-semantic')) {
+      return realRunProcess(executable, args, cwd, exitCodes, timeout, onStderr, environment);
+    }
+    const request = JSON.parse(await readFile(args[0], 'utf8'));
+    if (request.operation === 'profile') return { stdout: JSON.stringify({
+      engine: 'embsearch-core', fingerprint: 'a'.repeat(64),
+    }), stderr: '', exitCode: 0 };
+    if (edits-- > 0) await writeFile(path.join(knowledge.root, 'late.md'), '# Written during the build');
+    return { stdout: JSON.stringify({ engine: 'embsearch-core', version: '0.3.4', model: 'test-model',
+      chunks: 1, embedded: 1, count: 0, results: [], changes: { added: [], modified: [], deleted: [] } }),
+      stderr: '', exitCode: 0 };
+  });
+  const basis = async () => JSON.parse(await readFile(path.join(knowledge.searchIndex.directory, 'semantic-basis.json'), 'utf8')).phase;
+  try {
+    knowledge.semanticIndex.warmup();
+    await knowledge.semanticIndex.idle();
+    expect(await basis()).toBe('concurrent-change');
+    expect(knowledge.semanticIndex.status()).toMatchObject({ phase: 'waiting', stage: 'files_changed_during_index' });
+    await vi.waitFor(() => expect(knowledge.semanticIndex.status().phase).toBe('ready'), { timeout: 8000, interval: 50 });
+    expect(await basis()).toBe('ready');
+    expect(knowledge.semanticIndex.status().error).toBeUndefined();
+  } finally { run.mockRestore(); vi.unstubAllEnvs(); }
+}, 15000);
+
 it('waits for another live indexer and reclaims a lock left by a dead process', async () => {
   const knowledge = await fixture();
   const originalModel = process.env.KIMONO_MODEL_DIR;

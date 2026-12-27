@@ -326,7 +326,7 @@ export async function startStdioServer(knowledge: AikidoKnowledgeBase, options: 
   const server = createAikidoMcpServer(knowledge, lifecycle, { requestMeta: true, ...options });
   await server.connect(new StdioServerTransport());
   startGraphWatch(knowledge);
-  const removeSignals = shutdownSignals(() => lifecycle.close(async () => {
+  const shutdown = () => lifecycle.close(async () => {
     stopGraphWatch(knowledge);
     // A restart (for example after a settings change) stops indexing cleanly: locks released, previous generation kept.
     await knowledge.semanticIndex.cancel().catch(() => undefined);
@@ -336,7 +336,15 @@ export async function startStdioServer(knowledge: AikidoKnowledgeBase, options: 
     await new Promise<void>((resolve) => setImmediate(resolve));
     await server.close();
     removeSignals();
-  }, () => undefined));
+  }, () => undefined);
+  const removeSignals = shutdownSignals(shutdown);
+  // The host is gone when its pipe closes, killed or not: a server left behind would keep its memory and go on writing the index.
+  const abandoned = () => setImmediate(() => void shutdown().catch((error: unknown) => {
+    console.error('Kimono shutdown failed:', error instanceof Error ? error.message : String(error));
+    process.exitCode = 1;
+  }));
+  process.stdin.once('end', abandoned);
+  process.stdin.once('close', abandoned);
   debug(`${SERVER_INFO.name} ready on stdio (${knowledge.isInitialized ? knowledge.list().length : 0} documents)`);
 }
 

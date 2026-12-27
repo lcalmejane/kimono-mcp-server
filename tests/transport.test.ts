@@ -1,3 +1,5 @@
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -51,3 +53,26 @@ it('serves snapshot-pinned knowledge over stdio and rejects legacy mutations', a
     await rm(parent, { recursive: true, force: true });
   }
 }, 30_000);
+
+it('ends when the host closes its pipe, after answering what was asked', async () => {
+  const parent = await mkdtemp(path.join(tmpdir(), 'kimono-abandoned-'));
+  const root = path.join(parent, 'project');
+  await mkdir(path.join(root, '.aikido'), { recursive: true });
+  await writeFile(path.join(root, '.aikido/index.md'), '# AI-KIDO\nStandard entry');
+  const child = spawn(process.execPath, ['--import', 'tsx', 'src/index.ts'], {
+    stdio: ['pipe', 'pipe', 'ignore'],
+    env: { PATH: process.env.PATH ?? '/usr/bin:/bin', AIKIDO_ROOT: root, KIMONO_CORPUS_MODE: 'aikido', KIMONO_CACHE_DIR: path.join(parent, 'cache') },
+  });
+  try {
+    let output = '';
+    child.stdout.on('data', (data: Buffer) => { output += data.toString(); });
+    const ended = once(child, 'exit');
+    child.stdin.end(`${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {
+      protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'abandoned', version: '1.0.0' } } })}\n`);
+    expect((await ended)[0]).toBe(0);
+    expect(output).toContain('"id":1');
+  } finally {
+    child.kill('SIGKILL');
+    await rm(parent, { recursive: true, force: true });
+  }
+});
