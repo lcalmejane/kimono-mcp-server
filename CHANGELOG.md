@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.13.0 - 2026-12-29
 
 - Docker: installed embedding models persist. The image prepares `/home/node/.cache/kimono-models` for its user, and
   Compose mounts a `kimono-models` volume there; `KIMONO_MODELS_VOLUME` selects a host directory instead. Until now the
