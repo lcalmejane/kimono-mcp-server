@@ -14,12 +14,18 @@ const docker = async (...args) => {
 };
 const { version } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
 const token = randomUUID();
+const modelsVolume = `kimono-models-test-${randomUUID()}`;
 let container;
 try {
   assert.equal(
     await docker('image', 'inspect', '--format', '{{index .Config.Labels "io.modelcontextprotocol.server.name"}}', image),
     'io.github.lcalmejane/kimono-mcp-server', 'MCP Registry ownership label',
   );
+  // Installed models outlive the container: a new volume is writable by the server's user and keeps its content.
+  const withModels = command => docker('run', '--rm', '--volume', `${modelsVolume}:/home/node/.cache/kimono-models`,
+    '--entrypoint', 'sh', image, '-ec', command);
+  await withModels('echo kept > "$KIMONO_MODELS_DIR/probe"');
+  assert.equal(await withModels('cat /home/node/.cache/kimono-models/probe'), 'kept', 'Models volume');
   container = await docker('run', '--detach', '--publish', '127.0.0.1::3000',
     '--env', 'MCP_TRANSPORT=http', '--env', 'MCP_HOST=0.0.0.0', '--env', 'MCP_PORT=3000',
     '--env', `MCP_AUTH_TOKEN=${token}`, '--env', 'AIKIDO_ROOT=/tmp/kimono-smoke',
@@ -80,4 +86,5 @@ try {
   throw error;
 } finally {
   if (container) await docker('rm', '--force', container);
+  await docker('volume', 'rm', '--force', modelsVolume);
 }

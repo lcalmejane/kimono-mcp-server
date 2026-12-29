@@ -136,8 +136,15 @@ docker run --rm \
   -e MCP_AUTH_TOKEN="$MCP_AUTH_TOKEN" \
   -v "$PWD:/workspace:ro" \
   -v kimono-cache:/home/node/.cache/kimono \
+  -v kimono-models:/home/node/.cache/kimono-models \
   ghcr.io/lcalmejane/kimono-mcp-server:latest
 ```
+
+Garder les deux volumes : `kimono-cache` contient les index, `kimono-models` les
+modèles d'embeddings installés. Sans le second, les modèles sont perdus à chaque
+recréation du conteneur et la recherche sémantique s'arrête jusqu'à leur
+réinstallation. Avec Compose, `KIMONO_MODELS_VOLUME` dans `.env` remplace le
+volume `kimono-models` par un dossier de l'hôte.
 
 L'image est publiée dans le
 [GitHub Container Registry](https://github.com/lcalmejane/kimono-mcp-server/pkgs/container/kimono-mcp-server)

@@ -22,14 +22,16 @@ FROM rust:1-trixie AS tooling-base
 RUN apt-get update && apt-get install -y --no-install-recommends git gh jq openssh-client ca-certificates libatomic1 poppler-utils \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --create-home --uid 1000 node \
-    && mkdir -p /home/node/.cache/kimono \
+    && mkdir -p /home/node/.cache/kimono /home/node/.cache/kimono-models \
     && chown -R node:node /home/node/.cache
 COPY --from=build /usr/local/bin/node /usr/local/bin/node
 COPY --from=build /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
 RUN ln -s /usr/local/lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
     && ln -s /usr/local/lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx
 COPY --from=rtk /opt/rtk/bin/rtk /usr/local/bin/rtk
+# Both directories belong to the server's user, so that a volume mounted there is writable.
 ENV KIMONO_CACHE_DIR=/home/node/.cache/kimono \
+    KIMONO_MODELS_DIR=/home/node/.cache/kimono-models \
     RTK_TELEMETRY_DISABLED=1
 WORKDIR /app
 

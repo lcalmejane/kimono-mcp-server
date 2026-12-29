@@ -154,7 +154,8 @@ never mix vectors; mixed policies partition files and fuse search results by ran
 Snapshots pin their selection. Existing legacy indexes are not migrated implicitly.
 
 `KIMONO_MODELS_DIR` is a host-controlled cache outside ROOT (default
-`~/.cache/kimono-models`). `KIMONO_EMBEDDING_POLICY` selects the initial policy;
+`~/.cache/kimono-models`). In Docker, mount a volume there to keep the models when the
+container is recreated (`KIMONO_MODELS_VOLUME` with Compose). `KIMONO_EMBEDDING_POLICY` selects the initial policy;
 saved per-ROOT settings take precedence. Without it, existing CLI/ONNX deployments
 retain E5. The old optional Jina code profile below is separate and stays paused;
 it is not needed by these static policies.

@@ -142,6 +142,8 @@ Les profils mixtes répartissent les fichiers et fusionnent par rang, jamais leu
 vecteurs. Les snapshots figent leur sélection ; aucun ancien index ne migre implicitement.
 
 `KIMONO_MODELS_DIR` est un cache hôte hors ROOT (`~/.cache/kimono-models` par défaut).
+Sous Docker, y monter un volume pour garder les modèles quand le conteneur est recréé
+(`KIMONO_MODELS_VOLUME` avec Compose).
 `KIMONO_EMBEDDING_POLICY` fixe la politique initiale ; le choix enregistré par ROOT
 prime ensuite. Sans cette variable, les déploiements CLI/ONNX existants gardent E5.
 Le profil Jina optionnel ci-dessous reste distinct, en attente, et n'est pas

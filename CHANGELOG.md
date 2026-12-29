@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Docker: installed embedding models persist. The image prepares `/home/node/.cache/kimono-models` for its user, and
+  Compose mounts a `kimono-models` volume there; `KIMONO_MODELS_VOLUME` selects a host directory instead. Until now the
+  models lived in the container: recreating it lost them and semantic search failed, and a volume mounted there was not
+  writable. Existing deployments: add the volume, then install the models once more. Paths and settings are unchanged.
+
 ## 0.12.1 - 2026-12-29
 
 - Semantic index: an index built with uncommitted edits is validated again once they are committed. Until now every
