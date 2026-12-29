@@ -5,6 +5,7 @@ coverage
 .env
 .data
 data
+/models
 semantic/target
 vscode/.package
 vscode/*.vsix

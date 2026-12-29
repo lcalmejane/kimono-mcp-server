@@ -1,6 +1,7 @@
 node_modules/
 .local-runtime*/
 .bench-models/
+/models/
 .bench-corpus/
 dist/
 coverage/
