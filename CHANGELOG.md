@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.12.1 - 2026-12-29
 
 - Semantic index: an index built with uncommitted edits is validated again once they are committed. Until now every
   later update stayed `concurrent-change`: the status said "ready" while semantic search always answered "preparing".
