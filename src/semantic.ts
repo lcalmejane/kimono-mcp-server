@@ -1303,7 +1303,8 @@ async function invokeSemantic(
       const response = await runProcess(process.env.KIMONO_SEMANTIC_BIN ?? 'kimono-semantic',
         [request], workingDirectory, [0], automatic && !selected ? Math.max(timeout, 120_000) : timeout, handleStderr,
         selected ? { ...process.env, KIMONO_SEMANTIC_DEVICE: selected.executionProvider } : process.env,
-        4 * 1024 * 1024, true, signal);
+        // An analysis answers with every symbol and reference of its batch: several times the source it read.
+        (payload.operation === 'analyze' ? 256 : 4) * 1024 * 1024, true, signal);
       raw = JSON.parse(response.stdout);
     }
     if (record(raw)) {

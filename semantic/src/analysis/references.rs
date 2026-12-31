@@ -248,10 +248,14 @@ impl<'a> Collector<'a> {
         let mut current = node.parent();
         for _ in 0..self.rules.limits.explicit_context_levels {
             let Some(ancestor) = current else { break };
+            current = ancestor.parent();
+            // The root (`module` in Python, `source_file` in Go and Rust) says nothing of a string: a constant is no import.
+            if current.is_none() {
+                break;
+            }
             if let Some(token) = self.rules.explicit_token(ancestor.kind()) {
                 return self.rules.token_kind(token);
             }
-            current = ancestor.parent();
         }
         let mut current = node.parent();
         for _ in 0..self.rules.limits.loader_call_levels {

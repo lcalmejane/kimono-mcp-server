@@ -37,6 +37,9 @@
     ],
     "references": [
       {
+        "confidence": "name",
+        "kind": "import",
+        "line": 4,
         "to": [
           "fmt",
           "fmt.ts",
@@ -66,12 +69,12 @@
           "fmt/index.svelte",
           "fmt/index.astro"
         ],
-        "kind": "import",
-        "confidence": "name",
-        "line": 4,
         "weak": true
       },
       {
+        "confidence": "explicit",
+        "kind": "import",
+        "line": 6,
         "to": [
           "example.com/app/internal/util",
           "example.com/app/internal/util.ts",
@@ -100,62 +103,34 @@
           "example.com/app/internal/util/index.vue",
           "example.com/app/internal/util/index.svelte",
           "example.com/app/internal/util/index.astro"
-        ],
-        "kind": "import",
-        "confidence": "explicit",
-        "line": 6
+        ]
       },
       {
+        "confidence": "name",
+        "kind": "mention",
+        "line": 9,
         "to": [
           "static/index.html"
         ],
-        "kind": "mention",
-        "confidence": "name",
-        "line": 9,
         "weak": true
       },
       {
+        "confidence": "name",
+        "kind": "mention",
+        "line": 12,
         "to": [
-          "templates/base.tmpl",
-          "templates/base.tmpl.ts",
-          "templates/base.tmpl.tsx",
-          "templates/base.tmpl.d.ts",
-          "templates/base.tmpl.js",
-          "templates/base.tmpl.jsx",
-          "templates/base.tmpl.mjs",
-          "templates/base.tmpl.cjs",
-          "templates/base.tmpl.mts",
-          "templates/base.tmpl.cts",
-          "templates/base.tmpl.json",
-          "templates/base.tmpl.vue",
-          "templates/base.tmpl.svelte",
-          "templates/base.tmpl.astro",
-          "templates/base.tmpl/index.ts",
-          "templates/base.tmpl/index.tsx",
-          "templates/base.tmpl/index.d.ts",
-          "templates/base.tmpl/index.js",
-          "templates/base.tmpl/index.jsx",
-          "templates/base.tmpl/index.mjs",
-          "templates/base.tmpl/index.cjs",
-          "templates/base.tmpl/index.mts",
-          "templates/base.tmpl/index.cts",
-          "templates/base.tmpl/index.json",
-          "templates/base.tmpl/index.vue",
-          "templates/base.tmpl/index.svelte",
-          "templates/base.tmpl/index.astro"
+          "templates/base.tmpl"
         ],
-        "kind": "import",
-        "confidence": "explicit",
-        "line": 12
+        "weak": true
       },
       {
+        "confidence": "import",
+        "from": "main",
+        "kind": "call",
+        "line": 15,
         "to": [
           "internal/util/util.go#Helper"
-        ],
-        "kind": "call",
-        "confidence": "import",
-        "line": 15,
-        "from": "main"
+        ]
       }
     ]
   }

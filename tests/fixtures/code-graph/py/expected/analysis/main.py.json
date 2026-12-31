@@ -29,99 +29,74 @@
     ],
     "references": [
       {
+        "confidence": "name",
+        "kind": "import",
+        "line": 1,
         "to": [
           "os.py",
           "os.pyi",
           "os/__init__.py"
         ],
-        "kind": "import",
-        "confidence": "name",
-        "line": 1,
         "weak": true
       },
       {
+        "confidence": "name",
+        "kind": "import",
+        "line": 2,
         "to": [
           "pkg/core.py",
           "pkg/core.pyi",
           "pkg/core/__init__.py"
         ],
-        "kind": "import",
-        "confidence": "name",
-        "line": 2,
         "weak": true
       },
       {
+        "confidence": "name",
+        "kind": "import",
+        "line": 3,
         "to": [
           "pkg/sub.py",
           "pkg/sub.pyi",
           "pkg/sub/__init__.py"
         ],
-        "kind": "import",
-        "confidence": "name",
-        "line": 3,
         "weak": true
       },
       {
+        "confidence": "name",
+        "kind": "import",
+        "line": 3,
         "to": [
           "pkg/sub/helpers.py",
           "pkg/sub/helpers/__init__.py"
         ],
-        "kind": "import",
-        "confidence": "name",
-        "line": 3,
         "weak": true
       },
       {
+        "confidence": "name",
+        "kind": "mention",
+        "line": 5,
         "to": [
-          "assets/input.txt",
-          "assets/input.txt.ts",
-          "assets/input.txt.tsx",
-          "assets/input.txt.d.ts",
-          "assets/input.txt.js",
-          "assets/input.txt.jsx",
-          "assets/input.txt.mjs",
-          "assets/input.txt.cjs",
-          "assets/input.txt.mts",
-          "assets/input.txt.cts",
-          "assets/input.txt.json",
-          "assets/input.txt.vue",
-          "assets/input.txt.svelte",
-          "assets/input.txt.astro",
-          "assets/input.txt/index.ts",
-          "assets/input.txt/index.tsx",
-          "assets/input.txt/index.d.ts",
-          "assets/input.txt/index.js",
-          "assets/input.txt/index.jsx",
-          "assets/input.txt/index.mjs",
-          "assets/input.txt/index.cjs",
-          "assets/input.txt/index.mts",
-          "assets/input.txt/index.cts",
-          "assets/input.txt/index.json",
-          "assets/input.txt/index.vue",
-          "assets/input.txt/index.svelte",
-          "assets/input.txt/index.astro"
+          "assets/input.txt"
         ],
-        "kind": "import",
-        "confidence": "explicit",
-        "line": 5
+        "weak": true
       },
       {
+        "confidence": "import",
+        "from": "main",
+        "kind": "call",
+        "line": 9,
         "to": [
           "pkg/core.py#compute"
-        ],
-        "kind": "call",
-        "confidence": "import",
-        "line": 9,
-        "from": "main"
+        ]
       },
       {
+        "confidence": "import",
+        "from": "main",
+        "kind": "call",
+        "line": 9,
         "to": [
           "pkg/sub/helpers.py#run"
-        ],
-        "kind": "call",
-        "confidence": "import",
-        "line": 9,
-        "from": "main"
+        ]
       }
     ]
   }

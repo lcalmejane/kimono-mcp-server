@@ -521,10 +521,10 @@
     },
     "explicitContext": {
       "pattern": "(^|_)(import|imports|include|require|export|use|using|mod|source|load|link|links|href|url|uri|path|module|from|extends|inherit|partial|embed|insert|input|preproc_include)(_|$)",
-      "rule": "Tested on the node types of the 4 nearest ancestors (parent first). Note: root types such as `module` (Python) and `source_file` (Rust, Go) match, so top-level strings within 4 levels are explicit."
+      "rule": "Tested on the node types of the 4 nearest ancestors (parent first). The root node is not a context: its type (`module` in Python, `source_file` in Rust and Go) matches, but a top-level string is no import."
     },
     "loaderCall": {
-      "pattern": "(^|[.:])(import|require|require_relative|require_once|include|include_once|load|loadfile|dofile|source|use|import_module|importScripts)$",
+      "pattern": "(^|[.:])(import|require|require_relative|require_once|include|include_once|include_str|include_bytes|load|loadfile|dofile|source|use|import_module|importScripts)$",
       "rule": "Among the 3 nearest ancestors, the FIRST whose type matches `callTypes` decides: callee = field `function`, else `name`, else `macro`, else first named child; loader argument iff the callee is not the string node itself and its text matches. Later ancestors are not examined."
     },
     "callTypes": {
