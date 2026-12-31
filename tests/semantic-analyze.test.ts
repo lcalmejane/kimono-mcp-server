@@ -1,8 +1,9 @@
-import { access, chmod, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { analyzeFiles, type FileAnalysis } from '../src/semantic.js';
+import { nativeAnalyzer } from './native-env.js';
 
 const directories: string[] = [];
 const saved = Object.fromEntries(['KIMONO_SEMANTIC_BIN', 'KIMONO_SEMANTIC_PERSISTENT_WORKER']
@@ -25,10 +26,11 @@ const fs = require('node:fs');
 const request = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
 fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify(request) + '\\n');
 if (${JSON.stringify(answer)} === 'invalid') { process.stdout.write(JSON.stringify({ analyses: [{ path: 'a' }] })); process.exit(0); }
+const signature = ${JSON.stringify(answer)} === 'large' ? 'x'.repeat(5 * 1024 * 1024) : undefined;
 process.stdout.write(JSON.stringify({ analyses: request.documents.map(document => ({
   path: document.path, language: 'typescript.typescript',
-  symbols: [{ name: document.path.replace(/\\W/g, '_'), kind: 'function', range: { start: 1, end: 1 } }],
-  references: request.context.map(file => ({ to: [file.path], kind: 'call', confidence: 'name', line: 1 })),
+  symbols: [{ name: document.path.replace(/\\W/g, '_'), kind: 'function', range: { start: 1, end: 1 }, signature }],
+  references: (request.context ?? []).map(file => ({ to: [file.path], kind: 'call', confidence: 'name', line: 1 })),
 })) }));
 `);
   await chmod(binary, 0o700);
@@ -55,12 +57,20 @@ describe('analyzeFiles', () => {
       context: [{ path: 'lib/outside.ts', symbols: [] }] });
     const requests = await fake.requests();
     expect(requests).toHaveLength(6);
-    expect(requests.every(request => request.files.length === 3)).toBe(true);
+    // First the symbols alone, then every batch with those of the others.
+    expect(requests.map(request => !!request.symbolsOnly)).toEqual([true, true, true, false, false, false]);
+    expect(requests.slice(3).every(request => request.files.length === 3)).toBe(true);
     expect(analyses.map(analysis => analysis.path)).toEqual(['src/a.ts', 'src/b.ts', 'src/c.ts']);
     expect(analyses[0].references.map(reference => reference.to[0]).sort())
       .toEqual(['lib/outside.ts', 'src/b.ts', 'src/c.ts']);
     expect(requests[3].context.find((file: { path: string }) => file.path === 'src/b.ts').symbols)
       .toEqual([{ name: 'src_b_ts', kind: 'function', range: { start: 1, end: 1 } }]);
+  });
+
+  it('reads an answer several times larger than its sources', async () => {
+    const fake = await fakeBinary('large');
+    const [analysis] = await analyzeFiles([{ path: 'src/a.ts', content: '' }], { cwd: fake.root });
+    expect(JSON.stringify(analysis).length).toBeGreaterThan(4 * 1024 * 1024);
   });
 
   it('rejects a malformed native answer', async () => {
@@ -71,8 +81,6 @@ describe('analyzeFiles', () => {
 });
 
 const fixtures = path.resolve('tests/fixtures/code-graph');
-const nativeBinary = path.resolve('semantic/target/release/kimono-semantic');
-const nativeAvailable = await access(nativeBinary).then(() => true, () => false);
 
 async function walk(directory: string): Promise<string[]> {
   const entries = await readdir(directory, { withFileTypes: true });
@@ -81,9 +89,9 @@ async function walk(directory: string): Promise<string[]> {
   return nested.flat();
 }
 
-describe.skipIf(!nativeAvailable)('native analyze on the code-graph/1 fixtures', () => {
+describe.skipIf(!nativeAnalyzer)('native analyze on the code-graph/1 fixtures', () => {
   it('reproduces every expected file analysis', async () => {
-    process.env.KIMONO_SEMANTIC_BIN = nativeBinary;
+    process.env.KIMONO_SEMANTIC_BIN = nativeAnalyzer;
     const languages = await readdir(fixtures);
     expect(languages.length).toBe(15);
     for (const language of languages) {

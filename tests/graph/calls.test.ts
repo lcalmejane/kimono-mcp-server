@@ -85,4 +85,26 @@ describe('impact through calls', () => {
     expect(ids(result).sort()).toEqual(['a.ts#a0', 'b.ts#b']);
     expect(result.truncated).toBe(true);
   });
+
+  it('is sure of what one sure path reaches, whatever path comes first', async () => {
+    const source = new MemorySource();
+    source.put('t.abap', [run('#show', 'z', 'explicit')], [symbol('z', 'function'), symbol('show', 'function')]);
+    source.put('run.abap', [run('t.abap#show', 'RUN', 'name'), run('t.abap#z', 'RUN')], [symbol('RUN', 'module')]);
+    source.put('top.abap', [run('run.abap#RUN', 'TOP')], [symbol('TOP', 'module')]);
+    // Reached by its name at level 1, for sure at level 2.
+    source.put('late.abap', [run('t.abap#z', 'LATE', 'name'), run('run.abap#RUN', 'LATE')], [symbol('LATE', 'module')]);
+    source.put('loose.abap', [run('t.abap#z', 'LOOSE', 'name')], [symbol('LOOSE', 'module')]);
+    const graph = await CodeGraph.build({ files: [...source.analyses.keys()] }, { source, isDocument });
+    const result = impactOf(graph, [{ id: 't.abap' }], { depth: 2, maxFiles: 100 });
+    expect(result.nodes.filter(node => node.weak).map(node => node.id)).toEqual(['loose.abap#LOOSE']);
+    expect(result.nodes.map(node => [node.id, node.depth]).sort()).toEqual([
+      ['late.abap#LATE', 1], ['loose.abap#LOOSE', 1], ['run.abap#RUN', 1], ['top.abap#TOP', 2]]);
+  });
+
+  it('shows a changed file that still names what was removed', async () => {
+    const { graph } = await estate();
+    const users = [{ from: 'cbl/P1.cbl', edge: 'calls' as const, weak: true }];
+    const result = impactOf(graph, [{ id: 'cbl/P1.cbl', weak: true }], { depth: 1, maxFiles: 10, users });
+    expect(result.nodes).toEqual([{ id: 'cbl/P1.cbl', depth: 1, edge: 'calls', weak: true }, { id: 'jcl/J1.jcl#J1', depth: 1, edge: 'calls', weak: true }]);
+  });
 });

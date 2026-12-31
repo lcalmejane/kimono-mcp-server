@@ -1,7 +1,8 @@
 import path from 'node:path';
 import type { DeclaredRepository } from '../repositories.js';
 import { repositoryOf } from '../repositories.js';
-import { LinkIndex } from './link-index.js';
+import { LinkIndex, type IndexedFile } from './link-index.js';
+import { changedNames, memberNames, usedNames } from './relink.js';
 import { excludedPath, trimSlashes } from './rules.js';
 import type { FileAnalysisSource, FileListing } from './source.js';
 import type { CodeSymbol, FileAnalysis, FocusLimits, FocusResult, GraphLimits, GraphNode, GraphResult, Reference, SearchEntry,
@@ -32,7 +33,12 @@ export interface GraphUpdate {
   updated: number;
   removed: number;
   unchanged: number;
+  /** Unchanged files analysed again because a name they call was defined, moved or removed; absent when none. */
+  relinked?: number;
 }
+
+/** What files were before an update (undefined: absent). */
+type Versions = Map<string, IndexedFile | undefined>;
 
 export const qualifiedName = (symbol: CodeSymbol) => symbol.parent ? `${symbol.parent}.${symbol.name}` : symbol.name;
 export const directoryId = (directory: string) => directory ? `${directory}/` : '/';
@@ -108,13 +114,14 @@ export class CodeGraph {
   async apply(changes: readonly GraphChange[]): Promise<GraphUpdate> {
     const result: GraphUpdate = { mode: 'delta', added: 0, updated: 0, removed: 0, unchanged: 0 };
     const written: string[] = [];
+    const before: Versions = new Map();
     for (const change of changes) {
       const file = trimSlashes(change.path);
       if (!file) continue;
-      if (change.deleted) { if (this.index.removeFile(file)) result.removed++; continue; }
+      if (change.deleted) { if (this.remove(file, before)) result.removed++; continue; }
       if (!excludedPath(file)) written.push(file);
     }
-    await this.read([...new Set(written)], result);
+    await this.read([...new Set(written)], result, undefined, before);
     if (result.removed) this.index.pruneDirectories();
     this.symbolNames = undefined;
     return result;
@@ -138,13 +145,14 @@ export class CodeGraph {
       return { ...result, mode: 'rebuild' };
     }
     const result: GraphUpdate = { mode: 'delta', added: 0, updated: 0, removed: 0, unchanged: 0 };
-    for (const file of removed) if (this.index.removeFile(file)) result.removed++;
+    const before: Versions = new Map();
+    for (const file of removed) if (this.remove(file, before)) result.removed++;
     for (const directory of listing.directories ?? []) this.index.addDirectory(directory);
     // Existing files: read again when forced, or when the source can tell their stamp changed.
     const existing = [...files].filter(file => this.index.has(file));
     const candidates = this.options.source.stamp ? existing : existing.filter(file => forced.has(file));
     result.unchanged += existing.length - candidates.length;
-    await this.read([...added, ...candidates], result, forced);
+    await this.read([...added, ...candidates], result, forced, before);
     this.index.pruneDirectories(listing.directories);
     this.symbolNames = undefined;
     return result;
@@ -158,8 +166,18 @@ export class CodeGraph {
     return result;
   }
 
-  /** Reads files (documents through the source, other files as plain targets) and counts what changed. */
-  private async read(files: readonly string[], result: GraphUpdate, forced: ReadonlySet<string> = new Set()): Promise<void> {
+  /** Removes a file or a directory, and keeps in `before` what its files were. */
+  private remove(file: string, before: Versions): boolean {
+    const inside = this.index.has(file) ? [file] : this.index.files().filter(item => item.startsWith(`${file}/`));
+    for (const item of inside) if (!before.has(item)) before.set(item, this.index.entry(item));
+    return this.index.removeFile(file);
+  }
+
+  /**
+   * Reads files (documents through the source, other files as plain targets) and counts what changed. `before`: what
+   * the files already removed were; given for an update, whose changes are then carried to the files that call them.
+   */
+  private async read(files: readonly string[], result: GraphUpdate, forced: ReadonlySet<string> = new Set(), before?: Versions): Promise<void> {
     const source = this.options.source;
     const stamps = new Map<string, string | undefined>();
     if (source.stamp) await this.parallel(files, async file => { stamps.set(file, await source.stamp!(file)); });
@@ -168,6 +186,7 @@ export class CodeGraph {
       const known = this.index.has(file);
       const stamp = stamps.get(file);
       if (known && !forced.has(file) && stamp !== undefined && this.index.stamp(file) === stamp) { result.unchanged++; continue; }
+      if (before && !before.has(file)) before.set(file, this.index.entry(file));
       if (!this.options.isDocument(file)) {
         this.index.setFile(file, undefined, stamp);
         if (known) result.updated++; else result.added++;
@@ -182,6 +201,43 @@ export class CodeGraph {
       this.index.setFile(file, analysis && this.checked(file, analysis), stamps.get(file));
       if (known) result.updated++; else result.added++;
     }
+    if (before) await this.relink(before, result);
+  }
+
+  /** Analyses again the unchanged files that name something the changed ones no longer define, or now do. */
+  private async relink(before: Versions, result: GraphUpdate): Promise<void> {
+    const source = this.options.source;
+    if (!source.analyzeMany) return;
+    const relinked = new Set<string>();
+    // The files read again have the same content, hence the same symbols: one round, unless the live ROOT moved meanwhile.
+    for (let changed = before; changed.size;) {
+      const names = new Set<string>();
+      const callers = new Set<string>();
+      for (const [file, old] of changed) {
+        const now = this.index.entry(file);
+        changedNames(file, old, now, names);
+        if (old && now) continue;
+        for (const name of memberNames(file)) names.add(name);
+        for (const importer of this.index.sourcesOf(file)) if (this.index.entry(importer)?.calls.length) callers.add(importer);
+      }
+      if (names.size) for (const file of this.index.files()) {
+        const wanted = usedNames(file, this.index.entry(file)!);
+        const [few, many] = wanted.size < names.size ? [wanted, names] : [names, wanted];
+        for (const name of few) if (many.has(name)) { callers.add(file); break; }
+      }
+      const files = [...callers].filter(file => !changed.has(file) && this.options.isDocument(file));
+      changed = new Map(files.map(file => [file, this.index.entry(file)]));
+      if (!files.length) break;
+      const stamps = new Map<string, string | undefined>();
+      if (source.stamp) await this.parallel(files, async file => { stamps.set(file, await source.stamp!(file)); });
+      const analyses = await this.analyze(files);
+      for (const file of files) {
+        const analysis = analyses.get(file);
+        this.index.setFile(file, analysis && this.checked(file, analysis), stamps.get(file));
+        relinked.add(file);
+      }
+    }
+    if (relinked.size) result.relinked = relinked.size;
   }
 
   private checked(file: string, analysis: FileAnalysis): FileAnalysis {
@@ -192,7 +248,12 @@ export class CodeGraph {
   private async analyze(files: readonly string[]): Promise<Map<string, FileAnalysis | undefined>> {
     if (!files.length) return new Map();
     const source = this.options.source;
-    if (source.analyzeMany) return source.analyzeMany(files);
+    if (source.analyzeMany) {
+      const read = new Set(files);
+      const context = this.index.files().filter(file => !read.has(file))
+        .map(file => ({ path: file, symbols: this.index.entry(file)!.symbols })).filter(file => file.symbols.length);
+      return source.analyzeMany(files, context);
+    }
     const result = new Map<string, FileAnalysis | undefined>();
     await this.parallel(files, async file => { result.set(file, await source.analyze(file)); });
     return result;

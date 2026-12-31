@@ -37,6 +37,8 @@ export interface FileAnalysis {
   language: string;
   symbols: CodeSymbol[];
   references: Reference[];
+  /** Names the file calls or includes that no file of the workspace defines: a later definition concerns it. */
+  unknown?: string[];
 }
 
 export interface GraphLimits { depth: number; maxFiles: number }

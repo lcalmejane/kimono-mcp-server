@@ -201,6 +201,11 @@
         "line": 11,
         "from": "App.call"
       }
+    ],
+    "unknown": [
+      "load",
+      "require",
+      "require_relative"
     ]
   }
 }

@@ -12,7 +12,7 @@
 use super::references::{explicit_candidates, node_text, rust_module_candidates};
 use super::text::{dirname, join, unquote};
 use super::{Reference, Symbol};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use tree_sitter::{Node, Tree};
 
 const TYPE_KINDS: &[&str] = &[
@@ -30,6 +30,10 @@ pub struct Workspace<'a> {
     files: &'a HashSet<String>,
     tables: &'a HashMap<String, Vec<Symbol>>,
     paths: Vec<&'a String>,
+    /// Name -> its symbols, as (path, symbol) positions: in the order of the paths, then of each file.
+    by_name: HashMap<&'a str, Vec<(usize, usize)>>,
+    /// Qualified name -> the types that bear it, in the same order.
+    types: HashMap<String, Vec<(usize, usize)>>,
     known_any: HashSet<&'a str>,
     known_member: HashSet<&'a str>,
     directories: BTreeMap<String, Vec<String>>,
@@ -41,8 +45,20 @@ impl<'a> Workspace<'a> {
         paths.sort();
         let mut known_any = HashSet::new();
         let mut known_member = HashSet::new();
-        for symbols in tables.values() {
-            for symbol in symbols {
+        let mut by_name: HashMap<&str, Vec<(usize, usize)>> = HashMap::new();
+        let mut types: HashMap<String, Vec<(usize, usize)>> = HashMap::new();
+        for (file, path) in paths.iter().enumerate() {
+            for (position, symbol) in tables[*path].iter().enumerate() {
+                by_name
+                    .entry(symbol.name.as_str())
+                    .or_default()
+                    .push((file, position));
+                if TYPE_KINDS.contains(&symbol.kind.as_str()) {
+                    types
+                        .entry(symbol.qualified())
+                        .or_default()
+                        .push((file, position));
+                }
                 if CALLABLE_KINDS.contains(&symbol.kind.as_str()) {
                     known_member.insert(symbol.name.as_str());
                     known_any.insert(symbol.name.as_str());
@@ -65,6 +81,8 @@ impl<'a> Workspace<'a> {
             files,
             tables,
             paths,
+            by_name,
+            types,
             known_any,
             known_member,
             directories,
@@ -84,6 +102,28 @@ impl<'a> Workspace<'a> {
 
     fn symbols(&self, path: &str) -> &[Symbol] {
         self.tables.get(path).map_or(&[], Vec::as_slice)
+    }
+
+    fn at(&self, positions: Option<&Vec<(usize, usize)>>) -> impl Iterator<Item = (&'a str, &'a Symbol)> {
+        let found: Vec<(&'a str, &'a Symbol)> = positions
+            .into_iter()
+            .flatten()
+            .map(|&(file, position)| {
+                let path = self.paths[file];
+                (path.as_str(), &self.tables[path][position])
+            })
+            .collect();
+        found.into_iter()
+    }
+
+    /// Every symbol of this name, file by file.
+    fn named(&self, name: &str) -> impl Iterator<Item = (&'a str, &'a Symbol)> {
+        self.at(self.by_name.get(name))
+    }
+
+    /// Every type of this qualified name, file by file.
+    fn types_named(&self, qualified: &str) -> impl Iterator<Item = (&'a str, &'a Symbol)> {
+        self.at(self.types.get(qualified))
     }
 }
 
@@ -114,6 +154,17 @@ enum Callee {
     Name(String),
     Member(Receiver, String),
     New(Vec<String>),
+}
+
+impl Callee {
+    /// Name that a definition added later may answer; none for a receiver that is never resolved.
+    fn name(&self) -> Option<&str> {
+        match self {
+            Callee::Member(Receiver::Other, _) => None,
+            Callee::Name(name) | Callee::Member(_, name) => Some(name),
+            Callee::New(path) => path.last().map(String::as_str),
+        }
+    }
 }
 
 struct Site<'t> {
@@ -150,13 +201,12 @@ pub fn extract(
     tree: &Tree,
     text: &str,
     symbols: &[Symbol],
-    references: &[Reference],
-) -> Vec<Reference> {
+) -> (Vec<Reference>, Vec<String>) {
     if !matches!(
         family(grammar),
         "js" | "python" | "rust" | "go" | "c" | "c-sharp" | "java" | "php" | "ruby"
     ) {
-        return Vec::new();
+        return Default::default();
     }
     let mut context = FileContext {
         workspace,
@@ -169,7 +219,6 @@ pub fn extract(
         visible: Vec::new(),
         namespaces: Vec::new(),
     };
-    let _ = references;
     let mut sites = Vec::new();
     let mut stack = vec![tree.root_node()];
     while let Some(node) = stack.pop() {
@@ -201,16 +250,18 @@ pub fn extract(
     }
     let mut calls: BTreeMap<(String, Option<String>), usize> = BTreeMap::new();
     let mut confidence: HashMap<String, &'static str> = HashMap::new();
+    let mut unknown: BTreeSet<String> = BTreeSet::new();
     for site in sites {
         let from = context.enclosing(site.node);
         let Some((to, level)) = context.resolve(&site, from.as_deref()) else {
+            unknown.extend(site.callee.name().map(str::to_owned));
             continue;
         };
         confidence.insert(to.clone(), level);
         let entry = calls.entry((to, from)).or_insert(site.line);
         *entry = (*entry).min(site.line);
     }
-    calls
+    let calls = calls
         .into_iter()
         .map(|((to, from), line)| Reference {
             confidence: confidence[&to].into(),
@@ -220,7 +271,8 @@ pub fn extract(
             line,
             from,
         })
-        .collect()
+        .collect();
+    (calls, unknown.into_iter().collect())
 }
 
 impl<'w, 'a, 's> FileContext<'w, 'a, 's> {
@@ -1275,12 +1327,11 @@ impl<'w, 'a, 's> FileContext<'w, 'a, 's> {
         if let Some(symbol) = self.workspace.symbols(file).iter().find(matches) {
             return Some(self.target(file, symbol));
         }
-        for path in &self.workspace.paths {
-            if let Some(symbol) = self.workspace.symbols(path).iter().find(matches) {
-                return Some(self.target(path, symbol));
-            }
-        }
-        None
+        let (path, symbol) = self
+            .workspace
+            .named(name)
+            .find(|(_, symbol)| matches(symbol))?;
+        Some(self.target(path, symbol))
     }
 
     /// Files and qualified prefix designated by a module path; `bound` when the first segment is
@@ -1322,11 +1373,6 @@ impl<'w, 'a, 's> FileContext<'w, 'a, 's> {
             return Some((file.to_owned(), symbol));
         }
         let qualified = path.join(".");
-        let is_type = |symbol: &&Symbol| {
-            TYPE_KINDS.contains(&symbol.kind.as_str()) && symbol.qualified() == qualified
-        };
-        let mut order: Vec<String> = vec![self.path.to_owned()];
-        order.extend(self.visible.iter().cloned());
         if let Some(Binding::Module(files)) = self.bindings.get(&path[0]) {
             for file in files {
                 let rest = path[1..].join(".");
@@ -1337,13 +1383,12 @@ impl<'w, 'a, 's> FileContext<'w, 'a, 's> {
                 }
             }
         }
-        order.extend(self.workspace.paths.iter().map(|path| path.to_string()));
-        for file in order {
-            if let Some(symbol) = self.workspace.symbols(&file).iter().find(is_type) {
-                return Some((file, symbol.clone()));
-            }
-        }
-        None
+        let types: Vec<(&str, &Symbol)> = self.workspace.types_named(&qualified).collect();
+        let near = std::iter::once(self.path)
+            .chain(self.visible.iter().map(String::as_str))
+            .find_map(|file| types.iter().find(|(path, _)| *path == file));
+        let (file, symbol) = near.or(types.first())?;
+        Some(((*file).to_owned(), (*symbol).clone()))
     }
 
     /// A name visible from a call site: local definition, import, included file, namespace in use.
@@ -1377,17 +1422,11 @@ impl<'w, 'a, 's> FileContext<'w, 'a, 's> {
                 name: imported,
             }) => {
                 if files.is_empty() {
-                    for path in &self.workspace.paths {
-                        if let Some(symbol) = self
-                            .workspace
-                            .symbols(path)
-                            .iter()
-                            .find(|symbol| &symbol.name == imported && symbol.parent == *parent)
-                        {
-                            return Some(self.target(path, symbol));
-                        }
-                    }
-                    return None;
+                    let (path, symbol) = self
+                        .workspace
+                        .named(imported)
+                        .find(|(_, symbol)| symbol.parent == *parent)?;
+                    return Some(self.target(path, symbol));
                 }
                 for file in files {
                     let symbols = self.workspace.symbols(file);
@@ -1463,20 +1502,22 @@ impl<'w, 'a, 's> FileContext<'w, 'a, 's> {
         if namespaces.is_empty() {
             return None;
         }
-        let mut order: Vec<&str> = vec![self.path];
-        order.extend(self.workspace.paths.iter().map(|path| path.as_str()));
-        for file in order {
-            if let Some(symbol) = self.workspace.symbols(file).iter().find(|symbol| {
+        let found: Vec<(&str, &Symbol)> = self
+            .workspace
+            .named(name)
+            .filter(|(_, symbol)| {
                 accepts(symbol)
                     && symbol
                         .parent
                         .as_ref()
                         .is_some_and(|parent| namespaces.contains(parent))
-            }) {
-                return Some(self.target(file, symbol));
-            }
-        }
-        None
+            })
+            .collect();
+        let (file, symbol) = found
+            .iter()
+            .find(|(file, _)| *file == self.path)
+            .or(found.first())?;
+        Some(self.target(file, symbol))
     }
 
     /// Explicit type of a variable or parameter declared in the function around a call.

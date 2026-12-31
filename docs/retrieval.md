@@ -401,8 +401,15 @@ capped, not refused. `type` keeps nodes of an ontology type and its subtypes
 edge carries its `confidence` (`explicit`, `import`, `local`, `name`); a `name`
 edge (a call matched by name only, a mention) always carries `weak: true` and is
 never counted as sure: `impact` flags the nodes reached through one with `weak`
-and counts the others in `sure`. Concept answers are hints from name matching,
-not proof.
+and counts the others in `sure`. In `tree` and `focus`, `weakLinks` and
+`weakBacklinks` list the links of a node that no sure edge makes, mentions apart.
+Concept answers are hints from name matching, not proof.
+
+Mainframe, IBM i and 4GL languages name programs and members without a path. When
+several files answer, each gets a `weak` link; beyond 8 files of the same name the
+call stays unresolved, as in the other languages. A file whose name holds a `#` is
+out of the graph, because symbol ids use that mark: `tree` lists it in `leftOut`,
+and search still reads it.
 
 Broken and excluded targets: `broken` keeps only targets that are really absent.
 An unresolved explicit link whose target exists on disk but stays out of the

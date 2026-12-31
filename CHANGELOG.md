@@ -10,7 +10,38 @@
 - Impact: beyond level 1, each node names in `to` the files it depends on. The map draws these arrows, in the VS Code
   extension and in Tatami: each job faces the program it runs, and these programs come first in
   their column. The list below names them too.
+- File graph: large projects work again. The analysis of files with many symbols could exceed 4 MiB and made every graph
+  call fail. The first graph of a workspace of 7,500 files takes 6 seconds instead of 131.
+- File graph: an updated graph equals a new one. After an edit, calls to other files could disappear from the edited
+  file, and a function or program added, moved or removed did not reach the files that call it. They are now read again.
+- File graph: strings at the top level of Python, Go and Rust files are no longer taken for imports, which reported broken
+  links that do not exist.
+- Impact with `since`: a one-line edit no longer reports the calls of the file as new, and a removed function or program
+  shows the files that still call it.
+- Mainframe, IBM i and 4GL languages: a call to a program only reaches programs, never a paragraph, a screen, a database or
+  a JavaScript function of the same name. When several files answer, each gets a `weak` link; beyond 8, the call stays
+  unresolved.
+- Mainframe, IBM i and 4GL languages: `PROGRAM-ID` with the name on the next line, JCL procedures called by their member
+  name, copybooks chosen by library and extension, qualified calls and nested procedures are read. Text between quotes
+  and `DEFINE PROGRAM` are no longer taken for calls.
+- File graph: one file with a `#` in its name made the whole graph fail. It is now left out alone, `tree` lists it in
+  `leftOut`, and search still reads it.
+- File graph: `type` also keeps the symbols of files of that type, and `tree` and `focus` list uncertain links in
+  `weakLinks` and `weakBacklinks`.
+- `cycles` over calls no longer counts a file that only calls its own procedures.
+- Impact: a node reached by a sure path and an uncertain one is sure, whatever their order.
 - Work sessions: `write` and `checkpoint` no longer need `snapshotId` in a bound session.
+- Work sessions: no write is lost between several sessions or several Kimono servers on one worktree, and a change
+  replaces its file in one step.
+- Work sessions: reading a file that an editor or Git changed gives its content on disk, instead of the captured one.
+- Work sessions: a conflict no longer gives the `current` fingerprint, which let an agent overwrite a file without reading
+  it again. An invalid path or content refuses the whole batch before the first write; a file that cannot be written comes
+  back in `conflicts` with its `error`, and the others are written.
+- Work sessions: `write` keeps the encoding of the file (Windows-1252, UTF-16, UTF-8 with BOM), refuses symbolic links,
+  and Git internals and `.env` files under any spelling. Renamed files, a ROOT that is a subfolder of its repository, and
+  nested repositories are shown as they are in the worktree. A label open on several worktrees asks for `snapshotId`.
+- Work sessions: when ROOT is a subfolder of its repository, `workRoot` must be the same subfolder of the worktree; the
+  refusal gives the right path.
 
 ## 0.14.1 - 2026-12-31
 

@@ -30,3 +30,14 @@ export const LEGACY_LANGUAGES: Readonly<Record<string, LegacyLanguage>> = {
 /** Every extension above, without the dot. */
 export const LEGACY_EXTENSIONS: readonly string[] = [...new Set(Object.values(LEGACY_LANGUAGES)
   .flatMap(language => [...language.extensions, ...language.shared ?? []]))].sort();
+
+const legacyExtensions = new Set(LEGACY_EXTENSIONS);
+
+/**
+ * The signature of a symbol when it decides what a call from another file reaches: a legacy one (a JCL job or a
+ * procedure, an ABAP function module), or a `static` C function. The others are left out of what files know of each other.
+ */
+export function decisiveSignature(file: string, signature: string | undefined): string | undefined {
+  if (!signature) return undefined;
+  return legacyExtensions.has(file.slice(file.lastIndexOf('.') + 1).toLowerCase()) || signature.startsWith('static ') ? signature : undefined;
+}

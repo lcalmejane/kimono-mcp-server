@@ -67,10 +67,10 @@ function programsAround(graph: CodeGraph, id: string): string[] {
 
 /**
  * Bounded reverse closure: who depends on the seeds (files or symbols). Structural edges (`contains`, `defines`) are
- * not dependencies; a path through a name-only edge, or from a weak seed, is weak. Seeds are never reported, and a file
- * that is a seed or reached as a whole does not bring in its own symbols. At each level, files not reached yet come before
- * further symbols of the others: `maxFiles` never hides a file behind symbols. `tests`: test files among the
- * dependents (sure first, then by depth).
+ * not dependencies; a path through a name-only edge, or from a weak seed, is weak, and a node is weak when all its paths
+ * are. Seeds are never reported (`users` are), and a file that is a seed or reached as a whole does not bring in its own
+ * symbols. At each level, files not reached yet come before further symbols of the others: `maxFiles` never hides a file
+ * behind symbols. `tests`: test files among the dependents (sure first, then by depth).
  */
 export function impactOf(graph: CodeGraph, seeds: readonly ImpactSeed[], options: ImpactOptions): ImpactResult {
   const reverse = reverseIndex(graph);
@@ -82,9 +82,9 @@ export function impactOf(graph: CodeGraph, seeds: readonly ImpactSeed[], options
   let truncated = false;
   let frontier = seeds.map(seed => ({ id: seed.id, weak: !!seed.weak }));
   for (let level = 1; level <= options.depth && (frontier.length || level === 1) && !truncated; level++) {
-    const found: Array<{ source: string; edge: EdgeType; weak: boolean; to?: string }> = [];
+    const found: Array<{ source: string; edge: EdgeType; weak: boolean; to?: string; user?: true }> = [];
     if (level === 1) for (const user of options.users ?? []) {
-      if (!options.edges || options.edges.has(user.edge)) found.push({ source: user.from, edge: user.edge, weak: user.weak });
+      if (!options.edges || options.edges.has(user.edge)) found.push({ source: user.from, edge: user.edge, weak: user.weak, user: true });
     }
     for (const item of frontier) {
       const whole = !item.id.includes('#');
@@ -97,25 +97,25 @@ export function impactOf(graph: CodeGraph, seeds: readonly ImpactSeed[], options
     }
     const first: typeof found = [], rest: typeof found = [];
     for (const item of found) {
-      if (own(item.source)) continue;
+      if (!item.user && own(item.source)) continue;
       const file = fileOf(item.source);
       if (files.has(file)) rest.push(item); else { files.add(file); first.push(item); }
     }
-    const next: typeof frontier = [];
+    const next = new Set<string>();
     for (const { source, edge, weak, to } of [...first, ...rest]) {
       const seen = reached.get(source);
       if (seen) {
-        if (seen.depth !== level) continue;
-        if (!weak) delete seen.weak;
-        if (to && to !== fileOf(source) && !seen.to?.includes(to)) (seen.to ??= []).push(to);
+        // Sure at last: what depends on it is, too.
+        if (seen.weak && !weak) { delete seen.weak; next.add(source); }
+        if (seen.depth === level && to && to !== fileOf(source) && !seen.to?.includes(to)) (seen.to ??= []).push(to);
         continue;
       }
       if (reached.size >= options.maxFiles) { truncated = true; continue; }
       reached.set(source, { id: source, depth: level, edge, ...(weak ? { weak: true as const } : {}),
         ...(to && to !== fileOf(source) ? { to: [to] } : {}) });
-      next.push({ id: source, weak });
+      next.add(source);
     }
-    frontier = next;
+    frontier = [...next].map(id => ({ id, weak: !!reached.get(id)!.weak }));
   }
   const nodes = [...reached.values()];
   const tests = new Map<string, ImpactTest>();
@@ -199,10 +199,11 @@ export function diffFile(file: string, before: FileSide | undefined, after: File
 }
 
 /**
- * Depth-1 users of removed files and symbols, found in the raw references of the current graph: a reference whose
- * candidates name a removed file, or a call naming a removed symbol (`path#name` sure, bare `#name` weak).
+ * Depth-1 users of removed files and symbols. In the current graph: a reference whose candidates name a removed file, a
+ * call naming a removed symbol (`path#name` sure, bare `#name` weak), or a called name nothing defines any more (weak).
+ * `before`, the earlier graph when there is one, tells which calls did reach the symbol.
  */
-export function removedUsers(graph: CodeGraph, removedFiles: readonly string[], removedSymbols: readonly string[]): ImpactUser[] {
+export function removedUsers(graph: CodeGraph, removedFiles: readonly string[], removedSymbols: readonly string[], before?: CodeGraph): ImpactUser[] {
   const users: ImpactUser[] = [];
   const types: Record<string, EdgeType> = { import: 'imports', include: 'includes', link: 'links_to', mention: 'mentions' };
   for (const file of removedFiles) for (const source of graph.links.sourcesOf(file)) {
@@ -216,7 +217,20 @@ export function removedUsers(graph: CodeGraph, removedFiles: readonly string[], 
     const sure = call.to.some(candidate => exact.has(candidate));
     if (!sure && !call.to.some(candidate => names.has(candidate))) continue;
     if (graph.resolveCall(file, call)) continue; // still resolves to a living symbol
-    users.push({ from: call.from ? `${file}#${call.from}` : file, edge: 'calls', weak: !sure || call.confidence === 'name' });
+    users.push({ from: call.from ? `${file}#${call.from}` : file, edge: 'calls', weak: !sure || !!call.weak || call.confidence === 'name' });
+  }
+  const reached = new Set(users.map(user => user.from));
+  const lost = new Set(removedSymbols.map(id => id.slice(id.indexOf('#') + 1).split('.').pop()!.toUpperCase()));
+  const looking = graph.files().filter(file => graph.links.entry(file)!.unknown?.some(name => lost.has(name.toUpperCase())));
+  for (const file of looking) {
+    if (!before) { if (!reached.has(file)) users.push({ from: file, edge: 'calls', weak: true }); continue; }
+    for (const call of before.links.entry(file)?.calls ?? []) {
+      const from = call.from ? `${file}#${call.from}` : file;
+      const target = before.resolveCall(file, call);
+      if (!target || !exact.has(target) || reached.has(from)) continue;
+      reached.add(from);
+      users.push({ from, edge: 'calls', weak: !!call.weak || call.confidence === 'name' });
+    }
   }
   return users;
 }
@@ -254,8 +268,8 @@ export interface Cycle { size: number; files: string[]; path: string[] }
 
 /**
  * Dependency cycles between files under `root` (strongly connected components of size > 1, or a file depending on
- * itself), over sure edges of the given types (default `imports`). Each cycle gives its files (at most `maxFiles`)
- * and one concrete loop. Largest first.
+ * itself), over sure edges of the given types (default `imports`). A call inside one file is no cycle between files.
+ * Each cycle gives its files (at most `maxFiles`) and one concrete loop. Largest first.
  */
 export function cycles(graph: CodeGraph, root: string, types: ReadonlySet<EdgeType>, maxFiles: number): Cycle[] {
   const inside = (file: string) => !root || file === root || file.startsWith(`${root}/`);
@@ -267,7 +281,7 @@ export function cycles(graph: CodeGraph, root: string, types: ReadonlySet<EdgeTy
     for (const edge of graph.outgoing(file)) {
       if (!types.has(edge.type) || edge.weak || edge.confidence === 'name') continue;
       const target = fileOf(edge.to);
-      if (known.has(target)) targets.add(target);
+      if (known.has(target) && (target !== file || edge.type !== 'calls')) targets.add(target);
     }
     next.set(file, [...targets].sort());
   }

@@ -1,7 +1,7 @@
 import { watch, type FSWatcher } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import path from 'node:path';
-import { excludedPath } from './graph/rules.js';
+import { unwatchedPath } from './graph/rules.js';
 
 /**
  * Optional file watcher (KIMONO_WATCH=true; off by default on the server, on by default in the VS Code extension).
@@ -38,7 +38,7 @@ export function watchEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
 
 /** True when a ROOT-relative path may be reported. */
 export function watchable(file: string): boolean {
-  return !!file && !excludedPath(file) && !file.split('/').some(segment => noisyDirectories.has(segment));
+  return !!file && !unwatchedPath(file) && !file.split('/').some(segment => noisyDirectories.has(segment));
 }
 
 /** Starts the watcher, or returns undefined when watching is disabled. */

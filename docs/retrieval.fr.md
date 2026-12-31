@@ -432,8 +432,16 @@ d'un type de l'ontologie et de ses sous-types (`code`, `documents`, `function`,
 `confidence` (`explicit`, `import`, `local`, `name`) ; une arête `name` (appel
 reconnu par son seul nom, mention) porte toujours `weak: true` et ne compte jamais
 comme sûre : `impact` marque `weak` les nœuds atteints par l'une d'elles et compte
-les autres dans `sure`. Les réponses `concept` sont des indices tirés des noms,
-pas des preuves.
+les autres dans `sure`. Dans `tree` et `focus`, `weakLinks` et `weakBacklinks`
+listent les liens d'un nœud qu'aucune arête sûre ne porte, hors mentions. Les
+réponses `concept` sont des indices tirés des noms, pas des preuves.
+
+Les langages mainframe, IBM i et 4GL nomment programmes et membres sans chemin.
+Quand plusieurs fichiers répondent, chacun reçoit un lien `weak` ; au-delà de 8
+fichiers du même nom, l'appel reste non résolu, comme dans les autres langages. Un
+fichier dont le nom contient un `#` est hors du graphe, car les identifiants de
+symboles utilisent ce signe : `tree` le liste dans `leftOut`, et la recherche le
+lit toujours.
 
 Cibles cassées et cibles exclues : `broken` ne garde que les cibles réellement
 absentes. Un lien explicite non résolu dont la cible existe sur le disque mais

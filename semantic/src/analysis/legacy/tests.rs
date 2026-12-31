@@ -412,3 +412,364 @@ fn stays_within_the_file_on_any_input() {
         }
     }
 }
+
+/// Names `path` looks up without an answer.
+fn unknown_of(files: &[(&str, &str)], path: &str) -> Vec<String> {
+    analysed(files).into_iter().find(|file| file.path == path).unwrap().unknown
+}
+
+/// `line target confidence` of each call and inclusion of `path`.
+fn confidences(files: &[(&str, &str)], path: &str) -> Vec<String> {
+    analysed(files).into_iter().find(|file| file.path == path).unwrap().references.iter()
+        .map(|reference| format!("{} {} {}", reference.line, reference.to[0], reference.confidence))
+        .collect()
+}
+
+const NONE: [&str; 0] = [];
+
+fn cobol(name: &str, body: &str) -> String {
+    format!("       IDENTIFICATION DIVISION.\n       PROGRAM-ID. {name}.\n       PROCEDURE DIVISION.\n       A-START.\n{body}           GOBACK.\n")
+}
+
+#[test]
+fn only_a_program_answers_a_program_call() {
+    let payroll = cobol("PAYROLL", "");
+    let menu = cobol("MENU", "           CALL 'PAYROLL'.\n");
+    let files = [
+        ("cbl/PAYROLL.cbl", payroll.as_str()), ("cbl/MENU.cbl", menu.as_str()),
+        ("jcl/PAYROLL.jcl", "//PAYROLL  JOB (A)\n//PAYROLL  EXEC PGM=PAYROLL\n//S2       EXEC PGM=PAYROLL\n//S3       EXEC PAYROLL\n"),
+        ("proc/PAYROLL.prc", "//PAYROLL  PROC\n//S1       EXEC PGM=SORT\n"),
+        ("bms/PAYROLL.bms", "PAYROLL  DFHMSD TYPE=MAP\n"),
+        ("dbd/PAYROLL.dbd", "         DBD   NAME=PAYROLL\n"),
+        ("web/sort.js", "export function sort() {}\nexport function PAYROLL() {}\n"),
+    ];
+    assert_eq!(confidences(&files, "cbl/MENU.cbl"), ["5 cbl/PAYROLL.cbl#PAYROLL import"]);
+    assert_eq!(references_of(&files, "jcl/PAYROLL.jcl"), [
+        "2 call cbl/PAYROLL.cbl#PAYROLL [PAYROLL.PAYROLL]", "3 call cbl/PAYROLL.cbl#PAYROLL [PAYROLL.S2]",
+        "4 call proc/PAYROLL.prc#PAYROLL [PAYROLL.S3]",
+    ]);
+    assert_eq!(references_of(&files, "proc/PAYROLL.prc"), NONE);
+    assert_eq!(unknown_of(&files, "proc/PAYROLL.prc"), ["SORT"]);
+    // A paragraph or a data item does not answer a program call.
+    let tax = cobol("TAX", "");
+    let own = cobol("MENU", "           CALL 'TAX'.\n       TAX.\n");
+    assert_eq!(references_of(&[("MENU.cbl", &own), ("TAX.cbl", &tax)], "MENU.cbl"), ["5 call TAX.cbl#TAX [MENU.A-START]"]);
+    assert_eq!(references_of(&[("MENU.cbl", &own)], "MENU.cbl"), NONE);
+}
+
+#[test]
+fn shows_each_program_of_an_ambiguous_name() {
+    let (pay, menu) = (cobol("PAY", ""), cobol("MENU", "           CALL 'PAY'.\n"));
+    let files = [("prod/PAY.cbl", pay.as_str()), ("test/PAY.cbl", pay.as_str()), ("prod/MENU.cbl", menu.as_str())];
+    assert_eq!(confidences(&files, "prod/MENU.cbl"), ["5 prod/PAY.cbl#PAY name", "5 test/PAY.cbl#PAY name"]);
+    let files = [
+        ("liba/qclsrc/TAX.clle", "PGM\nENDPGM\n"), ("libb/qclsrc/TAX.clle", "PGM\nENDPGM\n"),
+        ("run.clle", "PGM\nCALL PGM(LIBB/TAX)\nCALL PGM(*LIBL/TAX)\nENDPGM\n"),
+        ("a/tax.p", "MESSAGE 1.\n"), ("b/tax.p", "MESSAGE 1.\n"), ("pay.p", "RUN a/tax.p.\n"), ("day.p", "RUN c/tax.p.\n"),
+    ];
+    assert_eq!(confidences(&files, "run.clle"), [
+        "2 libb/qclsrc/TAX.clle#TAX import", "3 liba/qclsrc/TAX.clle#TAX name",
+    ]);
+    assert_eq!(confidences(&files, "pay.p"), ["1 a/tax.p#tax import"]);
+    assert_eq!(confidences(&files, "day.p"), ["1 a/tax.p#tax name", "1 b/tax.p#tax name"]);
+}
+
+#[test]
+fn leaves_a_name_that_too_many_files_share() {
+    let (pay, menu) = (cobol("PAY", ""), cobol("MENU", "           CALL 'PAY'.\n           COPY REC.\n"));
+    let copies = |count: usize| {
+        let mut files = vec![("MENU.cbl".to_owned(), menu.clone()), ("c/pay.c".to_owned(), "int PAY() { return 0; }\n".to_owned())];
+        for index in 0..count {
+            files.push((format!("l{index}/PAY.cbl"), pay.clone()));
+            files.push((format!("l{index}/REC.cpy"), "       01 REC.\n".to_owned()));
+        }
+        files
+    };
+    let read = |files: &[(String, String)]| {
+        let files: Vec<_> = files.iter().map(|(path, content)| (path.as_str(), content.as_str())).collect();
+        (references_of(&files, "MENU.cbl").len(), unknown_of(&files, "MENU.cbl"))
+    };
+    assert_eq!(read(&copies(8)), (16, vec![]));
+    assert_eq!(read(&copies(9)), (0, vec!["PAY".to_owned(), "REC".to_owned()]));
+}
+
+#[test]
+fn prefers_the_program_to_what_the_same_file_or_member_holds() {
+    let files = [
+        ("nat/SUBX.nsn", "DEFINE SUBROUTINE SUBX\nEND-SUBROUTINE\nEND\n"), ("nat/EMPL.nsp", "CALLNAT 'SUBX'\nFETCH 'MENU'\nEND\n"),
+        ("nat/MENU.nsp", "FETCH 'EMPL'\nEND\n"), ("nat/EMPL.nsd", "DB: 1 FILE: 2 - EMPL\n"), ("nat/EMPL.nsm", "END\n"),
+        ("rpg/ADDUP.rpgle", "**FREE\ndcl-proc ADDUP export;\nend-proc;\n"), ("rpg/RUN.clle", "PGM\nCALL ADDUP\nENDPGM\n"),
+        ("rpg/EMPDET.rpgle", "**FREE\nreturn;\n"), ("rpg/EMPDET.rpgleinc", "**FREE\n"), ("rpg/SHOW.clle", "PGM\nCALL EMPDET\nENDPGM\n"),
+        ("abl/tax.p", "PROCEDURE tax:\nEND PROCEDURE.\n"), ("abl/pay.p", "RUN tax.p.\n"), ("abl/pay.i", "\n"), ("abl/day.p", "RUN pay.p.\n"),
+        ("fox/tot.prg", "FUNCTION tot\nRETURN 1\n"), ("fox/pay.prg", "DO tot\n"),
+    ];
+    for (path, expected) in [
+        ("nat/EMPL.nsp", vec!["1 nat/SUBX.nsn#SUBX import", "2 nat/MENU.nsp#MENU import"]),
+        ("nat/MENU.nsp", vec!["1 nat/EMPL.nsp#EMPL import"]),
+        ("rpg/RUN.clle", vec!["2 rpg/ADDUP.rpgle#ADDUP import"]),
+        ("rpg/SHOW.clle", vec!["2 rpg/EMPDET.rpgle#EMPDET import"]),
+        ("abl/pay.p", vec!["1 abl/tax.p#tax import"]),
+        ("abl/day.p", vec!["1 abl/pay.p#pay import"]),
+        ("fox/pay.prg", vec!["1 fox/tot.prg#tot import"]),
+    ] {
+        assert_eq!(confidences(&files, path), expected, "{path}");
+    }
+}
+
+#[test]
+fn leaves_the_functions_of_other_languages_to_themselves() {
+    let menu = cobol("MENU", "           CALL 'init'.\n           CALL 'hash'.\n");
+    let files = [
+        ("MENU.cbl", menu.as_str()), ("app.py", "def init():\n    pass\n"), ("lib.c", "int hash(void) { return 1; }\nstatic int init(void) { return 1; }\n"),
+        ("RUN.jcl", "//RUN JOB\n//S1 EXEC PGM=HASH\n"),
+    ];
+    assert_eq!(confidences(&files, "MENU.cbl"), ["6 lib.c#hash import"]);
+    assert_eq!(unknown_of(&files, "MENU.cbl"), ["init"]);
+    assert_eq!(references_of(&files, "RUN.jcl"), NONE);
+}
+
+#[test]
+fn keeps_the_qualifier_of_a_call() {
+    let package = |name: &str, body: &str| {
+        format!("CREATE PACKAGE BODY {name} AS\n  PROCEDURE run(p NUMBER) IS\n  BEGIN\n    {body}\n  END run;\nEND {name};\n")
+    };
+    let (pay, tax, other) = (package("pay", "NULL;"), package("tax", "pay.run(1);"), package("other", "missing.run(1);"));
+    let files = [("pay.pkb", pay.as_str()), ("tax.pkb", tax.as_str()), ("other.pkb", other.as_str())];
+    assert_eq!(confidences(&files, "tax.pkb"), ["4 pay.pkb#pay.run import"]);
+    assert_eq!(confidences(&files, "other.pkb"), NONE);
+    assert_eq!(unknown_of(&files, "other.pkb"), ["run"]);
+    let class = |name: &str, body: &str| format!("CLASS {name} IMPLEMENTATION.\n  METHOD run.\n{body}  ENDMETHOD.\nENDCLASS.\n");
+    let a = class("zcl_a", "");
+    let b = class("zcl_b", "    DATA lo_a TYPE REF TO zcl_a.\n    lo_a->run( ).\n    me->run( ).\n    lo_x->run( ).\n");
+    let files = [("zcl_a.abap", a.as_str()), ("zcl_b.abap", b.as_str())];
+    assert_eq!(confidences(&files, "zcl_b.abap"), [
+        "4 zcl_a.abap#zcl_a.run import", "5 zcl_b.abap#zcl_b.run local",
+    ]);
+    let files = [("zcl_a.abap", a.as_str()), ("zc.abap", "FORM f.\n  lo_x->run( ).\nENDFORM.\n")];
+    assert_eq!(confidences(&files, "zc.abap"), ["2 zcl_a.abap#zcl_a.run name"]);
+    let files = [
+        ("zrun.abap", "REPORT zrun.\nPERFORM do_it IN PROGRAM zother.\nPERFORM do_it(zother).\nPERFORM do_it.\nFORM do_it.\nENDFORM.\n"),
+        ("zother.abap", "REPORT zother.\nFORM do_it.\nENDFORM.\n"),
+    ];
+    assert_eq!(confidences(&files, "zrun.abap"), ["2 zother.abap#zother.do_it import", "4 zrun.abap#zrun.do_it local"]);
+    let order = "CLASS app.Order:\n  METHOD PUBLIC VOID Save():\n    DEFINE VARIABLE oA AS app.Line NO-UNDO.\n    oA:Save().\n  END METHOD.\nEND CLASS.\n";
+    let line = "CLASS app.Line:\n  METHOD PUBLIC VOID Save():\n  END METHOD.\nEND CLASS.\n";
+    let run = "RUN doit IN hProc.\n";
+    let files = [("app/Order.cls", order), ("app/Line.cls", line), ("run.p", run), ("lib.p", "PROCEDURE doit:\nEND PROCEDURE.\n")];
+    assert_eq!(confidences(&files, "app/Order.cls"), ["4 app/Line.cls#Line.app.Line.Save import"]);
+    assert_eq!(confidences(&files, "run.p"), ["1 lib.p#lib.doit name"]);
+}
+
+#[test]
+fn prefers_the_scope_of_the_caller() {
+    let nested = "\
+000100 IDENTIFICATION DIVISION.
+       PROGRAM-ID. MAIN.
+       PROCEDURE DIVISION.
+       S1 SECTION.
+       A-START.
+           PERFORM 1000-READ.
+           CALL 'NESTED'.
+       X-EXIT.
+           EXIT.
+       S2 SECTION.
+       B-START.
+           GO TO X-EXIT.
+       X-EXIT.
+           EXIT.
+       1000-READ.
+           EXIT.
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. NESTED.
+       PROCEDURE DIVISION.
+       N-START.
+           PERFORM 1000-READ.
+           PERFORM B-START.
+       1000-READ.
+           EXIT.
+       END PROGRAM NESTED.
+       END PROGRAM MAIN.
+";
+    assert_eq!(references_of(&[("MAIN.cbl", nested)], "MAIN.cbl"), [
+        "6 call MAIN.cbl#MAIN.S2.1000-READ [MAIN.S1.A-START]", "7 call MAIN.cbl#NESTED [MAIN.S1.A-START]",
+        "12 call MAIN.cbl#MAIN.S2.X-EXIT [MAIN.S2.B-START]", "21 call MAIN.cbl#NESTED.1000-READ [NESTED.N-START]",
+    ]);
+}
+
+#[test]
+fn copies_the_member_the_source_names() {
+    let copies = |body: &str| format!("       PROGRAM-ID. M.\n       DATA DIVISION.\n       WORKING-STORAGE SECTION.\n{body}");
+    let member = "       01  EMP-REC.\n";
+    let (of, plain) = (copies("           COPY EMPREC OF LIBB.\n"), copies("           COPY EMPREC.\n"));
+    let files = [("liba/EMPREC.cpy", member), ("libb/EMPREC.cpy", member), ("cbl/M.cbl", of.as_str()), ("cbl/N.cbl", plain.as_str())];
+    assert_eq!(confidences(&files, "cbl/M.cbl"), ["4 libb/EMPREC.cpy explicit"]);
+    assert_eq!(references_of(&files, "cbl/N.cbl"), ["4 include? liba/EMPREC.cpy", "4 include? libb/EMPREC.cpy"]);
+    let (pay, menu) = (copies("           COPY PAY.\n").replace("ID. M", "ID. PAY"), copies("           COPY PAY.\n"));
+    let files = [("cbl/PAY.cbl", pay.as_str()), ("cbl/M.cbl", menu.as_str()), ("copy/PAY.cpy", member)];
+    assert_eq!(confidences(&files, "cbl/M.cbl"), ["4 copy/PAY.cpy explicit"]);
+    assert_eq!(confidences(&files, "cbl/PAY.cbl"), ["4 copy/PAY.cpy explicit"]);
+    // A program is never copied.
+    let files = [("x/PAY.cbl", pay.as_str()), ("cbl/M.cbl", menu.as_str())];
+    assert_eq!(references_of(&files, "cbl/M.cbl"), ["4 include? cbl/PAY.cpy"]);
+    assert_eq!(unknown_of(&files, "cbl/M.cbl"), ["PAY"]);
+    let files = [
+        ("liba/qrpglesrc/PR.rpgle", "**FREE\n"), ("libb/qrpglesrc/PR.rpgle", "**FREE\n"),
+        ("run.rpgle", "**FREE\n/copy LIBB/QRPGLESRC,PR\n"), ("a/util.i", "\n"), ("b/util.i", "\n"), ("run.p", "{b/util.i}\n"),
+        ("inca/TAB.cpy", "\n"), ("incb/TAB.cpy", "\n"), ("T.pli", " T: PROC;\n %INCLUDE INCB(TAB), INCA(TAB);\n END T;\n"),
+    ];
+    assert_eq!(confidences(&files, "run.rpgle"), ["2 libb/qrpglesrc/PR.rpgle explicit"]);
+    assert_eq!(confidences(&files, "run.p"), ["1 b/util.i explicit"]);
+    assert_eq!(confidences(&files, "T.pli"), ["2 inca/TAB.cpy explicit", "2 incb/TAB.cpy explicit"]);
+}
+
+#[test]
+fn finds_the_paragraphs_of_a_copied_member() {
+    let menu = cobol("MENU", "           PERFORM B-SHARED.\n           COPY SHARED.\n");
+    let files = [("cbl/MENU.cbl", menu.as_str()), ("copy/SHARED.cpy", "       B-SHARED.\n           EXIT.\n")];
+    assert_eq!(confidences(&files, "cbl/MENU.cbl"), ["5 copy/SHARED.cpy#B-SHARED import", "6 copy/SHARED.cpy explicit"]);
+}
+
+#[test]
+fn knows_programs_procedures_and_paragraphs_by_all_their_names() {
+    let next = "       IDENTIFICATION DIVISION.\n       PROGRAM-ID.\n           PAY.\n       PROCEDURE DIVISION.\n       A-START.\n           PERFORM END-OF-JOB.\n           PERFORM\n             B-LATE.\n       END-OF-JOB.\n           IF X\n             DISPLAY 'A'\n           END-IF.\n       B-LATE\n           .\n           GOBACK.\n";
+    assert_eq!(outline("PAY.cbl", next), [
+        "module PAY 2-15", "function PAY.A-START 5-8", "function PAY.END-OF-JOB 9-12", "function PAY.B-LATE 13-15",
+    ]);
+    assert_eq!(references_of(&[("PAY.cbl", next)], "PAY.cbl"), [
+        "6 call PAY.cbl#PAY.END-OF-JOB [PAY.A-START]", "7 call PAY.cbl#PAY.B-LATE [PAY.A-START]",
+    ]);
+    let files = [
+        ("proc/BUILDBAT.prc", "//BLDBAT   PROC\n//S1       EXEC PGM=X\n"), ("proc/REPROC.prc", "//REPROC   PROC\n//S1 EXEC PGM=X\n"),
+        ("proc/TRANREPT.prc", "//REPROC   PROC\n//S1 EXEC PROC=REPROC\n"), ("proc/STEPS.prc", "//S1 EXEC PGM=X\n"),
+        ("run.jcl", "//RUN JOB\n//S1 EXEC BUILDBAT\n//S2 EXEC PROC=REPROC\n//S3 EXEC BLDBAT\n//S4 EXEC STEPS\n"),
+    ];
+    assert_eq!(confidences(&files, "run.jcl"), [
+        "2 proc/BUILDBAT.prc#BLDBAT import", "3 proc/REPROC.prc#REPROC import", "4 proc/BUILDBAT.prc#BLDBAT name",
+        "5 proc/STEPS.prc#STEPS import",
+    ]);
+    assert_eq!(confidences(&files, "proc/TRANREPT.prc"), ["2 proc/REPROC.prc#REPROC import"]);
+}
+
+#[test]
+fn reads_no_call_in_a_text() {
+    let files = [
+        ("PAYROLL.cbl", COBOL), ("SUBN.nsn", "END\n"), ("SUPPORT.clle", "PGM\nENDPGM\n"),
+        ("A.cbl", "       PROGRAM-ID. A.\n       PROCEDURE DIVISION.\n       A-START.\n           DISPLAY \"CALL 'PAYROLL' FAILED\".\n           DISPLAY 'PLEASE CALL \"PAYROLL\" NOW'.\n           DISPLAY 'THEN PERFORM A-START AGAIN'.\n           DISPLAY 'COPY PAYROLL'.\n"),
+        ("B.pli", " B: PROC;\n PUT LIST('CALL PAYROLL');\n END B;\n"),
+        ("C.clle", "PGM\nSNDPGMMSG MSG('Please call SUPPORT now')\nENDPGM\n"),
+        ("D.rexx", "say 'call payroll'\ncall on error\ncall time 'R'\nsay right('A', 3)\n"),
+        ("time.rexx", "return 1\n"), ("error.rexx", "return 1\n"), ("right.rexx", "return 1\n"), ("on.rexx", "return 1\n"),
+        ("E.nsp", "WRITE 'CALLNAT \"SUBN\"'\nEND\n"),
+        ("F.jcl", "//F JOB\n//S1 EXEC PGM=DFHCSDUP,PARM='A,PGM=PAYROLL'\n//SYSIN DD *\n  DEFINE PROGRAM(PAYROLL) GROUP(G)\n  RUN PLAN(P) -\n   PROGRAM(PAYROLL)\n/*\n"),
+    ];
+    for path in ["A.cbl", "B.pli", "C.clle", "D.rexx", "E.nsp"] {
+        assert_eq!(references_of(&files, path), NONE, "{path}");
+    }
+    assert_eq!(unknown_of(&files, "D.rexx"), NONE);
+    assert_eq!(references_of(&files, "F.jcl"), ["5 call PAYROLL.cbl#PAYROLL [F.S1]"]);
+}
+
+#[test]
+fn reads_the_layouts_seen_in_real_sources() {
+    let free_word = "      * This source is free software.\n       IDENTIFICATION DIVISION.\n       PROGRAM-ID. PAY.\n      *    CALL 'GHOST'\n       PROCEDURE DIVISION.\n       A-START.\n           GOBACK.\n";
+    assert_eq!(outline("PAY.cbl", free_word), ["module PAY 3-7", "function PAY.A-START 6-7"]);
+    let tabs = "\tIDENTIFICATION DIVISION.\n\tPROGRAM-ID. PAY.\n\tPROCEDURE DIVISION.\n\tA-START.\n\t\tPERFORM B-END.\n\tB-END.\n\t\tGOBACK.\n";
+    assert_eq!(outline("PAY.cbl", tabs), ["module PAY 2-7", "function PAY.A-START 4-5", "function PAY.B-END 6-7"]);
+    let indented = "    identification division.\n    program-id. pay.\n    procedure division.\n    a-start.\n        goback.\n";
+    assert_eq!(outline("pay.cob", indented), ["module pay 2-5", "function pay.a-start 4-5"]);
+    let dds = "     A*         R OLDREC                    PFILE(OLDPF)\n     A          R NEWREC                    JFILE(CUSTPF LIBA/ORDPF)\n";
+    assert_eq!(outline("J.lf", dds), ["struct NEWREC 2-2"]);
+    assert_eq!(references_of(&[("J.lf", dds), ("OLDPF.pf", ""), ("CUSTPF.pf", ""), ("ORDPF.pf", "")], "J.lf"), [
+        "2 import CUSTPF.pf", "2 import ORDPF.pf",
+    ]);
+    let split = cobol("M", "           CALL\n             'Q' USING X.\n");
+    let q = cobol("Q", "");
+    assert_eq!(references_of(&[("M.cbl", &split), ("Q.cbl", &q)], "M.cbl"), ["5 call Q.cbl#Q [M.A-START]"]);
+    let cl = "PGM\nCALL +\n  PGM(Q) PARM(&A)\nTFRCTL PGM(R)\nENDPGM\n";
+    assert_eq!(references_of(&[("M.clle", cl), ("Q.cbl", &q), ("R.clle", "PGM\nENDPGM\n")], "M.clle"), [
+        "2 call Q.cbl#Q [M]", "4 call R.clle#R [M]",
+    ]);
+    let abap = "REPORT zrun.\nINCLUDE: ztop,\n  zf01.\nPERFORM: a, b.\nFORM a.\nENDFORM.\nFORM b.\nENDFORM.\n";
+    assert_eq!(references_of(&[("zrun.abap", abap), ("ztop.abap", ""), ("zf01.abap", "")], "zrun.abap"), [
+        "2 include ztop.abap", "3 include zf01.abap", "4 call zrun.abap#zrun.a [zrun]", "4 call zrun.abap#zrun.b [zrun]",
+    ]);
+    let job = "//OUTER JOB\n//S1 EXEC PGM=IEBGENER\n//SYSUT1 DD DATA,DLM=ZZ\n//INNER JOB\n//S2 EXEC PGM=X\nZZ\n//S3 EXEC PGM=Y\n";
+    assert_eq!(outline("OUTER.jcl", job), ["module OUTER 1-7", "section OUTER.S1 2-6", "section OUTER.S3 7-7"]);
+    let prototype = "**FREE\ndcl-pr Employees ExtPgm;\nend-pr;\nEmployees();\n";
+    assert_eq!(confidences(&[("M.rpgle", prototype), ("Employees.rpgle", "**FREE\n")], "M.rpgle"), ["2 Employees.rpgle#Employees import"]);
+}
+
+#[test]
+fn keeps_the_range_of_a_procedure_around_its_nested_ones() {
+    let pli = " M: PROC OPTIONS(MAIN);\n A: PROC;\n  DO I = 1 TO 3;\n  END;\n  B:\n   PROC;\n   CALL X;\n  END;\n  CALL Y;\n END A;\n CALL Z;\n END M;\n";
+    assert_eq!(outline("M.pli", pli), ["module M 1-12", "function M.A 2-10", "function M.A.B 5-8"]);
+    let (x, y, z) = (cobol("X", ""), cobol("Y", ""), cobol("Z", ""));
+    assert_eq!(references_of(&[("M.pli", pli), ("X.cbl", &x), ("Y.cbl", &y), ("Z.cbl", &z)], "M.pli"), [
+        "7 call X.cbl#X [M.A.B]", "9 call Y.cbl#Y [M.A]", "11 call Z.cbl#Z [M]",
+    ]);
+    let plsql = "\
+CREATE PACKAGE BODY pay AS
+  PROCEDURE fwd(p NUMBER);
+  PROCEDURE run IS
+    CURSOR c IS SELECT CASE WHEN a = 1 THEN 1 END x FROM t;
+    PROCEDURE inner1 IS BEGIN NULL; END inner1;
+    FUNCTION inner2 RETURN NUMBER IS
+    BEGIN
+      IF 1 = 1 THEN NULL; END IF;
+      RETURN net(1);
+    END;
+  BEGIN
+    LOOP EXIT; END LOOP;
+    inner1;
+  END run;
+  FUNCTION net(g NUMBER) RETURN NUMBER IS
+  BEGIN
+    RETURN fwd(net(g));
+  END;
+  PROCEDURE fwd(p NUMBER) IS
+  BEGIN
+    NULL;
+  END fwd;
+END pay;
+";
+    assert_eq!(outline("pay.pkb", plsql), [
+        "module pay 1-23", "function pay.fwd 2-2", "function pay.run 3-14", "function pay.run.inner1 5-5",
+        "function pay.run.inner2 6-10", "function pay.net 15-18", "function pay.fwd 19-22",
+    ]);
+    assert_eq!(references_of(&[("pay.pkb", plsql)], "pay.pkb"), [
+        "9 call pay.pkb#pay.net [pay.run.inner2]", "13 call pay.pkb#pay.run.inner1 [pay.run]",
+        "17 call pay.pkb#pay.fwd [pay.net]", "17 call pay.pkb#pay.net [pay.net]",
+    ]);
+}
+
+#[test]
+fn keeps_every_call_of_a_large_file() {
+    let performs: String = (0..5100).map(|line| format!("           PERFORM P-{line}.\n")).collect();
+    let paragraphs: String = (0..5100).map(|line| format!("       P-{line}.\n           EXIT.\n")).collect();
+    let large = cobol("BIG", &format!("{performs}           CALL 'TAX16'.\n")) + &paragraphs;
+    let tax = cobol("TAX16", "");
+    let references = references_of(&[("BIG.cbl", &large), ("TAX16.cbl", &tax)], "BIG.cbl");
+    assert_eq!(references.len(), 5101);
+    assert!(references.contains(&"5105 call TAX16.cbl#TAX16 [BIG.A-START]".to_owned()));
+}
+
+/// Nothing looked up is lost: a name is in a reference or among the unknown ones.
+#[test]
+fn joins_only_the_lines_of_one_cobol_statement() {
+    let menu = cobol("MENU", "           PERFORM\n              UNTIL WS-END = 1\n              PERFORM\n                IF WS-A = 1\n                 CONTINUE\n                END-IF\n              END-PERFORM\n           END-PERFORM\n           PERFORM LAST-PARA\n           PERFORM\n             LAST-PARA THRU\n             LAST-EXIT\n           MOVE 1 TO WS-CALL\n       LAST-PARA.\n           CALL 'X' END-CALL\n       LAST-EXIT.\n           EXIT.\n");
+    let files = [("MENU.cbl", menu.as_str())];
+    assert_eq!(references_of(&files, "MENU.cbl"), [
+        "13 call MENU.cbl#MENU.LAST-PARA [MENU.A-START]", "15 call MENU.cbl#MENU.LAST-EXIT [MENU.A-START]",
+    ]);
+    assert_eq!(unknown_of(&files, "MENU.cbl"), ["X"]);
+}
+
+#[test]
+fn lists_the_names_no_file_answers() {
+    let menu = cobol("MENU", "           CALL 'PAYROLL'.\n           CALL 'MENU'.\n           COPY 'lib/EMPREC.cpy'.\n           EXEC CICS LINK PROGRAM('PAYROLL') END-EXEC.\n");
+    assert_eq!(references_of(&[("MENU.cbl", &menu)], "MENU.cbl"), ["7 include? lib/EMPREC.cpy"]);
+    assert_eq!(unknown_of(&[("MENU.cbl", &menu)], "MENU.cbl"), ["EMPREC", "MENU", "PAYROLL"]);
+    assert_eq!(unknown_of(&[("RUN.jcl", "//RUN JOB\n//S1 EXEC PGM=IEFBR14\n//S2 EXEC NIGHTLY\n// INCLUDE MEMBER=LIBS\n")], "RUN.jcl"), [
+        "IEFBR14", "LIBS", "NIGHTLY",
+    ]);
+}

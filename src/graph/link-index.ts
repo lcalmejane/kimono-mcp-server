@@ -16,6 +16,8 @@ export interface IndexedFile {
   refs: readonly Reference[];
   symbols: readonly CodeSymbol[];
   calls: readonly Reference[];
+  /** Names called or included that no file defines (`FileAnalysis.unknown`). */
+  unknown?: readonly string[];
 }
 
 const homeFiles = ['index.html', 'index.md'];
@@ -78,7 +80,7 @@ export class LinkIndex {
    * Sets one file from its analysis (undefined: a plain target, never read). Returns false for an excluded path.
    * References are split as in the contract: calls feed symbol edges, the others are tatami-views links.
    */
-  setFile(file: string, analysis?: Pick<FileAnalysis, 'symbols' | 'references'>, stamp?: string): boolean {
+  setFile(file: string, analysis?: Pick<FileAnalysis, 'symbols' | 'references' | 'unknown'>, stamp?: string): boolean {
     if (excludedPath(file)) return false;
     const references = analysis?.references ?? [];
     this.set(file, {
@@ -86,6 +88,7 @@ export class LinkIndex {
       refs: references.filter(ref => ref.kind !== 'call'),
       calls: references.filter(ref => ref.kind === 'call'),
       symbols: analysis?.symbols ?? [],
+      ...(analysis?.unknown?.length ? { unknown: analysis.unknown } : {}),
     });
     for (let dir = posix.dirname(file); dir !== '.'; dir = posix.dirname(dir)) this.directories.add(dir);
     return true;

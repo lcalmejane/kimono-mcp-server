@@ -1,4 +1,4 @@
-import { readdirSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
 import path from 'node:path';
@@ -32,3 +32,10 @@ export async function embeddedNativeEnvironment(): Promise<Record<string, string
   }
   return undefined;
 }
+
+/**
+ * The native analyser of this tree: the release build, else the one installed in the test image. Undefined elsewhere (an
+ * analyser found by chance may be older than the sources), so the suites that need it skip.
+ */
+export const nativeAnalyzer = [path.resolve('semantic/target/release/kimono-semantic'),
+  ...process.env.KIMONO_MODEL_DIR && process.env.ORT_DYLIB_PATH ? ['/usr/local/bin/kimono-semantic'] : []].find(file => existsSync(file));

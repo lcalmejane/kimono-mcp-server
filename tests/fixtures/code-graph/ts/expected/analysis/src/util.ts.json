@@ -47,6 +47,9 @@
         "line": 7,
         "from": "Util.name"
       }
+    ],
+    "unknown": [
+      "trim"
     ]
   }
 }

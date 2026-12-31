@@ -234,6 +234,9 @@
         "line": 11,
         "from": "main"
       }
+    ],
+    "unknown": [
+      "printf"
     ]
   }
 }

@@ -77,6 +77,11 @@
         "line": 14,
         "from": "App.Program.Main"
       }
+    ],
+    "unknown": [
+      "Exists",
+      "ReadAllText",
+      "WriteLine"
     ]
   }
 }

@@ -251,6 +251,9 @@
         "line": 11,
         "from": "start"
       }
+    ],
+    "unknown": [
+      "require"
     ]
   }
 }

@@ -8,6 +8,7 @@ import { runProcess } from './process.js';
 import { within, type ChangeReport } from './synchronization.js';
 import { basisPhase, IndexLockedError, indexInfos, processAlive, trackIndex } from './index-basis.js';
 import { nativeDiagnostics } from './diagnostics.js';
+import { decisiveSignature } from './legacy-languages.js';
 import { semanticLane, semanticWorkerEnabled, semanticWorkerFor, semanticWorkerStatus, shutdownSemanticWorkers, type SemanticWorkerStatus } from './semantic-worker.js';
 import { queryVectors, type QueryVector } from './search-cache.js';
 import {
@@ -1143,6 +1144,8 @@ export interface FileAnalysis {
   language: string;
   symbols: CodeSymbol[];
   references: CodeReference[];
+  /** Names the file calls or includes that no file of the workspace defines: a later definition concerns it. */
+  unknown?: string[];
 }
 
 export interface AnalyzeOptions {
@@ -1153,22 +1156,23 @@ export interface AnalyzeOptions {
   /** Repository paths used to check call and link targets; defaults to the analysed documents. */
   files?: string[];
   /** Symbols of files outside the request, for call resolution (incremental analysis). */
-  context?: Array<{ path: string; symbols: CodeSymbol[] }>;
+  context?: ReadonlyArray<{ path: string; symbols: readonly CodeSymbol[] }>;
   signal?: AbortSignal;
   timeout?: number;
-  /** Content bytes per native request (keeps one-shot output under its 4 MiB cap). */
+  /** Content bytes per native request. */
   batchBytes?: number;
 }
 
 /**
  * Analyses repository files with the native worker (`operation: analyze`). Paths are repository-relative.
  * Files without a grammar or under a hidden path get no analysis. When the documents need several native requests,
- * a second pass gives each batch the symbols of the others, so calls resolve as in a single request.
+ * a first pass reads their symbols alone and each batch then gets those of the others, so calls resolve as in a
+ * single request.
  */
 export async function analyzeFiles(
   documents: ReadonlyArray<{ path: string; content: string }>, options: AnalyzeOptions = {},
 ): Promise<FileAnalysis[]> {
-  const budget = options.batchBytes ?? 1024 * 1024;
+  const budget = options.batchBytes ?? 8 * 1024 * 1024;
   const batches: Array<Array<{ path: string; content: string }>> = [];
   let size = 0;
   for (const document of documents) {
@@ -1178,24 +1182,27 @@ export async function analyzeFiles(
     size += bytes;
   }
   const files = options.files ?? documents.map(document => document.path);
-  const run = async (batch: Array<{ path: string; content: string }>, context: AnalyzeOptions['context']) => {
-    const raw = await invokeSemantic({ operation: 'analyze', ...(options.model ? { model: options.model } : {}),
-      files, context: context ?? [], documents: batch }, options.cwd ?? process.cwd(), undefined, undefined,
-    options.timeout, undefined, options.signal);
-    return readAnalyses(raw);
-  };
+  const request = async (batch: Array<{ path: string; content: string }>, given: Record<string, unknown>) =>
+    readAnalyses(await invokeSemantic({ operation: 'analyze', ...(options.model ? { model: options.model } : {}),
+      ...given, documents: batch }, options.cwd ?? process.cwd(), undefined, undefined, options.timeout, undefined, options.signal));
   // Sequential: one native process (or one worker queue slot) at a time.
-  const first: FileAnalysis[][] = [];
-  for (const batch of batches) first.push(await run(batch, options.context));
-  if (batches.length < 2) return first.flat();
-  const symbols = first.flat().map(analysis => ({ path: analysis.path, symbols: analysis.symbols }));
-  const second: FileAnalysis[] = [];
+  const context = (options.context ?? []).map(symbolTable);
+  if (batches.length < 2) return batches.length ? request(batches[0]!, { files, context }) : [];
+  for (const batch of batches) context.push(...(await request(batch, { symbolsOnly: true })).map(symbolTable));
+  const analyses: FileAnalysis[] = [];
   for (const batch of batches) {
     const inside = new Set(batch.map(document => document.path));
-    second.push(...await run(batch, [...options.context ?? [], ...symbols.filter(file => !inside.has(file.path))]));
+    analyses.push(...await request(batch, { files, context: context.filter(file => !inside.has(file.path)) }));
   }
-  return second;
+  return analyses;
 }
+
+/** What call resolution reads of another file: its symbols, with the signatures that count. */
+const symbolTable = (file: { path: string; symbols: readonly CodeSymbol[] }) => ({ path: file.path,
+  symbols: file.symbols.map(({ name, kind, range, parent, signature }) => {
+    const decisive = decisiveSignature(file.path, signature);
+    return { name, kind, range, ...(parent === undefined ? {} : { parent }), ...(decisive === undefined ? {} : { signature: decisive }) };
+  }) });
 
 function readAnalyses(raw: unknown): FileAnalysis[] {
   if (!record(raw) || !Array.isArray(raw.analyses)) throw new Error('Invalid semantic analyze response');
@@ -1207,7 +1214,10 @@ function readAnalyses(raw: unknown): FileAnalysis[] {
       || !value.references.every(reference => record(reference) && Array.isArray(reference.to) && reference.to.length > 0
         && reference.to.every(target => typeof target === 'string') && typeof reference.kind === 'string'
         && ['explicit', 'import', 'local', 'name'].includes(String(reference.confidence))
-        && Number.isSafeInteger(reference.line))) throw new Error('Invalid semantic file analysis');
+        && Number.isSafeInteger(reference.line))
+      || value.unknown !== undefined && !(Array.isArray(value.unknown) && value.unknown.every(name => typeof name === 'string'))) {
+      throw new Error('Invalid semantic file analysis');
+    }
     return value as unknown as FileAnalysis;
   });
 }

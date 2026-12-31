@@ -90,6 +90,9 @@
         "confidence": "explicit",
         "line": 1
       }
+    ],
+    "unknown": [
+      "static_cast"
     ]
   }
 }

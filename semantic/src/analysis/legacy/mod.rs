@@ -2,14 +2,19 @@
 //!
 //! Fixed columns, embedded SQL or CICS and vendor dialects break a grammar at the first error, and most of these
 //! languages have none. A line rule keeps working around what it does not know. `languages.rs` holds the rules; this
-//! file applies them: layout and comments, definitions with their ranges, calls, included files.
+//! file applies them: layout and comments, definitions with their ranges, calls, included files; `resolve.rs` finds
+//! what the calls and the included files name.
 
 mod languages;
+mod resolve;
 
-use super::text::{basename, dirname, extname, in_repo, join};
-use super::{Range, Reference, Symbol};
-use regex::Regex;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use super::text::{basename, extname};
+use super::{Range, Symbol};
+use regex::{Captures, Match, Regex};
+use std::borrow::Cow;
+use std::collections::HashMap;
+
+pub use resolve::{references, Catalogue};
 
 const SIGNATURE_LIMIT: usize = 200;
 
@@ -18,8 +23,12 @@ pub enum Layout {
     Free,
     /// 80-column cards: a sequence number in columns 73-80 is dropped.
     Card,
+    /// Cards whose in-stream data can hold other jobs.
+    Jcl,
     /// Sequence area, indicator in column 7, code in 8-72; or free format.
     Cobol,
+    /// Comment mark in column 7.
+    Dds,
     /// Specification letter in column 6 (`C|…` in the rules), or free format from column 8.
     Rpg,
     /// Optional four-digit line numbers.
@@ -65,6 +74,10 @@ pub struct Definition {
     pub in_region: bool,
     /// The first match of the file is its program (PL/I).
     pub first_is_program: bool,
+    /// Can hold other procedures: it ends with its own `END` (`Language.blocks`).
+    pub block: bool,
+    /// The symbol keeps its line as signature, whatever its kind.
+    pub signed: bool,
 }
 
 /// End of the open definitions of `level` and deeper; group 1, when present, names the one that ends.
@@ -75,27 +88,76 @@ pub struct End {
     pub before: bool,
 }
 
-#[derive(Clone, Copy, PartialEq)]
-pub enum Scope {
-    /// Inside the file (`PERFORM paragraph`).
-    Local,
-    /// The file, then the procedures of the other files, by name.
-    Procedure,
-    /// The file, then the programs of any language (`CALL 'PAYROLL'`, `EXEC PGM=PAYROLL`).
-    Program,
+/// Statements that open and close a block, to find the end of the procedures that hold others.
+pub struct Blocks {
+    /// `END` words close, group 1 names the procedure they end; the other words open.
+    pub words: Regex,
+    /// The first match after the header tells a declaration (group 1) from a body (PL/SQL). Without it, the header opens the block.
+    pub header: Option<Regex>,
 }
 
+/// A statement that goes on with the next lines, up to the first one that `start` does not match.
+pub struct Continuation {
+    pub start: Regex,
+    /// What the next line must be.
+    pub next: Option<Regex>,
+    /// Last line of the statement, instead.
+    pub until: Option<Regex>,
+    /// Each line but the last ends with `+` or `-`.
+    pub marked: bool,
+}
+
+/// `INCLUDE: a, b.`: group 1 is the statement, group 2 its list.
+pub struct Chain {
+    pub pattern: Regex,
+    pub separator: char,
+}
+
+/// What may answer a call.
+pub mod reach {
+    /// A procedure of the program around the call, then of the files it includes.
+    pub const OWN: u8 = 1;
+    /// A program, by its name.
+    pub const PROGRAMS: u8 = 2;
+    /// A C or assembler function, by its linkage name.
+    pub const LINKED: u8 = 4;
+    /// A JCL procedure, in the job or cataloged.
+    pub const CATALOGED: u8 = 8;
+    /// An ABAP function module.
+    pub const FUNCTIONS: u8 = 16;
+    /// A procedure of another file of the language: only its name is known.
+    pub const OTHERS: u8 = 32;
+    /// A program of the language called like a function: only its name is known.
+    pub const AS_FUNCTION: u8 = 64;
+}
+
+/// Groups of the pattern: `name` (or 1), `q` the package, class or object before it, `lib` its library, `dir` and
+/// `ext` the written path.
 pub struct Call {
     pub pattern: Regex,
-    pub scope: Scope,
-    /// Names that are functions of the language.
+    pub reach: u8,
+    /// Names of the language: only a procedure of the program redefines them.
     pub except: Option<Regex>,
+    /// Kind of the procedures it reaches, all when `None`.
+    pub kind: Option<&'static str>,
+    /// `q` is an object: when its class is not known, any method of this name may answer.
+    pub object: bool,
+    /// Extensions of the programs it reaches, all when empty.
+    pub extensions: &'static [&'static str],
+    /// Also read inside the strings (REXX passes commands as text).
+    pub in_text: bool,
 }
 
+/// Groups of the pattern: 1 the member, `lib` its library.
 pub struct Inclusion {
     pub pattern: Regex,
     pub kind: &'static str,
-    pub extensions: &'static [&'static str],
+    /// Kinds of member from the likeliest, each with its extensions.
+    pub extensions: &'static [&'static [&'static str]],
+    /// Whether the member can hold a program.
+    pub programs: bool,
+    /// The name is a type: `lib.Base` is `lib/Base`.
+    pub dotted: bool,
 }
 
 pub struct Language {
@@ -103,8 +165,17 @@ pub struct Language {
     pub comments: Comments,
     pub file_module: FileModule,
     pub exports: Exports,
+    /// Extensions whose module is no program (copybooks, data areas); `None` when no module is one.
+    pub no_program: Option<&'static [&'static str]>,
+    /// Its programs only answer the calls of the language.
+    pub own_programs: bool,
     /// Lines that open and close the region of `in_region` definitions; a file with neither is all region.
     pub region: Option<(Regex, Regex)>,
+    pub blocks: Option<Blocks>,
+    pub continuations: Vec<Continuation>,
+    pub chain: Option<Chain>,
+    /// Group 1 an object, group 2 its class.
+    pub objects: Vec<Regex>,
     pub definitions: Vec<Definition>,
     pub ends: Vec<End>,
     pub calls: Vec<Call>,
@@ -130,46 +201,88 @@ fn columns(line: &str, from: usize, to: usize) -> String {
     line.chars().skip(from).take(to - from).collect()
 }
 
-/// Whether COBOL source keeps the sequence area: read from the column of its first recognizable words.
-fn cobol_fixed(content: &str) -> bool {
-    for line in content.lines().take(400) {
+fn untabbed(line: &str) -> Cow<'_, str> {
+    if !line.contains('\t') {
+        return Cow::Borrowed(line);
+    }
+    let mut out = String::new();
+    let mut column = 0;
+    for next in line.chars() {
+        let width = if next == '\t' { 8 - column % 8 } else { 1 };
+        out.extend(std::iter::repeat_n(if next == '\t' { ' ' } else { next }, width));
+        column += width;
+    }
+    Cow::Owned(out)
+}
+
+fn spaces(line: &str) -> usize {
+    line.bytes().take_while(|byte| *byte == b' ').count()
+}
+
+/// Margin of free-format COBOL, `None` when the source keeps the sequence area: read from its first recognizable words.
+fn cobol_margin(content: &str) -> Option<usize> {
+    for line in content.lines().take(400).map(untabbed) {
         let upper = line.to_ascii_uppercase();
-        if upper.contains("SOURCE") && upper.contains("FREE") {
-            return false;
+        if languages::free_format().is_match(&upper) {
+            return Some(0);
         }
         let indicator = line.chars().nth(6);
         let sequence = line.chars().take(6).all(|c| c == ' ' || c.is_ascii_digit());
         if sequence && line.chars().count() > 6 && matches!(indicator, Some('*' | '/')) {
-            return true;
+            return None;
         }
         if let Some(found) = languages::cobol_landmark().find(&upper) {
-            return upper[..found.start()].chars().count() >= 7;
+            let margin = spaces(&upper);
+            return (upper[..found.start()].chars().count() < 7).then_some(margin);
         }
     }
-    content.lines().find(|line| !line.trim().is_empty()).is_some_and(|line| line.starts_with("       "))
+    let first = content.lines().find(|line| !line.trim().is_empty())?;
+    (!untabbed(first).starts_with("       ")).then_some(0)
 }
 
 /// Code of each line without its margins; a comment line gives an empty text.
 fn rows<'t>(language: &Language, content: &'t str) -> Vec<Row<'t>> {
     let first = content.lines().find(|line| !line.trim().is_empty()).unwrap_or("");
+    let margin = if language.layout == Layout::Cobol { cobol_margin(content) } else { None };
     let fixed = match language.layout {
-        Layout::Cobol => cobol_fixed(content),
+        Layout::Cobol => margin.is_none(),
         Layout::Rpg => !first.trim_start().to_ascii_uppercase().starts_with("**FREE"),
         Layout::Natural => languages::numbered().is_match(first),
-        Layout::Card => true,
+        Layout::Card | Layout::Jcl | Layout::Dds => true,
         Layout::Free => false,
     };
     let mut open: Option<&'static str> = None;
+    let mut data: Option<String> = None;
     let mut rows = Vec::new();
     for (index, raw) in content.lines().enumerate() {
         let code = match (language.layout, fixed) {
-            (Layout::Cobol, true) => match raw.chars().nth(6) {
-                Some('*' | '/' | '$') | None => String::new(),
-                Some(_) => columns(raw, 7, 72),
-            },
+            (Layout::Cobol, true) => {
+                let line = untabbed(raw);
+                match line.chars().nth(6) {
+                    Some('*' | '/' | '$') | None => String::new(),
+                    Some(_) => columns(&line, 7, 72),
+                }
+            }
+            (Layout::Cobol, false) => {
+                let line = untabbed(raw);
+                line[spaces(&line).min(margin.unwrap_or(0))..].to_owned()
+            }
             (Layout::Rpg, true) => rpg_code(raw),
             (Layout::Natural, true) => columns(raw, 5, usize::MAX),
-            (Layout::Card, _) if raw.chars().count() == 80
+            (Layout::Dds, _) if raw.chars().nth(6) == Some('*') => String::new(),
+            (Layout::Jcl, _) if data.is_some() || languages::instream().is_match(raw) => {
+                let end = data.as_ref().is_some_and(|mark| raw.starts_with(mark));
+                let inside = data.is_some() && !end;
+                data = match data {
+                    Some(_) if end => None,
+                    Some(mark) => Some(mark),
+                    None => Some(languages::instream().captures(raw).and_then(|groups| groups.get(1).or(groups.get(2)))
+                        .map_or("/*", |mark| mark.as_str()).to_owned()),
+                };
+                // The jobs of in-stream data are not the job around them.
+                if inside && raw.starts_with("//") { String::new() } else { raw.to_owned() }
+            }
+            (Layout::Card | Layout::Jcl, _) if raw.chars().count() == 80
                 && raw.chars().skip(72).all(|c| c == ' ' || c.is_ascii_digit()) => columns(raw, 0, 72),
             _ => raw.to_owned(),
         };
@@ -251,25 +364,179 @@ fn object_name(path: &str) -> &str {
     name.split_once('.').map_or(name, |(object, _)| if object.is_empty() { name } else { object })
 }
 
+/// One statement: its text, the same without what its strings hold, and where each of its lines starts.
+struct Statement {
+    code: String,
+    /// `None` when the text has no string.
+    masked: Option<String>,
+    lines: Vec<(usize, usize)>,
+}
+
+const IN_STRING: u8 = 1;
+
+/// Text with each character of its strings replaced; a quote left open runs to the end, except on a card (`L'FIELD`).
+fn masked(code: &str, card: bool) -> Option<String> {
+    let mut bytes = code.as_bytes().to_vec();
+    let mut at = bytes.iter().position(|byte| matches!(byte, b'\'' | b'"'))?;
+    loop {
+        let quote = bytes[at];
+        let end = bytes[at + 1..].iter().position(|byte| *byte == quote).map(|end| at + 1 + end);
+        if end.is_none() && card {
+            break;
+        }
+        let end = end.unwrap_or(bytes.len());
+        bytes[at + 1..end].fill(IN_STRING);
+        match bytes.iter().skip(end + 1).position(|byte| matches!(byte, b'\'' | b'"')) {
+            Some(next) => at = end + 1 + next,
+            None => break,
+        }
+    }
+    String::from_utf8(bytes).ok()
+}
+
+fn name_of<'t>(groups: &Captures<'t>) -> Option<Match<'t>> {
+    groups.name("name").or_else(|| groups.get(1))
+}
+
+impl Statement {
+    fn new(language: &Language, code: String, lines: Vec<(usize, usize)>) -> Self {
+        let masked = masked(&code, matches!(language.layout, Layout::Card | Layout::Jcl));
+        Self { code, masked, lines }
+    }
+
+    /// The statement that starts at `rows[*position]`, which moves after it.
+    fn read(language: &Language, rows: &[&Row], position: &mut usize) -> Self {
+        let first = rows[*position];
+        *position += 1;
+        let mut code = first.code.clone();
+        let mut lines = vec![(0, first.number)];
+        let rule = language.continuations.iter().find(|rule| {
+            rule.start.is_match(&first.code) && rule.next.as_ref().is_none_or(|next| {
+                rows.get(*position).is_some_and(|row| next.is_match(&row.code))
+            })
+        });
+        while let (Some(rule), Some(row)) = (rule, rows.get(*position)) {
+            *position += 1;
+            if rule.marked {
+                code.truncate(code.trim_end().len() - 1);
+            }
+            code.push(' ');
+            lines.push((code.len(), row.number));
+            let text = row.code.trim();
+            code.push_str(text);
+            let last = match &rule.until {
+                Some(until) => until.is_match(text),
+                None if rule.marked => !text.ends_with(['+', '-']),
+                None => !rule.start.is_match(text),
+            };
+            if last {
+                break;
+            }
+        }
+        Self::new(language, code, lines)
+    }
+
+    fn bare(&self) -> &str {
+        self.masked.as_deref().unwrap_or(&self.code)
+    }
+
+    fn line(&self, at: usize) -> usize {
+        self.lines.iter().rev().find(|(start, _)| *start <= at).map_or(self.lines[0].1, |(_, number)| *number)
+    }
+
+    fn last_line(&self) -> usize {
+        self.lines[self.lines.len() - 1].1
+    }
+
+    /// Matches of a rule outside the strings, with their line: only a rule that writes a quote reads a string, as its operand.
+    fn matches(&self, pattern: &Regex, in_text: bool) -> Vec<(usize, Captures<'_>)> {
+        let quoted = in_text || pattern.as_str().contains(['\'', '"']);
+        let text = if quoted { self.code.as_str() } else { self.bare() };
+        let mut found = Vec::new();
+        let mut at = 0;
+        while let Some(groups) = pattern.captures_at(text, at) {
+            let Some(name) = name_of(&groups) else { break };
+            if name.end() <= at {
+                break;
+            }
+            at = name.end();
+            let start = groups.get(0).map_or(0, |all| all.start());
+            let word = text[start..].find(|c: char| c.is_alphanumeric()).map_or(start, |offset| start + offset);
+            if in_text || self.bare().as_bytes().get(word) != Some(&IN_STRING) {
+                found.push((self.line(word), groups));
+            }
+        }
+        found
+    }
+
+    /// The statements a chained one stands for.
+    fn parts(self, language: &Language) -> Vec<Self> {
+        let Some(chain) = &language.chain else { return vec![self] };
+        let parts: Vec<Self> = match chain.pattern.captures(&self.code) {
+            Some(groups) => {
+                let list = &groups[2];
+                let start = groups.get(2).map_or(0, |list| list.start());
+                list.split(chain.separator)
+                    .filter(|part| !part.trim().is_empty())
+                    .map(|part| {
+                        let at = start + (part.as_ptr() as usize - list.as_ptr() as usize) + part.len() - part.trim_start().len();
+                        Self::new(language, format!("{} {}", &groups[1], part.trim()), vec![(0, self.line(at))])
+                    })
+                    .collect()
+            }
+            None => Vec::new(),
+        };
+        if parts.is_empty() { vec![self] } else { parts }
+    }
+}
+
 struct OpenSymbol {
     index: usize,
     level: u8,
+    block: Option<Block>,
 }
 
-/// Calls and inclusions of a file as written, before the workspace resolves them.
+/// Progress of a procedure that can hold others.
+#[derive(Clone, Copy)]
+struct Block {
+    /// Blocks open in its body, its own included.
+    depth: usize,
+    begun: bool,
+    /// Its header is not read to the end.
+    header: bool,
+    /// Declared here, written elsewhere.
+    declared: bool,
+}
+
+/// Call as written, before the workspace resolves it.
+struct Site {
+    rule: usize,
+    name: String,
+    line: usize,
+    /// Qualified name of the enclosing symbol.
+    from: Option<String>,
+    qualifier: Option<String>,
+    library: Option<String>,
+    directory: Option<String>,
+    extension: Option<String>,
+}
+
+/// Calls and inclusions of a file, before the workspace resolves them.
 pub struct Reading {
-    /// Called name, line, scope and qualified name of the enclosing symbol.
-    calls: Vec<(String, usize, Scope, Option<String>)>,
-    /// Included name, line and rule.
-    inclusions: Vec<(String, usize, usize)>,
+    calls: Vec<Site>,
+    /// Included name, its library, line and rule.
+    inclusions: Vec<(String, Option<String>, usize, usize)>,
+    /// Object → its class; `None` when the file gives it several. Lower case.
+    objects: HashMap<String, Option<String>>,
 }
 
 fn scan(language: &Language, path: &str, content: &str) -> (Vec<Symbol>, Reading) {
     let rows = rows(language, content);
     let mut symbols: Vec<Symbol> = Vec::new();
     let mut open: Vec<OpenSymbol> = Vec::new();
-    let mut calls: Vec<(String, usize, Scope, Option<usize>)> = Vec::new();
+    let mut calls: Vec<(Site, Option<usize>)> = Vec::new();
     let mut inclusions = Vec::new();
+    let mut objects: HashMap<String, Option<String>> = HashMap::new();
     let last_line = rows.iter().rev().find(|row| !row.raw.trim().is_empty()).map_or(1, |row| row.number);
     let has_region = language.region.as_ref().is_some_and(|(enter, leave)| {
         rows.iter().any(|row| enter.is_match(&row.code) || leave.is_match(&row.code))
@@ -279,47 +546,54 @@ fn scan(language: &Language, path: &str, content: &str) -> (Vec<Symbol>, Reading
     let mut pending: Option<(&Definition, usize)> = None;
     if language.file_module == FileModule::Always {
         symbols.push(module(path, last_line));
-        open.push(OpenSymbol { index: 0, level: 0 });
+        open.push(OpenSymbol { index: 0, level: 0, block: None });
     }
     let base = open.len();
     let mut programs = 0;
-    for row in rows.iter().filter(|row| !row.code.is_empty()) {
-        let code = row.code.as_str();
+    let rows: Vec<&Row> = rows.iter().filter(|row| !row.code.is_empty()).collect();
+    let mut position = 0;
+    while position < rows.len() {
+        let statement = Statement::read(language, &rows, &mut position);
+        let bare = statement.bare();
         if let Some((enter, leave)) = &language.region {
-            let enters = enter.is_match(code);
-            if enters || leave.is_match(code) {
+            let enters = enter.is_match(bare);
+            if enters || leave.is_match(bare) {
                 in_region = enters;
                 close(&mut open, &mut symbols, base, last_code, |symbol, _| symbol.level > 0);
             }
         }
-        for end in language.ends.iter().filter(|end| end.before && end.pattern.is_match(code)) {
+        for end in language.ends.iter().filter(|end| end.before && end.pattern.is_match(bare)) {
             close(&mut open, &mut symbols, base, last_code, |symbol, _| symbol.level >= end.level);
         }
-        let mut found: Option<(&Definition, String, usize)> = None;
+        let mut found: Option<(&Definition, String, usize, usize)> = None;
         if let Some((definition, line)) = pending.take() {
             found = definition.next.as_ref()
-                .and_then(|next| next.captures(code))
-                .and_then(|groups| groups.get(1).map(|name| (definition, collapsed(name.as_str()), line)));
+                .and_then(|next| next.captures(bare))
+                .and_then(|groups| groups.get(1).map(|name| (definition, collapsed(name.as_str()), line, name.end())));
         } else {
             for definition in &language.definitions {
                 if definition.in_region && !in_region {
                     continue;
                 }
-                let Some(groups) = definition.pattern.captures(code) else { continue };
                 if definition.next.is_some() {
-                    pending = Some((definition, row.number));
-                    break;
+                    if definition.pattern.is_match(bare) {
+                        pending = Some((definition, statement.lines[0].1));
+                        break;
+                    }
+                    continue;
                 }
-                let Some(name) = groups.get(1).map(|name| collapsed(name.as_str())) else { continue };
+                let matches = statement.matches(&definition.pattern, false);
+                let Some(name) = matches.first().and_then(|(_, groups)| name_of(groups)) else { continue };
+                let (at, name) = (name.end(), collapsed(name.as_str()));
                 if name.is_empty() || definition.except.as_ref().is_some_and(|except| except.is_match(&name)) {
                     continue;
                 }
-                found = Some((definition, name, row.number));
+                found = Some((definition, name, statement.lines[0].1, at));
                 break;
             }
         }
         let mut defined = None;
-        if let Some((definition, name, line)) = found {
+        if let Some((definition, name, line, at)) = found {
             let program = definition.first_is_program && programs == 0;
             let (kind, level) = if program { ("module", 0) } else { (definition.kind, definition.level) };
             // A control section is resumed under the same name: one symbol.
@@ -331,10 +605,15 @@ fn scan(language: &Language, path: &str, content: &str) -> (Vec<Symbol>, Reading
                 if kind == "module" {
                     programs += 1;
                 }
-                close(&mut open, &mut symbols, base, last_code, |symbol, _| symbol.level >= level);
+                let holds = |symbol: &OpenSymbol| {
+                    level > 0 && symbol.block.is_some_and(|block| {
+                        !block.declared && (!block.begun || language.blocks.as_ref().is_some_and(|blocks| blocks.header.is_none()))
+                    })
+                };
+                close(&mut open, &mut symbols, base, last_code, |symbol, _| symbol.level >= level && !holds(symbol));
                 let parent = open.last().map(|parent| symbols[parent.index].qualified());
-                let signature = matches!(kind, "function" | "method" | "macro")
-                    .then(|| collapsed(code).chars().take(SIGNATURE_LIMIT).collect());
+                let signature = (definition.signed || matches!(kind, "function" | "method" | "macro"))
+                    .then(|| collapsed(&statement.code).chars().take(SIGNATURE_LIMIT).collect());
                 symbols.push(Symbol {
                     name: name.clone(),
                     kind: kind.into(),
@@ -343,46 +622,76 @@ fn scan(language: &Language, path: &str, content: &str) -> (Vec<Symbol>, Reading
                     signature,
                     span: (0, 0),
                 });
-                open.push(OpenSymbol { index: symbols.len() - 1, level });
+                let block = language.blocks.as_ref().filter(|_| definition.block).map(|blocks| {
+                    let header = blocks.header.is_some();
+                    Block { depth: usize::from(!header), begun: !header, header, declared: false }
+                });
+                open.push(OpenSymbol { index: symbols.len() - 1, level, block });
             }
-            defined = Some(name);
+            defined = Some((name, at));
         }
         // Data does not call: a statement after a declaration belongs to the program around it.
         let from = open.iter().rev().map(|symbol| symbol.index)
             .find(|index| !matches!(symbols[*index].kind.as_str(), "struct" | "enum"));
-        for rule in &language.calls {
-            for groups in rule.pattern.captures_iter(code) {
-                let Some(name) = groups.get(1) else { continue };
-                if rule.except.as_ref().is_some_and(|except| except.is_match(name.as_str())) {
-                    continue;
-                }
-                if defined.as_deref().is_none_or(|own| !own.eq_ignore_ascii_case(name.as_str())) {
-                    calls.push((name.as_str().to_owned(), row.number, rule.scope, from));
-                }
+        for pattern in &language.objects {
+            for groups in pattern.captures_iter(bare) {
+                let (Some(object), Some(class)) = (groups.get(1), groups.get(2)) else { continue };
+                let class = Some(class.as_str().to_lowercase());
+                objects.entry(object.as_str().to_lowercase())
+                    .and_modify(|known| if *known != class { *known = None })
+                    .or_insert(class);
             }
         }
-        for (index, rule) in language.inclusions.iter().enumerate() {
-            for groups in rule.pattern.captures_iter(code) {
-                if let Some(name) = groups.get(1) {
-                    inclusions.push((name.as_str().to_owned(), row.number, index));
-                }
-            }
-        }
+        let after_name = defined.as_ref().map_or(0, |(_, at)| *at);
+        end_blocks(language, &mut open, &mut symbols, base, &statement, after_name);
         for end in language.ends.iter().filter(|end| !end.before) {
-            let Some(groups) = end.pattern.captures(code) else { continue };
+            let Some(groups) = end.pattern.captures(bare) else { continue };
+            let line = statement.last_line();
             match groups.get(1) {
                 Some(name) => {
                     let named = open.iter().rposition(|symbol| {
                         symbol.level >= end.level && symbols[symbol.index].name.eq_ignore_ascii_case(name.as_str())
                     });
                     if let Some(position) = named {
-                        close(&mut open, &mut symbols, base, row.number, |_, at| at >= position);
+                        close(&mut open, &mut symbols, base, line, |_, at| at >= position);
                     }
                 }
-                None => close(&mut open, &mut symbols, base, row.number, |symbol, _| symbol.level >= end.level),
+                None => close(&mut open, &mut symbols, base, line, |symbol, _| symbol.level >= end.level),
             }
         }
-        last_code = row.number;
+        last_code = statement.last_line();
+        for statement in statement.parts(language) {
+            for (index, rule) in language.calls.iter().enumerate() {
+                for (line, groups) in statement.matches(&rule.pattern, rule.in_text) {
+                    let Some(name) = name_of(&groups) else { continue };
+                    let group = |key: &str| groups.name(key).map(|group| group.as_str().trim().to_owned()).filter(|text| !text.is_empty());
+                    let qualifier = group("q");
+                    // The header of a procedure is written like a call to it.
+                    let header = rule.reach & reach::OWN != 0 && qualifier.is_none()
+                        && defined.as_ref().is_some_and(|(own, _)| own.eq_ignore_ascii_case(name.as_str()));
+                    if !header {
+                        calls.push((Site {
+                            rule: index,
+                            name: name.as_str().to_owned(),
+                            line,
+                            from: None,
+                            qualifier,
+                            library: group("lib"),
+                            directory: group("dir"),
+                            extension: group("ext"),
+                        }, from));
+                    }
+                }
+            }
+            for (index, rule) in language.inclusions.iter().enumerate() {
+                for (line, groups) in statement.matches(&rule.pattern, false) {
+                    if let Some(name) = name_of(&groups) {
+                        let library = groups.name("lib").map(|library| library.as_str().to_owned());
+                        inclusions.push((name.as_str().to_owned(), library, line, index));
+                    }
+                }
+            }
+        }
     }
     if language.file_module == FileModule::WhenNone && programs == 0 && !symbols.is_empty() {
         let name = module(path, last_line);
@@ -393,14 +702,14 @@ fn scan(language: &Language, path: &str, content: &str) -> (Vec<Symbol>, Reading
             });
         }
         symbols.insert(0, name);
-        for call in &mut calls {
-            call.3 = Some(call.3.map_or(0, |index| index + 1));
+        for (_, from) in &mut calls {
+            *from = Some(from.map_or(0, |index| index + 1));
         }
     }
     let calls = calls.into_iter()
-        .map(|(name, line, scope, from)| (name, line, scope, from.map(|index| symbols[index].qualified())))
+        .map(|(site, from)| Site { from: from.map(|index| symbols[index].qualified()), ..site })
         .collect();
-    (symbols, Reading { calls, inclusions })
+    (symbols, Reading { calls, inclusions, objects })
 }
 
 fn module(path: &str, last_line: usize) -> Symbol {
@@ -428,177 +737,54 @@ fn close(
     }
 }
 
+/// Follows the blocks of a statement, read from `at`, and ends the procedures they close.
+fn end_blocks(
+    language: &Language,
+    open: &mut Vec<OpenSymbol>,
+    symbols: &mut [Symbol],
+    base: usize,
+    statement: &Statement,
+    at: usize,
+) {
+    let Some(blocks) = &language.blocks else { return };
+    let (text, line) = (statement.bare(), statement.last_line());
+    let innermost = |open: &[OpenSymbol]| open.iter().rposition(|symbol| symbol.block.is_some());
+    if let (Some(header), Some(position)) = (&blocks.header, innermost(open)) {
+        let block = open[position].block.as_mut().unwrap();
+        if let Some(groups) = block.header.then(|| header.captures_at(text, at)).flatten() {
+            block.header = false;
+            block.declared = groups.get(1).is_some();
+        }
+    }
+    for groups in blocks.words.captures_iter(text) {
+        if groups[0].len() < 3 || !groups[0][..3].eq_ignore_ascii_case("END") {
+            let Some(block) = innermost(open).and_then(|position| open[position].block.as_mut()) else { continue };
+            if block.begun || groups[0].eq_ignore_ascii_case("BEGIN") {
+                (block.begun, block.header, block.depth) = (true, false, block.depth + 1);
+            }
+            continue;
+        }
+        let name = groups.get(1).map_or("", |name| name.as_str());
+        // `END BEFORE STATEMENT` ends a section of a compound trigger.
+        if ["BEFORE", "AFTER", "INSTEAD"].iter().any(|word| word.eq_ignore_ascii_case(name)) {
+            continue;
+        }
+        let named = open.iter().rposition(|symbol| symbols[symbol.index].name.eq_ignore_ascii_case(name));
+        let ended = named.or_else(|| {
+            let position = innermost(open)?;
+            let block = open[position].block.as_mut().unwrap();
+            block.depth = block.depth.saturating_sub(1);
+            (block.begun && block.depth == 0).then_some(position)
+        });
+        if let Some(position) = ended {
+            close(open, symbols, base, line, |_, at| at >= position);
+        }
+    }
+}
+
 /// Symbols of a file, with its calls and inclusions for `references`; `None` when `grammar` has no line rules.
 pub fn read(grammar: &str, path: &str, content: &str) -> Option<(Vec<Symbol>, Reading)> {
     languages::language(grammar).map(|language| scan(language, path, content))
-}
-
-/// What the files of a workspace offer to a call or an inclusion written with a bare name.
-pub struct Catalogue<'a> {
-    /// Upper-case name → path, qualified name, and whether only a program call may reach it.
-    callables: HashMap<String, Vec<(&'a str, String, bool)>>,
-    /// Upper-case file name without extension → paths.
-    files: HashMap<String, Vec<&'a str>>,
-    paths: &'a HashSet<String>,
-}
-
-impl<'a> Catalogue<'a> {
-    pub fn new(paths: &'a HashSet<String>, tables: &'a HashMap<String, Vec<Symbol>>) -> Self {
-        let mut callables: HashMap<String, Vec<(&str, String, bool)>> = HashMap::new();
-        let mut ordered: Vec<_> = tables.iter().collect();
-        ordered.sort_unstable_by_key(|(path, _)| *path);
-        for (path, symbols) in ordered {
-            let language = super::rules().grammar_for(path).and_then(languages::language)
-                .or_else(|| languages::sharing(path));
-            for symbol in symbols {
-                let procedure = matches!(symbol.kind.as_str(), "function" | "method" | "macro" | "class");
-                let only_programs = match language {
-                    Some(_) if symbol.kind == "module" => false,
-                    Some(language) if procedure && language.exports == Exports::Procedures => false,
-                    // A COBOL or JCL call can also reach a C function; a name in an expression cannot.
-                    None if symbol.kind == "function" && symbol.parent.is_none() => true,
-                    _ => continue,
-                };
-                callables.entry(symbol.name.to_ascii_uppercase()).or_default()
-                    .push((path, symbol.qualified(), only_programs));
-            }
-        }
-        let mut files: HashMap<String, Vec<&str>> = HashMap::new();
-        for path in paths {
-            files.entry(stem(path).to_ascii_uppercase()).or_default().push(path);
-            if object_name(path) != stem(path) {
-                files.entry(object_name(path).to_ascii_uppercase()).or_default().push(path);
-            }
-        }
-        for list in files.values_mut() {
-            list.sort_unstable();
-        }
-        Self { callables, files, paths }
-    }
-
-    fn call(
-        &self,
-        path: &str,
-        symbols: &[Symbol],
-        name: &str,
-        line: usize,
-        scope: Scope,
-    ) -> Option<(String, &'static str)> {
-        // A step of the job CBEXPORT that runs PGM=CBEXPORT names the program, not the job around it.
-        let local = symbols.iter()
-            .filter(|symbol| symbol.name.eq_ignore_ascii_case(name) && match symbol.kind.as_str() {
-                "function" | "method" | "macro" | "section" => true,
-                "module" => !(symbol.range.start..=symbol.range.end).contains(&line),
-                _ => false,
-            })
-            .min_by_key(|symbol| symbol.kind == "module");
-        if let Some(symbol) = local {
-            return Some((format!("{path}#{}", symbol.qualified()), "local"));
-        }
-        if scope == Scope::Local {
-            return None;
-        }
-        let mut known: Vec<_> = self.callables.get(&name.to_ascii_uppercase())?.iter()
-            .filter(|(target, _, only_programs)| *target != path && (scope == Scope::Program || !only_programs))
-            .collect();
-        // A PL/SQL package body stands for its specification; an ABAP class is defined, then implemented.
-        let bodies: Vec<_> = known.iter().copied().filter(|(target, _, _)| extname(target) != ".pks").collect();
-        known = if bodies.is_empty() { known } else { bodies };
-        known.dedup();
-        match known.as_slice() {
-            [] => None,
-            [(target, qualified, _)] => {
-                Some((format!("{target}#{qualified}"), if scope == Scope::Program { "import" } else { "name" }))
-            }
-            [(_, qualified, _), ..] => {
-                Some((format!("#{}", qualified.rsplit('.').next().unwrap_or(qualified)), "name"))
-            }
-        }
-    }
-
-    /// File of an inclusion, or the names it would have next to `path` (weak: a system member is not in the project).
-    fn inclusion(&self, path: &str, raw: &str, extensions: &[&str]) -> Option<(Vec<String>, bool)> {
-        let raw = raw.trim().trim_matches(['\'', '"']).replace('\\', "/").trim_start_matches('/').to_owned();
-        let dir = dirname(path);
-        if raw.contains('/') || extname(&raw).len() > 1 {
-            let candidates: Vec<String> = [join(&[dir.as_str(), &raw]), raw.clone()]
-                .iter().filter_map(|target| in_repo(target)).collect();
-            if let Some(found) = candidates.iter().find(|target| self.paths.contains(*target)) {
-                return Some((vec![found.clone()], false));
-            }
-        }
-        // `LIB/QCPYSRC,MEMBER`, `LIBRARY(MEMBER)`, `dir/member.ext`: the member names the file.
-        let member = raw.rsplit(['/', ',', '(']).next().unwrap_or(&raw).trim_end_matches(')');
-        let name = if extname(member).len() > 1 { stem(member) } else { member };
-        if name.is_empty() {
-            return None;
-        }
-        let found = self.files.get(&name.to_ascii_uppercase()).and_then(|paths| {
-            paths.iter()
-                .filter(|target| !target.contains('#'))
-                .filter_map(|target| {
-                    let extension = extname(target).trim_start_matches('.').to_ascii_lowercase();
-                    let rank = extensions.iter().position(|known| *known == extension)?;
-                    Some((dirname(target) != dir, rank, *target))
-                })
-                .min()
-        });
-        if let Some((_, _, target)) = found {
-            // An IMS database names itself.
-            return (target != path).then(|| (vec![target.to_owned()], false));
-        }
-        let candidates: Vec<String> = extensions.iter()
-            .filter_map(|extension| in_repo(&join(&[dir.as_str(), &format!("{name}.{extension}")])))
-            .filter(|target| !target.contains('#'))
-            .collect();
-        (!candidates.is_empty()).then_some((candidates, true))
-    }
-}
-
-/// Calls and inclusions of a file, resolved in the workspace.
-pub fn references(
-    catalogue: &Catalogue,
-    grammar: &str,
-    path: &str,
-    symbols: &[Symbol],
-    reading: &Reading,
-    limit: usize,
-) -> Vec<Reference> {
-    let Some(language) = languages::language(grammar) else { return Vec::new() };
-    let mut included: BTreeMap<(Vec<String>, &str), (usize, bool)> = BTreeMap::new();
-    for (name, line, rule) in &reading.inclusions {
-        let rule = &language.inclusions[*rule];
-        if let Some((to, weak)) = catalogue.inclusion(path, name, rule.extensions) {
-            included.entry((to, rule.kind)).or_insert((*line, weak));
-        }
-    }
-    let mut calls: BTreeMap<(String, Option<String>), (usize, &'static str)> = BTreeMap::new();
-    for (name, line, scope, from) in &reading.calls {
-        if let Some((to, confidence)) = catalogue.call(path, symbols, name, *line, *scope) {
-            calls.entry((to, from.clone())).or_insert((*line, confidence));
-        }
-    }
-    let mut references: Vec<Reference> = included.into_iter()
-        .map(|((to, kind), (line, weak))| Reference {
-            to,
-            kind: kind.into(),
-            weak,
-            confidence: if weak { "name" } else { "explicit" }.into(),
-            line,
-            from: None,
-        })
-        .chain(calls.into_iter().map(|((to, from), (line, confidence))| Reference {
-            to: vec![to],
-            kind: "call".into(),
-            weak: false,
-            confidence: confidence.into(),
-            line,
-            from,
-        }))
-        .collect();
-    super::sort_references(&mut references);
-    references.truncate(limit);
-    references
 }
 
 #[cfg(test)]

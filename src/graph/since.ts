@@ -137,7 +137,8 @@ export async function changesSince(options: SinceOptions): Promise<SinceResult> 
 
   // Seeds: modified symbols (sure); a modified file is a weak seed (its importers may not call a changed symbol).
   const seeds: ImpactSeed[] = [...symbols.modified.map(id => ({ id })), ...files.modified.map(id => ({ id, weak: true }))];
-  const users = removedUsers(graph, files.removed, symbols.removed.filter(id => graph.typedNode(id) === undefined));
+  const users = removedUsers(graph, files.removed, symbols.removed.filter(id => graph.typedNode(id) === undefined),
+    options.before);
 
   const cap = <T>(list: T[]) => { if (list.length > options.limit) truncated = true; return list.slice(0, options.limit); };
   const sorted = (list: string[]) => cap([...list].sort());

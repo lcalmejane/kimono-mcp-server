@@ -1,6 +1,7 @@
 import type { Tool } from '@modelcontextprotocol/sdk/types.js';
 import { createHash } from 'node:crypto';
 import type { AikidoKnowledgeBase } from './knowledge.js';
+import { decisiveSignature } from './legacy-languages.js';
 import { DEFAULT_ONTOLOGY } from './ontology.js';
 import { setBacklinkLookup, type BacklinkLookup } from './scoring.js';
 import { declaredRepositories } from './repositories.js';
@@ -9,7 +10,7 @@ import { analyzeFiles } from './semantic.js';
 import type { KnowledgeSnapshot } from './snapshots.js';
 import {
   clampLimits, CodeGraph, ConceptIndex, cycles, defaultFocusLimits, defaultLimits, documentPredicate, fileOf, impactOf, loadLinkRules,
-  members, orphans, reverseIndex, SnapshotGraphs, trimSlashes, withExclusions, type CodeSymbol, type EdgeType, type FileAnalysis, type FileAnalysisSource,
+  members, orphans, reverseIndex, SnapshotGraphs, snapshotListing, trimSlashes, unwatchedPath, withExclusions, type CodeSymbol, type EdgeType, type FileAnalysis, type FileAnalysisSource, type FileSymbols,
   type GraphChange, type GraphNode, type GraphSnapshot, type TargetProbe, type TypedEdge,
 } from './graph/index.js';
 import { changesSince } from './graph/since.js';
@@ -68,7 +69,10 @@ const GRAPH_KEYS = new Set(Object.keys(GRAPH_TOOL.inputSchema.properties!));
 
 // ---- analysis cache (content fingerprint) ----
 
-/** Analyses kept in memory, keyed by kind (graph or symbols-only), path and content hash; least recently used first out. */
+/**
+ * Analyses kept in memory, least recently used first out: `s` symbols of a file (path and content hash), `g` its whole
+ * analysis, which also depends on what the other files define (fingerprint of the request).
+ */
 const ANALYSIS_CACHE_SIZE = 50_000;
 const analysisCache = new Map<string, FileAnalysis | null>();
 const remember = (key: string, value: FileAnalysis | null) => {
@@ -83,8 +87,17 @@ const recall = (key: string) => {
   return value;
 };
 const hashOf = (content: string) => createHash('sha256').update(content).digest('hex').slice(0, 32);
-/** Context symbols sent with an incremental request, at most (beyond, calls fall back to name resolution in the graph). */
-const CONTEXT_SYMBOLS = 20_000;
+const symbolHashes = new WeakMap<readonly CodeSymbol[], string>();
+/** Fingerprint of what a file defines, computed once per analysis. */
+function symbolsHash(file: string, symbols: readonly CodeSymbol[]): string {
+  let hash = symbolHashes.get(symbols);
+  if (!hash) {
+    hash = hashOf(JSON.stringify(symbols.map(({ name, kind, range, parent, signature }) => [name, kind, range.start, range.end, parent,
+      decisiveSignature(file, signature)])));
+    symbolHashes.set(symbols, hash);
+  }
+  return hash;
+}
 
 /** Text of a corpus file, or undefined when it is not readable text (metadata-only, binary, missing). */
 async function readText(knowledge: AikidoKnowledgeBase, file: string): Promise<string | undefined> {
@@ -96,12 +109,10 @@ async function readText(knowledge: AikidoKnowledgeBase, file: string): Promise<s
 
 /**
  * `FileAnalysisSource` over a Kimono corpus (snapshot or ROOT): reads through the knowledge base (its exclusions
- * apply), stamps by content hash, and analyses with the native worker. Unchanged contents reuse the cached analysis;
- * new ones are sent with the symbols of the files already known (`context`), so calls resolve incrementally.
+ * apply), stamps by content hash, and analyses with the native worker, with the symbols of the other files of the
+ * graph (`context`), so calls resolve as in a whole build. The same request on the same workspace is not run twice.
  */
 export class KnowledgeAnalysisSource implements FileAnalysisSource {
-  private readonly symbols = new Map<string, CodeSymbol[]>();
-
   constructor(private readonly knowledge: AikidoKnowledgeBase, private readonly listing: () => readonly string[]) {}
 
   async stamp(file: string): Promise<string | undefined> {
@@ -109,37 +120,36 @@ export class KnowledgeAnalysisSource implements FileAnalysisSource {
     return content === undefined ? undefined : hashOf(content);
   }
 
-  async analyze(file: string): Promise<FileAnalysis | undefined> { return (await this.analyzeMany([file])).get(file); }
+  async analyze(file: string): Promise<FileAnalysis | undefined> { return (await this.analyzeMany([file], [])).get(file); }
 
-  async analyzeMany(files: readonly string[]): Promise<Map<string, FileAnalysis | undefined>> {
+  async analyzeMany(files: readonly string[], context: readonly FileSymbols[]): Promise<Map<string, FileAnalysis | undefined>> {
     const result = new Map<string, FileAnalysis | undefined>();
-    const pending: Array<{ path: string; content: string; key: string }> = [];
+    const documents: Array<{ path: string; content: string; hash: string }> = [];
     for (const file of files) {
       const content = await readText(this.knowledge, file);
-      if (content === undefined) { result.set(file, undefined); continue; }
-      const key = `g\0${file}\0${hashOf(content)}`;
-      const cached = recall(key);
-      if (cached !== undefined) { result.set(file, cached ?? undefined); if (cached) this.symbols.set(file, cached.symbols); continue; }
-      pending.push({ path: file, content, key });
+      if (content === undefined) result.set(file, undefined);
+      else documents.push({ path: file, content, hash: hashOf(content) });
     }
-    if (!pending.length) return result;
-    const inside = new Set(pending.map(item => item.path));
-    const context: Array<{ path: string; symbols: CodeSymbol[] }> = [];
-    let count = 0;
-    for (const [path, symbols] of this.symbols) {
-      if (inside.has(path)) continue;
-      count += symbols.length;
-      if (count > CONTEXT_SYMBOLS) break;
-      context.push({ path, symbols });
+    if (!documents.length) return result;
+    const listing = [...this.listing()];
+    const workspace = createHash('sha256').update(JSON.stringify(listing));
+    for (const file of context) workspace.update(`\0c\0${file.path}\0${symbolsHash(file.path, file.symbols)}`);
+    for (const file of documents) workspace.update(`\0d\0${file.path}\0${file.hash}`);
+    const fingerprint = workspace.digest('hex').slice(0, 32);
+    const keyOf = (file: { path: string; hash: string }) => `g\0${file.path}\0${file.hash}\0${fingerprint}`;
+    const cached = documents.map(file => recall(keyOf(file)));
+    if (cached.every(analysis => analysis !== undefined)) {
+      documents.forEach((file, index) => result.set(file.path, cached[index] ?? undefined));
+      return result;
     }
-    const analyses = await analyzeFiles(pending.map(({ path, content }) => ({ path, content })),
-      { cwd: this.knowledge.root, files: [...this.listing()], context });
+    const analyses = await analyzeFiles(documents.map(({ path, content }) => ({ path, content })),
+      { cwd: this.knowledge.root, files: listing, context });
     const byPath = new Map(analyses.map(analysis => [analysis.path, analysis as FileAnalysis]));
-    for (const item of pending) {
-      const analysis = byPath.get(item.path);
-      remember(item.key, analysis ?? null);
-      if (analysis) this.symbols.set(item.path, analysis.symbols);
-      result.set(item.path, analysis);
+    for (const file of documents) {
+      const analysis = byPath.get(file.path);
+      remember(keyOf(file), analysis ?? null);
+      remember(`s\0${file.path}\0${file.hash}`, analysis ?? null);
+      result.set(file.path, analysis);
     }
     return result;
   }
@@ -148,7 +158,7 @@ export class KnowledgeAnalysisSource implements FileAnalysisSource {
 /** Symbols of one file (outline, snap=symbol): a graph analysis when cached, else a symbols-only single-file analysis. */
 export async function fileSymbols(file: string, content: string, cwd: string): Promise<CodeSymbol[] | undefined> {
   const hash = hashOf(content);
-  const cached = recall(`g\0${file}\0${hash}`) ?? recall(`s\0${file}\0${hash}`);
+  const cached = recall(`s\0${file}\0${hash}`);
   if (cached !== undefined) return cached?.symbols;
   const [analysis] = (await analyzeFiles([{ path: file, content }], { cwd })).filter(item => item.path === file);
   remember(`s\0${file}\0${hash}`, (analysis as FileAnalysis | undefined) ?? null);
@@ -353,15 +363,28 @@ export class GraphTools {
       }
     }
     const typeOfId = (id: string) => graph.typedNode(id)?.type ?? (id.endsWith('/') ? 'directory' : DEFAULT_ONTOLOGY.typeOf(fileOf(id)));
-    const typed = (id: string) => typeFilter === undefined || DEFAULT_ONTOLOGY.isA(typeOfId(id), typeFilter);
+    // A symbol answers for its file too: the paragraph that calls a program is COBOL code.
+    const typed = (id: string) => typeFilter === undefined || DEFAULT_ONTOLOGY.isA(typeOfId(id), typeFilter)
+      || (id.includes('#') && DEFAULT_ONTOLOGY.isA(typeOfId(fileOf(id)), typeFilter));
     const edgeKept = (edge: TypedEdge) => !edges || edges.has(edge.type);
+    // Files whose name holds the `#` of the symbol ids: out of the graph, and said so.
+    const unnamed = (folder = '') => snapshotListing(snapshot).files
+      .filter(file => file.includes('#') && !unwatchedPath(file) && (!folder || file === folder || file.startsWith(`${folder}/`))).sort();
+    const absent = (id: string) => new Error(unnamed(trimSlashes(id)).includes(trimSlashes(id))
+      ? `Not in the graph: ${id} (its name holds the # of symbol ids); aikido_search and aikido_file read it`
+      : `Not in the snapshot graph: ${id}`);
 
     if (operation === 'tree' || operation === 'focus') {
       const result = operation === 'tree'
         ? graph.tree(target ?? '', clampLimits({ depth, maxFiles }, defaultLimits), true)
         : graph.focus(focusPivot(graph, target), clampLimits({ depth, maxFiles }, defaultFocusLimits), true);
       // A pivot absent from the corpus: say so and offer files with a close name instead of an empty sub-graph.
+      if (operation === 'tree') {
+        const leftOut = unnamed(trimSlashes(target ?? ''));
+        if (leftOut.length) Object.assign(result, { leftOut: leftOut.slice(0, result.limits.maxFiles), ...(leftOut.length > result.limits.maxFiles ? { truncated: true } : {}) });
+      }
       if (operation === 'focus' && !result.nodes.length) {
+        if (target && unnamed(trimSlashes(target)).includes(trimSlashes(target))) throw absent(target);
         const name = ('focus' in result ? result.focus : '').split('/').pop() ?? '';
         // Same name first, then the same stem (index.html → index.md, index.ts…).
         const stem = name.replace(/\.[^.]+$/, '');
@@ -372,7 +395,7 @@ export class GraphTools {
       }
       // Unresolved links whose target exists but is out of the corpus leave `broken` for `excluded`.
       const split = await withExclusions(graph, result.nodes as GraphNode[], this.probeFor(snapshot));
-      if (typeFilter === undefined && !edges) return JSON.stringify({ ...result, nodes: split });
+      if (typeFilter === undefined && !edges) return JSON.stringify({ ...result, nodes: withWeak(graph, split, edgeKept) });
       const nodes = split.filter(node => typed(node.path));
       const kept = new Set(nodes.map(node => node.path));
       const reverse = edges && reverseIndex(graph);
@@ -383,7 +406,7 @@ export class GraphTools {
         backlinks: listed([node.path, ...graph.symbols(node.path).map(symbol => symbol.id)]
           .flatMap(id => reverse!.get(id) ?? []).filter(edgeKept).map(edge => fileOf(edge.from)).filter(item => item !== node.path)),
       });
-      return JSON.stringify({ ...result, nodes: filtered });
+      return JSON.stringify({ ...result, nodes: withWeak(graph, filtered, edgeKept) });
     }
     if (operation === 'find') {
       if (!query?.trim()) throw new Error('find requires query');
@@ -418,7 +441,7 @@ export class GraphTools {
 
     if (operation === 'orphans' || operation === 'cycles') {
       const root = trimSlashes(target ?? '');
-      if (root && !graph.has(root) && !graph.typedNode(`${root}/`)) throw new Error(`Not in the snapshot graph: ${target}`);
+      if (root && !graph.has(root) && !graph.typedNode(`${root}/`)) throw absent(target!);
       if (operation === 'orphans') {
         const found = orphans(graph, root, file => typed(file));
         return JSON.stringify({ root, nodes: found.slice(0, limit), total: found.length, truncated: found.length > limit, limits: { maxFiles: limit } });
@@ -440,15 +463,19 @@ export class GraphTools {
     const maxDepth = depth ?? defaultLimits.depth;
     if (operation === 'impact' && since !== undefined) {
       const scope = target === undefined ? '' : target.endsWith('/') ? `${trimSlashes(target)}/` : trimSlashes(target);
-      if (scope && scope !== '/' && !graph.typedNode(scope)) throw new Error(`Not in the snapshot graph: ${target}`);
+      if (scope && scope !== '/' && !graph.typedNode(scope)) throw absent(target!);
       const changes = await changesSince({
         graph, since, scope: trimSlashes(scope), limit,
         before: older?.graph, readBefore: older?.read,
         readAfter: file => readText(snapshot.knowledge, file),
         gitRoot: snapshot.workRoot ?? this.knowledge.root,
         accepts: file => snapshot.knowledge.acceptsFile(file),
-        analyze: async documents => await analyzeFiles(documents, { cwd: snapshot.knowledge.root,
-          files: snapshot.structure.map(file => file.path) }) as FileAnalysis[],
+        analyze: async documents => {
+          const read = new Set(documents.map(document => document.path));
+          return await analyzeFiles(documents, { cwd: snapshot.knowledge.root, files: [...new Set([...snapshot.structure.map(file => file.path), ...read])],
+            context: graph.files().filter(file => !read.has(file)).map(file => ({ path: file, symbols: graph.links.entry(file)!.symbols })),
+          }) as FileAnalysis[];
+        },
       });
       const impact = impactOf(graph, changes.seeds, { depth: maxDepth, maxFiles: limit, edges, users: changes.users });
       const nodes = impact.nodes.filter(node => typed(node.id));
@@ -460,7 +487,7 @@ export class GraphTools {
     if (!target) throw new Error(`${operation} requires path`);
     const id = target.endsWith('/') ? `${trimSlashes(target)}/` : target.includes('#') ? target : trimSlashes(target);
     const known = id === '/' || graph.typedNode(id) !== undefined;
-    if (!known) throw new Error(`Not in the snapshot graph: ${target}`);
+    if (!known) throw absent(target!);
     const reverse = reverseIndex(graph);
 
     if (operation === 'links' || operation === 'backlinks') {
@@ -479,6 +506,28 @@ export class GraphTools {
     return JSON.stringify({ target: id, nodes, tests: impact.tests, sure: nodes.filter(node => !node.weak).length,
       truncated: impact.truncated, limits: { depth: maxDepth, maxFiles: limit } });
   }
+}
+
+/** Adds to each node its links and backlinks that no sure edge makes, mentions apart (`kept`: the edge types asked for). */
+function withWeak(graph: CodeGraph, nodes: readonly GraphNode[], kept: (edge: TypedEdge) => boolean) {
+  const sure = new Map<string, Map<string, boolean>>();
+  const uncertain = (from: string, to: string) => {
+    let targets = sure.get(from);
+    if (!targets) {
+      sure.set(from, targets = new Map());
+      for (const edge of graph.outgoing(from)) {
+        if (!kept(edge) || edge.type === 'mentions') continue;
+        const target = fileOf(edge.to);
+        targets.set(target, targets.get(target) || (!edge.weak && edge.confidence !== 'name'));
+      }
+    }
+    return targets.get(to) === false;
+  };
+  return nodes.map(node => {
+    const weakLinks = node.links.filter(target => uncertain(node.path, target));
+    const weakBacklinks = node.backlinks.filter(source => uncertain(source, node.path));
+    return { ...node, ...(weakLinks.length ? { weakLinks } : {}), ...(weakBacklinks.length ? { weakBacklinks } : {}) };
+  });
 }
 
 const tools = new WeakMap<AikidoKnowledgeBase, GraphTools>();

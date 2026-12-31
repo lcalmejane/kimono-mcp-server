@@ -11,6 +11,7 @@ pub mod text;
 pub use rules::rules;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::OnceLock;
 use tree_sitter::{Language, Parser, Tree};
 
@@ -69,6 +70,9 @@ pub struct FileAnalysis {
     pub language: String,
     pub symbols: Vec<Symbol>,
     pub references: Vec<Reference>,
+    /// Names the file calls or includes that no file of the workspace defines: a later definition concerns it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub unknown: Vec<String>,
 }
 
 /// Symbols of a file analysed earlier, used to resolve calls into files outside the batch.
@@ -204,52 +208,105 @@ pub struct Document<'a> {
     pub content: &'a str,
 }
 
-/// `analyze` over a batch. Documents without a grammar or under a hidden path are skipped.
-/// `files` lists the repository paths (existence checks of call targets; defaults to the batch);
-/// `context` brings symbols of files outside the batch.
+/// Results in the order of the items, computed on half of the processors Kimono may use.
+fn parallel<T: Sync, R: Send>(items: &[T], task: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    let processors = std::thread::available_parallelism().map_or(1, usize::from);
+    let percent = std::env::var("KIMONO_SEMANTIC_CPU_PERCENT")
+        .ok()
+        .and_then(|value| value.parse::<usize>().ok())
+        .filter(|value| (1..=100).contains(value))
+        .unwrap_or(80);
+    let width = (processors * percent / 200).clamp(1, items.len().max(1));
+    if width == 1 {
+        return items.iter().map(task).collect();
+    }
+    let next = AtomicUsize::new(0);
+    let mut results: Vec<(usize, R)> = std::thread::scope(|scope| {
+        let workers: Vec<_> = (0..width)
+            .map(|_| {
+                scope.spawn(|| {
+                    let mut done = Vec::new();
+                    loop {
+                        let position = next.fetch_add(1, Ordering::Relaxed);
+                        let Some(item) = items.get(position) else {
+                            return done;
+                        };
+                        done.push((position, task(item)));
+                    }
+                })
+            })
+            .collect();
+        workers
+            .into_iter()
+            .flat_map(|worker| worker.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic)))
+            .collect()
+    });
+    results.sort_by_key(|(position, _)| *position);
+    results.into_iter().map(|(_, result)| result).collect()
+}
+
+struct Parsed<'d> {
+    path: &'d str,
+    content: &'d str,
+    grammar: &'static str,
+    tree: Option<Tree>,
+    reading: Option<legacy::Reading>,
+    symbols: Vec<Symbol>,
+}
+
+/// Documents without a grammar or under a hidden path are skipped.
+fn read<'d>(document: &Document<'d>) -> Option<Parsed<'d>> {
+    if rules().is_hidden(document.path) {
+        return None;
+    }
+    let grammar = grammar_of(document.path, document.content)?;
+    let (mut symbols, reading, tree) = match legacy::read(grammar, document.path, document.content) {
+        Some((symbols, reading)) => (symbols, Some(reading), None),
+        None => {
+            let tree = parse(grammar, document.content);
+            let symbols = tree
+                .as_ref()
+                .map(|tree| symbols::extract(grammar, tree, document.content))
+                .unwrap_or_default();
+            (symbols, None, tree)
+        }
+    };
+    sort_symbols(&mut symbols);
+    Some(Parsed {
+        path: document.path,
+        content: document.content,
+        grammar,
+        tree,
+        reading,
+        symbols,
+    })
+}
+
+/// `analyze` with `symbolsOnly`: what the files define, without their references.
+pub fn define(documents: &[Document]) -> Vec<FileAnalysis> {
+    parallel(documents, |document| {
+        read(document).map(|file| FileAnalysis {
+            path: file.path.into(),
+            language: file.grammar.into(),
+            symbols: file.symbols,
+            references: Vec::new(),
+            unknown: Vec::new(),
+        })
+    })
+    .into_iter()
+    .flatten()
+    .collect()
+}
+
+/// `analyze` over a batch. `files` lists the repository paths (existence checks of call targets; defaults to the
+/// batch); `context` brings symbols of files outside the batch.
 pub fn analyze(
     documents: &[Document],
     files: Option<&[String]>,
     context: &[ContextFile],
 ) -> Vec<FileAnalysis> {
     let rules = rules();
-    struct Parsed<'d> {
-        path: &'d str,
-        content: &'d str,
-        grammar: &'static str,
-        tree: Option<Tree>,
-        reading: Option<legacy::Reading>,
-        symbols: Vec<Symbol>,
-    }
-    let mut parsed: Vec<Parsed> = Vec::new();
-    for document in documents {
-        if rules.is_hidden(document.path) {
-            continue;
-        }
-        let Some(grammar) = grammar_of(document.path, document.content) else {
-            continue;
-        };
-        let (mut symbols, reading, tree) = match legacy::read(grammar, document.path, document.content) {
-            Some((symbols, reading)) => (symbols, Some(reading), None),
-            None => {
-                let tree = parse(grammar, document.content);
-                let symbols = tree
-                    .as_ref()
-                    .map(|tree| symbols::extract(grammar, tree, document.content))
-                    .unwrap_or_default();
-                (symbols, None, tree)
-            }
-        };
-        sort_symbols(&mut symbols);
-        parsed.push(Parsed {
-            path: document.path,
-            content: document.content,
-            grammar,
-            tree,
-            reading,
-            symbols,
-        });
-    }
+    let parsed: Vec<Parsed> = parallel(documents, read).into_iter().flatten().collect();
     let mut tables: HashMap<String, Vec<Symbol>> = context
         .iter()
         .filter(|file| !rules.is_hidden(&file.path))
@@ -271,44 +328,34 @@ pub fn analyze(
         .iter()
         .any(|file| file.reading.is_some())
         .then(|| legacy::Catalogue::new(&files, &tables));
-    parsed
-        .into_iter()
-        .map(|file| {
-            if let (Some(catalogue), Some(reading)) = (&catalogue, &file.reading) {
-                return FileAnalysis {
-                    path: file.path.into(),
-                    language: file.grammar.into(),
-                    references: legacy::references(
-                        catalogue, file.grammar, file.path, &file.symbols, reading, rules.limits.max_references,
-                    ),
-                    symbols: file.symbols,
-                };
-            }
-            let mut references = references::Collector::new(file.path).extract(
+    parallel(&parsed, |file| {
+        let (mut references, mut unknown) = (Vec::new(), Vec::new());
+        if let (Some(catalogue), Some(reading)) = (&catalogue, &file.reading) {
+            (references, unknown) = legacy::references(
+                catalogue, file.grammar, file.path, &file.symbols, reading, rules.limits.max_references,
+            );
+        } else {
+            references.extend(references::Collector::new(file.path).extract(
                 file.grammar,
                 file.content,
                 file.tree.as_ref(),
-            );
+            ));
             if let Some(tree) = &file.tree {
-                references.extend(calls::extract(
-                    &workspace,
-                    file.grammar,
-                    file.path,
-                    tree,
-                    file.content,
-                    &file.symbols,
-                    &references,
-                ));
+                let (calls, missing) =
+                    calls::extract(&workspace, file.grammar, file.path, tree, file.content, &file.symbols);
+                references.extend(calls);
+                unknown = missing;
             }
             sort_references(&mut references);
-            FileAnalysis {
-                path: file.path.into(),
-                language: file.grammar.into(),
-                symbols: file.symbols,
-                references,
-            }
-        })
-        .collect()
+        }
+        FileAnalysis {
+            path: file.path.into(),
+            language: file.grammar.into(),
+            symbols: file.symbols.clone(),
+            references,
+            unknown,
+        }
+    })
 }
 
 #[cfg(test)]

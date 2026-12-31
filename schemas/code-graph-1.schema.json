@@ -246,6 +246,13 @@
           "items": {
             "$ref": "#/$defs/reference"
           }
+        },
+        "unknown": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Names the file calls or includes that no file of the workspace defines: a later definition concerns it. Absent when empty."
         }
       }
     },
@@ -416,6 +423,22 @@
             "$ref": "#/$defs/path"
           }
         },
+        "weakLinks": {
+          "type": "array",
+          "description": "Kimono only, when any: the links that no sure edge makes (a name alone, several candidates). A link made by mentions alone is not listed.",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/path"
+          }
+        },
+        "weakBacklinks": {
+          "type": "array",
+          "description": "Kimono only, when any: the backlinks that no sure edge makes.",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/path"
+          }
+        },
         "broken": {
           "type": "array",
           "uniqueItems": true,
@@ -514,6 +537,14 @@
         },
         "limits": {
           "$ref": "#/$defs/graphLimits"
+        },
+        "leftOut": {
+          "type": "array",
+          "description": "Kimono only, when any: files out of the graph because their name holds the `#` of symbol ids.",
+          "uniqueItems": true,
+          "items": {
+            "type": "string"
+          }
         }
       }
     },

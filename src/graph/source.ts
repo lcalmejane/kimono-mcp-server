@@ -1,7 +1,10 @@
 import { readdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { excludedPath } from './rules.js';
-import type { FileAnalysis } from './types.js';
+import type { CodeSymbol, FileAnalysis } from './types.js';
+
+/** What a file defines, as other files see it. */
+export interface FileSymbols { path: string; symbols: readonly CodeSymbol[] }
 
 /**
  * Where the graph gets the analysis of a file. Lot K4 plugs the real one (worker `analyze`, lot K2); tests and
@@ -10,8 +13,11 @@ import type { FileAnalysis } from './types.js';
 export interface FileAnalysisSource {
   /** Analysis of one document; undefined when the file is gone or not analysable (it stays a plain target). */
   analyze(file: string): Promise<FileAnalysis | undefined>;
-  /** Several files at once (one worker call); optional, the graph falls back to `analyze`. */
-  analyzeMany?(files: readonly string[]): Promise<Map<string, FileAnalysis | undefined>>;
+  /**
+   * Several files at once (one worker call), with the symbols of the other files of the graph to resolve their calls.
+   * Optional: without it the graph falls back to `analyze`, whose result is then taken as independent of other files.
+   */
+  analyzeMany?(files: readonly string[], context: readonly FileSymbols[]): Promise<Map<string, FileAnalysis | undefined>>;
   /** Change marker of a file (hash, size+mtime…): an unchanged stamp skips the analysis. Optional. */
   stamp?(file: string): Promise<string | undefined>;
 }

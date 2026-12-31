@@ -23,10 +23,13 @@ const temporaryName = /(?:\.log|\.tmp|\.sw[po]|~)$/;
 
 /**
  * Paths the graph never indexes, reads, lists nor reports broken: hidden paths (tatami-views rule) and the Kimono
- * exclusions that apply to a path alone (secrets and credentials, `.env*`, temporary files). Ignore rules
- * (.gitignore, config `exclude`) are applied by the file listing (snapshot structure), not here.
+ * exclusions that apply to a path alone. A path with a `#` is out too: a node id could not tell it from a symbol.
+ * Ignore rules (.gitignore, config `exclude`) are applied by the file listing (snapshot structure), not here.
  */
-export function excludedPath(file: string): boolean {
+export function excludedPath(file: string): boolean { return file.includes('#') || unwatchedPath(file); }
+
+/** Hidden paths, secrets and credentials, `.env*` and temporary files: their changes interest neither the graph nor the search. */
+export function unwatchedPath(file: string): boolean {
   if (!file || hiddenPath(file) || isSensitiveKnowledgePath(file)) return true;
   return temporaryName.test(file.slice(file.lastIndexOf('/') + 1));
 }

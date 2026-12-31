@@ -323,6 +323,9 @@ struct Request {
     /// `analyze`: symbols of files analysed earlier, for calls into files outside the batch.
     #[serde(default)]
     context: Vec<analysis::ContextFile>,
+    /// `analyze`: the symbols alone, which need neither `files` nor `context`.
+    #[serde(rename = "symbolsOnly", default)]
+    symbols_only: bool,
 }
 
 #[derive(Clone, Deserialize, Serialize, PartialEq)]
@@ -1680,13 +1683,14 @@ fn execute_read(request: Request, engine: &Engine, runtime_info: serde_json::Val
     }))
 }
 
-/// `analyze`: one `code-graph/1` `fileAnalysis` per document (no model needed).
+/// `analyze`: one `code-graph/1` `fileAnalysis` per document (no model needed), except for a path that holds the `#` of
+/// the symbol ids: it is left out alone.
 fn analyze_documents(request: &Request) -> Result<serde_json::Value> {
     let valid = |path: &str| {
         !path.is_empty()
             && !path.starts_with('/')
             && !path.ends_with('/')
-            && !path.contains(['#', '\0'])
+            && !path.contains('\0')
             && path.split('/').all(|segment| !segment.is_empty() && segment != "." && segment != "..")
     };
     if let Some(path) = request
@@ -1701,9 +1705,16 @@ fn analyze_documents(request: &Request) -> Result<serde_json::Value> {
     let documents: Vec<analysis::Document> = request
         .documents
         .iter()
+        .filter(|document| !document.path.contains('#'))
         .map(|document| analysis::Document { path: &document.path, content: &document.content })
         .collect();
-    let analyses = analysis::analyze(&documents, request.files.as_deref(), &request.context);
+    let files: Option<Vec<String>> =
+        request.files.as_ref().map(|files| files.iter().filter(|path| !path.contains('#')).cloned().collect());
+    let analyses = if request.symbols_only {
+        analysis::define(&documents)
+    } else {
+        analysis::analyze(&documents, files.as_deref(), &request.context)
+    };
     Ok(serde_json::json!({ "analyses": analyses }))
 }
 

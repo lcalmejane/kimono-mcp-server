@@ -19,6 +19,9 @@
         "signature": "function run(path)"
       }
     ],
-    "references": []
+    "references": [],
+    "unknown": [
+      "String"
+    ]
   }
 }

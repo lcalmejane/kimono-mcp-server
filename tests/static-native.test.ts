@@ -9,6 +9,7 @@ import { EMBEDDING_CATALOGUE, modelDescriptor, modelDirectory, readEmbeddingSett
 import { shutdownSemanticWorkers } from '../src/semantic-worker.js';
 import { runtimeFor } from '../src/runtime-tools.js';
 import { snapshotsFor } from '../src/snapshots.js';
+import { nativeAnalyzer } from './native-env.js';
 
 const directories: string[] = [];
 afterEach(async () => {
@@ -16,12 +17,13 @@ afterEach(async () => {
   vi.unstubAllEnvs();
   await Promise.all(directories.splice(0).map(directory => rm(directory, { recursive: true, force: true })));
 });
-const native = process.env.KIMONO_SEMANTIC_BIN;
+const native = process.env.KIMONO_SEMANTIC_BIN ?? nativeAnalyzer;
 it.skipIf(!native)('indexes and searches two static models through the real persistent worker without ONNX', async () => {
   const parent = await mkdtemp(path.join(tmpdir(), 'kimono-static-native-'));
   directories.push(parent);
   const root = path.join(parent, 'corpus');
   await mkdir(root);
+  vi.stubEnv('KIMONO_SEMANTIC_BIN', native!);
   vi.stubEnv('KIMONO_CACHE_DIR', path.join(parent, 'cache'));
   vi.stubEnv('KIMONO_MODELS_DIR', path.join(parent, 'models'));
   vi.stubEnv('KIMONO_EMBEDDING_POLICY', 'auto-speed');

@@ -1,5 +1,5 @@
 // K4 (plan-kimono-code-graph §4.5): aikido_graph, code outline, snap=symbol, expand=graph, capabilities.
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { chmod, mkdir, mkdtemp, rm, symlink, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Ajv2020 } from 'ajv/dist/2020.js';
@@ -10,6 +10,7 @@ import { runtimeFor } from '../src/runtime-tools.js';
 import { backlinkLookup } from '../src/scoring.js';
 import { snapshotsFor } from '../src/snapshots.js';
 import { FAKE_ANALYZE, FILES } from './helpers/graph-fixture.js';
+import { nativeAnalyzer } from './native-env.js';
 
 const codeGraph = JSON.parse(readFileSync(path.resolve(import.meta.dirname, '../schemas/code-graph-1.schema.json'), 'utf8'));
 const ajv = new Ajv2020({ allErrors: true, strict: true, strictRequired: false, allowUnionTypes: true });
@@ -291,10 +292,9 @@ describe('code outline, signatures, snap and expand', () => {
 });
 
 // Real native analyze (KIMONO_SEMANTIC_BIN_REAL, e.g. semantic/target/release/kimono-semantic): end-to-end check.
-const realBinary = process.env.KIMONO_SEMANTIC_BIN_REAL;
-describe.skipIf(!realBinary || !existsSync(realBinary))('aikido_graph with the native analyze', () => {
+describe.skipIf(!nativeAnalyzer)('aikido_graph with the native analyze', () => {
   it('builds imports, calls with confidence and code outlines from real tree-sitter analyses', async () => {
-    vi.stubEnv('KIMONO_SEMANTIC_BIN', realBinary!);
+    vi.stubEnv('KIMONO_SEMANTIC_BIN', nativeAnalyzer!);
     await write('src/a.ts', "import { helper } from './b';\nexport function run() {\n  return helper(1) + local();\n}\nfunction local() {\n  return 2;\n}\n");
     await write('src/b.ts', 'export function helper(x: number): number {\n  return x;\n}\n');
     await knowledge.refresh();
