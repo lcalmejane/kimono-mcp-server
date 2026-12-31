@@ -39,7 +39,8 @@ export function testFile(file: string): boolean {
     || /(^|\/)test_[^/]+\.py$|_test\.(py|go|rb|rs)$|_spec\.rb$|Tests?\.(java|kt|cs|swift)$/.test(file);
 }
 
-export interface ImpactNode { id: string; depth: number; edge: EdgeType; weak?: true }
+/** `to`: beyond depth 1, the files of the level before that the node depends on. */
+export interface ImpactNode { id: string; depth: number; edge: EdgeType; weak?: true; to?: string[] }
 export interface ImpactTest { path: string; depth: number; weak?: true }
 export interface ImpactSeed { id: string; weak?: boolean }
 /** Dependents found without a resolved edge (users of a removed file or symbol): depth 1, from their raw references. */
@@ -53,10 +54,23 @@ export interface ImpactOptions {
 }
 export interface ImpactResult { nodes: ImpactNode[]; tests: ImpactTest[]; truncated: boolean }
 
+/** Programs (`module` symbols) around a symbol: running the program runs it, so their callers depend on it too. */
+function programsAround(graph: CodeGraph, id: string): string[] {
+  const programs: string[] = [];
+  let node = id.includes('#') ? graph.typedNode(id) : undefined;
+  while (node?.parent) {
+    node = graph.typedNode(`${fileOf(id)}#${node.parent}`);
+    if (node?.type === 'module') programs.push(node.id);
+  }
+  return programs;
+}
+
 /**
  * Bounded reverse closure: who depends on the seeds (files or symbols). Structural edges (`contains`, `defines`) are
- * not dependencies; a path through a name-only edge, or from a weak seed, is weak. Seeds and, for file seeds, their
- * own symbols are never reported. `tests`: test files among the dependents (sure first, then by depth).
+ * not dependencies; a path through a name-only edge, or from a weak seed, is weak. Seeds are never reported, and a file
+ * that is a seed or reached as a whole does not bring in its own symbols. At each level, files not reached yet come before
+ * further symbols of the others: `maxFiles` never hides a file behind symbols. `tests`: test files among the
+ * dependents (sure first, then by depth).
  */
 export function impactOf(graph: CodeGraph, seeds: readonly ImpactSeed[], options: ImpactOptions): ImpactResult {
   const reverse = reverseIndex(graph);
@@ -64,30 +78,42 @@ export function impactOf(graph: CodeGraph, seeds: readonly ImpactSeed[], options
   const seedFiles = new Set(seeds.filter(seed => !seed.id.includes('#')).map(seed => fileOf(seed.id)));
   const own = (source: string) => seedIds.has(source) || seedFiles.has(fileOf(source));
   const reached = new Map<string, ImpactNode>();
+  const files = new Set<string>();
   let truncated = false;
-  const visit = (source: string, level: number, edge: EdgeType, weak: boolean, next: Array<{ id: string; weak: boolean }>) => {
-    if (own(source)) return;
-    const seen = reached.get(source);
-    if (seen) { if (seen.weak && !weak && seen.depth === level) delete seen.weak; return; }
-    if (reached.size >= options.maxFiles) { truncated = true; return; }
-    reached.set(source, { id: source, depth: level, edge, ...(weak ? { weak: true as const } : {}) });
-    next.push({ id: source, weak });
-  };
   let frontier = seeds.map(seed => ({ id: seed.id, weak: !!seed.weak }));
   for (let level = 1; level <= options.depth && (frontier.length || level === 1) && !truncated; level++) {
-    const next: Array<{ id: string; weak: boolean }> = [];
+    const found: Array<{ source: string; edge: EdgeType; weak: boolean; to?: string }> = [];
     if (level === 1) for (const user of options.users ?? []) {
-      if (options.edges && !options.edges.has(user.edge)) continue;
-      visit(user.from, 1, user.edge, user.weak, next);
-      if (truncated) break;
+      if (!options.edges || options.edges.has(user.edge)) found.push({ source: user.from, edge: user.edge, weak: user.weak });
     }
     for (const item of frontier) {
-      if (truncated) break;
-      for (const edge of members(graph, item.id).flatMap(node => reverse.get(node) ?? [])) {
+      const whole = !item.id.includes('#');
+      for (const edge of [...members(graph, item.id), ...programsAround(graph, item.id)].flatMap(node => reverse.get(node) ?? [])) {
         if (edge.type === 'contains' || edge.type === 'defines' || (options.edges && !options.edges.has(edge.type))) continue;
-        visit(edge.from, level, edge.type, item.weak || !!edge.weak || edge.confidence === 'name', next);
-        if (truncated) break;
+        if (whole && fileOf(edge.from) === item.id) continue;
+        found.push({ source: edge.from, edge: edge.type, weak: item.weak || !!edge.weak || edge.confidence === 'name',
+          ...(level > 1 ? { to: fileOf(item.id) } : {}) });
       }
+    }
+    const first: typeof found = [], rest: typeof found = [];
+    for (const item of found) {
+      if (own(item.source)) continue;
+      const file = fileOf(item.source);
+      if (files.has(file)) rest.push(item); else { files.add(file); first.push(item); }
+    }
+    const next: typeof frontier = [];
+    for (const { source, edge, weak, to } of [...first, ...rest]) {
+      const seen = reached.get(source);
+      if (seen) {
+        if (seen.depth !== level) continue;
+        if (!weak) delete seen.weak;
+        if (to && to !== fileOf(source) && !seen.to?.includes(to)) (seen.to ??= []).push(to);
+        continue;
+      }
+      if (reached.size >= options.maxFiles) { truncated = true; continue; }
+      reached.set(source, { id: source, depth: level, edge, ...(weak ? { weak: true as const } : {}),
+        ...(to && to !== fileOf(source) ? { to: [to] } : {}) });
+      next.push({ id: source, weak });
     }
     frontier = next;
   }

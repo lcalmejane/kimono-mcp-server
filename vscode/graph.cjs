@@ -104,7 +104,8 @@ function impactResult(value) {
   if (!isRecord(result) || !Array.isArray(result.nodes)) throw new Error("Invalid Kimono impact result.");
   const nodes = result.nodes.filter(item => isRecord(item) && typeof item.id === "string")
     .map(item => ({ id: item.id, path: fileOf(item.id), ...(item.id.includes("#") ? { symbol: item.id.slice(item.id.indexOf("#") + 1) } : {}),
-      depth: integer(item.depth), edge: typeof item.edge === "string" ? item.edge : "", weak: item.weak === true }))
+      depth: integer(item.depth), edge: typeof item.edge === "string" ? item.edge : "", weak: item.weak === true,
+      ...(Array.isArray(item.to) ? { to: strings(item.to) } : {}) }))
     .sort((a, b) => a.depth - b.depth || Number(a.weak) - Number(b.weak) || a.id.localeCompare(b.id));
   const tests = Array.isArray(result.tests) ? result.tests.filter(item => isRecord(item) && typeof item.path === "string")
     .map(item => ({ path: item.path, depth: integer(item.depth), weak: item.weak === true })) : [];

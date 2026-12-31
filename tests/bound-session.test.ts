@@ -331,3 +331,22 @@ it('KIMONO_WORK_ROOT_TEMPLATE format is validated', () => {
   expect(workRootTemplate({ KIMONO_WORK_ROOT_TEMPLATE: '/workspaces/{principal}/.{project}.tasks' })).toBe('/workspaces/{principal}/.{project}.tasks');
   expect(workRootTemplate({})).toBeUndefined();
 });
+
+it('writes and checkpoints in the bound session without snapshotId, and asks for one elsewhere', async () => {
+  const { knowledge, tree } = await project();
+  const { connect } = await http(knowledge);
+  const opener = await connect({});
+  await opener.callTool({ name: 'aikido_snapshot', arguments: { operation: 'begin', session: 'task-1', workRoot: tree } });
+  const agent = await connect({ 'x-kimono-work-session': 'task-1' });
+  const snapshot = (client: Client, args: Record<string, unknown>) => client.callTool({ name: 'aikido_snapshot', arguments: args });
+  const changes = [{ path: 'src/new.ts', content: 'export const fresh = 1;\n' }];
+  expect(json(await snapshot(agent, { operation: 'write', changes })).conflicts).toEqual([]);
+  expect(await readFile(path.join(tree, 'src/new.ts'), 'utf8')).toContain('fresh');
+  expect((await snapshot(agent, { operation: 'checkpoint', message: 'new file' })).isError).toBeFalsy();
+  expect(git(tree, 'show', '--stat', '--format=%s', 'HEAD')).toContain('src/new.ts');
+  for (const args of [{ operation: 'write', changes }, { operation: 'checkpoint', message: 'x' }]) {
+    const refused = await snapshot(opener, args);
+    expect(refused.isError).toBe(true);
+    expect(message(refused)).toMatch(/snapshotId is required outside a bound work session/);
+  }
+});

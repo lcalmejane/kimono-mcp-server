@@ -22,9 +22,22 @@ const homeFiles = ['index.html', 'index.md'];
 const defaultFocusFiles = ['index.md', 'index.html'];
 const posix = path.posix;
 
+/** Other files named by the call candidates of an entry. */
+function calledPaths(file: string, entry: IndexedFile | undefined): Set<string> {
+  const paths = new Set<string>();
+  for (const call of entry?.calls ?? []) for (const candidate of call.to) {
+    const hash = candidate.indexOf('#');
+    if (hash > 0) paths.add(candidate.slice(0, hash));
+  }
+  paths.delete(file);
+  return paths;
+}
+
 export class LinkIndex {
   private readonly entries = new Map<string, IndexedFile>();
   private readonly incoming = new Map<string, Set<string>>();
+  /** File named by a call candidate (`path#name`) → the files that hold such a call. */
+  private readonly callers = new Map<string, Set<string>>();
   private readonly directories = new Set<string>(['']);
 
   /** `isDocument`: files that get a card and enter `query` (rules/links.json `documents`). */
@@ -41,6 +54,8 @@ export class LinkIndex {
   linksOf(file: string): string[] { return [...new Set((this.entries.get(file)?.refs ?? []).flatMap(ref => ref.to))]; }
   /** Files having `target` among their candidates. */
   sourcesOf(target: string): string[] { return [...this.incoming.get(target) ?? []]; }
+  /** Files with a call whose candidates name a symbol of `target` (whether it wins is for the caller to resolve). */
+  callersOf(target: string): string[] { return [...this.callers.get(target) ?? []]; }
 
   /** Copy for a derived graph (overlay, work view): later changes never reach this index. */
   clone(): LinkIndex {
@@ -48,6 +63,7 @@ export class LinkIndex {
     for (const directory of this.directories) copy.directories.add(directory);
     for (const [file, entry] of this.entries) copy.entries.set(file, entry);
     for (const [target, sources] of this.incoming) copy.incoming.set(target, new Set(sources));
+    for (const [target, sources] of this.callers) copy.callers.set(target, new Set(sources));
     return copy;
   }
 
@@ -98,23 +114,27 @@ export class LinkIndex {
   }
 
   private unlink(file: string, entry: IndexedFile | undefined) {
-    for (const ref of entry?.refs ?? []) for (const target of ref.to) {
-      const sources = this.incoming.get(target);
-      if (!sources) continue;
+    const drop = (index: Map<string, Set<string>>, target: string) => {
+      const sources = index.get(target);
+      if (!sources) return;
       sources.delete(file);
-      if (!sources.size) this.incoming.delete(target);
-    }
+      if (!sources.size) index.delete(target);
+    };
+    for (const ref of entry?.refs ?? []) for (const target of ref.to) drop(this.incoming, target);
+    for (const target of calledPaths(file, entry)) drop(this.callers, target);
   }
 
   private set(file: string, entry: IndexedFile) {
     this.unlink(file, this.entries.get(file));
     this.entries.set(file, entry);
     // Every candidate is indexed: a file created later gets its backlinks without reading the sources again.
-    for (const ref of entry.refs) for (const target of ref.to) {
-      let sources = this.incoming.get(target);
-      if (!sources) this.incoming.set(target, sources = new Set());
+    const add = (index: Map<string, Set<string>>, target: string) => {
+      let sources = index.get(target);
+      if (!sources) index.set(target, sources = new Set());
       sources.add(file);
-    }
+    };
+    for (const ref of entry.refs) for (const target of ref.to) add(this.incoming, target);
+    for (const target of calledPaths(file, entry)) add(this.callers, target);
   }
 
   /** A link to a directory means its home page (index.html, then index.md); a directory without one is not broken. */
@@ -166,9 +186,9 @@ export class LinkIndex {
 
   /**
    * Sub-graph centred on `focus`: BFS upstream (backlinks, negative rank) and downstream (links, positive rank),
-   * radius `depth`, cap `maxFiles`; the nearest neighbours are kept first.
+   * radius `depth`, cap `maxFiles`; the nearest neighbours are kept first. `nodeOf`: what a file is linked to.
    */
-  focus(focus: string, limits: FocusLimits = defaultFocusLimits): FocusResult {
+  focus(focus: string, limits: FocusLimits = defaultFocusLimits, nodeOf = (file: string) => this.node(file)): FocusResult {
     const pivot = trimSlashes(focus);
     if (!this.entries.has(pivot)) return { focus: pivot, nodes: [], truncated: false, limits };
     const ranks = new Map<string, number>([[pivot, 0]]);
@@ -177,7 +197,7 @@ export class LinkIndex {
     while (frontier.length) {
       const current = frontier.shift()!;
       if (Math.abs(current.rank) >= limits.depth) continue;
-      const node = this.node(current.path);
+      const node = nodeOf(current.path);
       const neighbours = current.rank <= 0 ? node.backlinks.map(p => ({ path: p, rank: current.rank - 1 })) : [];
       if (current.rank >= 0) neighbours.push(...node.links.map(p => ({ path: p, rank: current.rank + 1 })));
       for (const next of neighbours) {
@@ -187,7 +207,7 @@ export class LinkIndex {
         frontier.push(next);
       }
     }
-    const nodes = [...ranks].map(([p, rank]) => ({ ...this.node(p), rank }))
+    const nodes = [...ranks].map(([p, rank]) => ({ ...nodeOf(p), rank }))
       .sort((a, b) => a.rank - b.rank || a.path.localeCompare(b.path));
     return { focus: pivot, nodes, truncated, limits };
   }
@@ -218,7 +238,7 @@ export class LinkIndex {
   }
 
   /** Documents under `root` (bounded depth), with links and backlinks, even outside `root`. */
-  query(root: string, limits: GraphLimits = defaultLimits): GraphResult {
+  query(root: string, limits: GraphLimits = defaultLimits, nodeOf = (file: string) => this.node(file)): GraphResult {
     const base = trimSlashes(root);
     const depthOf = (file: string) => posix.relative(base || '.', posix.dirname(file)).split('/').filter(p => p && p !== '.').length;
     const files = this.files();
@@ -232,7 +252,7 @@ export class LinkIndex {
     return {
       root: base,
       directories,
-      nodes: inScope.slice(0, limits.maxFiles).map(file => this.node(file)),
+      nodes: inScope.slice(0, limits.maxFiles).map(file => nodeOf(file)),
       truncated: inScope.length > limits.maxFiles,
       limits,
     };

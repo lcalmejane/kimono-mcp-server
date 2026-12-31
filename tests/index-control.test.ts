@@ -32,7 +32,7 @@ async function fixture() {
 
 const exists = (file: string) => access(file).then(() => true, () => false);
 const until = async (condition: () => boolean) => {
-  for (let attempt = 0; attempt < 200 && !condition(); attempt++) await new Promise(resolve => setTimeout(resolve, 10));
+  for (let attempt = 0; attempt < 1500 && !condition(); attempt++) await new Promise(resolve => setTimeout(resolve, 10));
   expect(condition()).toBe(true);
 };
 

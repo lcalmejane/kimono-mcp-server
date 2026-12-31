@@ -71,9 +71,28 @@ export class CodeGraph {
 
   // ---- tatami-views forms (aikido_graph tree, links, backlinks, broken, focus, find) ----
 
+  /** Links and backlinks by reference only (the code-graph/1 contract shared with tatami-views). */
   node(file: string): GraphNode { return this.index.node(trimSlashes(file)); }
-  tree(root = '', limits: GraphLimits = defaultLimits): GraphResult { return this.index.query(root, limits); }
-  focus(pivot: string, limits: FocusLimits = defaultFocusLimits): FocusResult { return this.index.focus(pivot, limits); }
+  /**
+   * Same, where a sure call to another file also counts as a link: a job step and the program it runs, or two programs,
+   * have no import between them.
+   */
+  linked(file: string): GraphNode {
+    const clean = trimSlashes(file);
+    const node = this.index.node(clean);
+    const called = this.calledFiles(clean, new Set(node.links));
+    const known = new Set(node.backlinks);
+    const callers = this.index.callersOf(clean).filter(source => !known.has(source) && this.calledFiles(source).has(clean));
+    return { ...node, ...(called.size ? { links: [...node.links, ...called].sort() } : {}),
+      ...(callers.length ? { backlinks: [...node.backlinks, ...callers].sort() } : {}) };
+  }
+  /** `calls`: nodes as `linked` gives them. */
+  tree(root = '', limits: GraphLimits = defaultLimits, calls = false): GraphResult {
+    return this.index.query(root, limits, calls ? file => this.linked(file) : undefined);
+  }
+  focus(pivot: string, limits: FocusLimits = defaultFocusLimits, calls = false): FocusResult {
+    return this.index.focus(pivot, limits, calls ? file => this.linked(file) : undefined);
+  }
   defaultFocus(root = ''): string | undefined { return this.index.defaultFocus(root); }
   find(query: string, limit = 20): SearchEntry[] { return this.index.search(query, limit); }
   /** Files that have at least one broken reference, sorted, with those references. */
@@ -301,6 +320,20 @@ export class CodeGraph {
       if (global.length === 1) return global[0];
     }
     return undefined;
+  }
+
+  /** Other files that the sure calls of a file reach, those of `known` left out. */
+  private calledFiles(file: string, known: ReadonlySet<string> = new Set()): Set<string> {
+    const found = new Set<string>();
+    for (const call of this.index.entry(file)?.calls ?? []) {
+      if (call.weak || call.confidence === 'name') continue;
+      const candidates = call.to.map(candidate => candidate.slice(0, Math.max(0, candidate.indexOf('#'))));
+      if (!candidates.some(target => target && target !== file && !known.has(target) && !found.has(target))) continue;
+      const target = this.resolveCall(file, call);
+      const reached = target?.slice(0, target.indexOf('#'));
+      if (reached && reached !== file && !known.has(reached)) found.add(reached);
+    }
+    return found;
   }
 
   private symbolsNamed(name: string): string[] {

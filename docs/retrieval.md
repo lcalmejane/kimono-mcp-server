@@ -70,7 +70,8 @@ session).
 An orchestrator (the Tatami Core Agent) opens the work session of a task on the
 server side, with `aikido_snapshot {"operation":"begin","session":"<taskId>","workRoot":"<worktree>"}`,
 then gives each agent's MCP connection the `x-kimono-work-session: <taskId>`
-header. Agents then call neither `begin` nor `end` and omit `snapshotId`. The
+header. Agents then call neither `begin` nor `end` and omit `snapshotId`, also to
+`write` and `checkpoint` (outside a bound session, these two require it). The
 header accepts `^[\w.:-]{1,128}$`; any other value gives HTTP 400. A label that is
 not open gives a tool error.
 
@@ -366,11 +367,18 @@ hidden, secret and ignored files are never nodes, links or backlinks.
 | `links` | `path`: file, `dir/` or `file#Symbol` | `{path, edges, truncated}`: typed outgoing edges |
 | `backlinks` | `path` | `{path, edges, truncated}`: typed incoming edges (a file includes its symbols) |
 | `broken` | `path` (folder) | `{root, nodes, excluded?, truncated}`: files with broken references; `excluded` lists files whose only unresolved links point to excluded targets |
-| `impact` | `path`, `depth`, `maxFiles`; `since` | `{target, nodes:[{id,depth,edge,weak?}], tests:[{path,depth,weak?}], sure, truncated, limits}`: who depends on it, and the test files reached |
+| `impact` | `path`, `depth`, `maxFiles`; `since` | `{target, nodes:[{id,depth,edge,weak?,to?}], tests:[{path,depth,weak?}], sure, truncated, limits}`: who depends on it, and the test files reached |
 | `orphans` | `path` (folder), `type`, `maxFiles` | `{root, nodes, total, truncated, limits}`: document files nothing references, entry points excepted |
 | `cycles` | `path` (folder), `edge` (default `imports`), `maxFiles` | `{root, cycles:[{size,files,path}], total, truncated, limits}`: dependency cycles between files |
 | `concept` | `query` (glossary term) | concepts, ranked symbols and files that implement it |
 | `vocabulary` | `query` (filter on the name and aliases), `maxFiles` (100 a page), `offset` | `{concepts:[{id,term,aliases,definition,parents,seeAlso,path,line}], total, offset, next?, sources}`: the project vocabulary, page by page, without building the code graph |
+
+In `tree` and `focus`, a sure call to another file counts as a link: the job of a
+COBOL program appears next to it, although nothing is imported between them. In
+`impact`, `to` gives, beyond level 1, the files of the level before that the node
+depends on. A file reached as a whole is listed once, without its own symbols; the
+callers of a program depend on its paragraphs too; and when `maxFiles` is short,
+new files come before further symbols of the same file.
 
 Limits are capped at depth 2 and 100 files (`focus`: 50); larger values are
 capped, not refused. `type` keeps nodes of an ontology type and its subtypes

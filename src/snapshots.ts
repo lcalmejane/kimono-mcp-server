@@ -606,6 +606,14 @@ export class SnapshotManager {
     return owned.reduce((latest, item) => item.lastUsed > latest.lastUsed ? item : latest).id;
   }
 
+  /** Session that a write or a checkpoint goes to: the explicit id, else the bound work session. */
+  targetSession(explicit?: string): string {
+    if (explicit !== undefined) return explicit;
+    const label = currentRequestContext().workSession;
+    if (label === undefined) throw new Error('snapshotId is required outside a bound work session');
+    return this.boundSession(label);
+  }
+
   /** True when the label names an open session that the caller does not own (transport-level 403). */
   isForeignSession(label: string): boolean {
     const owner = currentIdentity();

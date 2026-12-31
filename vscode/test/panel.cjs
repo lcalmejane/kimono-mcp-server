@@ -534,5 +534,21 @@ test("graph maps: focus neighbourhood with reciprocal and broken targets, impact
   assert.deepEqual(impact.layers.map(layer => layer.nodes.map(item => `${item.path}${item.test ? "*" : ""}${item.weak ? "~" : ""}`)),
     [["src/c.ts"], ["tests/a.test.ts*", "src/b.ts"], ["src/a.ts"]]);
   assert.deepEqual(impact.edges.map(edge => [edge.from, edge.kind]), [["file:tests/a.test.ts", "link"], ["file:src/b.ts", "link"]]);
+  // Two levels: each deeper file points at those it depends on, which come first; a folded one is reached through « more ».
+  const programs = Array.from({ length: 12 }, (_, index) => `cbl/P${String(index).padStart(2, "0")}.cbl`);
+  const jobs = view.impactMap({ target: "cpy/ACCT.cpy", tests: [], nodes: [...programs.map(path => ({ id: path, path, depth: 1 })),
+    { id: "jcl/J1.jcl#J1", path: "jcl/J1.jcl", depth: 2, to: [programs[0], programs[1]] }, { id: "jcl/J1.jcl#S", path: "jcl/J1.jcl", depth: 2, to: [programs[1]] },
+    { id: "jcl/J2.jcl#J2", path: "jcl/J2.jcl", depth: 2, weak: true, to: [programs[11]] }] });
+  assert.deepEqual(jobs.edges.filter(edge => edge.from.startsWith("file:jcl/")), [
+    { from: "file:jcl/J1.jcl", to: `file:${programs[0]}`, kind: "link" }, { from: "file:jcl/J1.jcl", to: `file:${programs[1]}`, kind: "link" },
+    { from: "file:jcl/J2.jcl", to: `file:${programs[11]}`, kind: "weak" }]);
+  assert.equal(view.layoutMap(jobs, 900).edges.length, jobs.edges.length);
+  const folded = view.impactMap({ target: "cpy/ACCT.cpy", tests: [], nodes: [...programs.map(path => ({ id: path, path, depth: 1 })),
+    ...programs.map((path, index) => ({ id: `jcl/J${11 - index}.jcl`, path: `jcl/J${11 - index}.jcl`, depth: 2, to: [path] }))] });
+  assert.equal(folded.edges.find(edge => edge.from === "file:jcl/J11.jcl").to, `file:${programs[0]}`);
+  assert.deepEqual(folded.layers[0].nodes.slice(0, 3).map(item => item.path), ["jcl/J11.jcl", "jcl/J10.jcl", "jcl/J9.jcl"]);
+  const crowded = view.impactMap({ target: "cpy/ACCT.cpy", tests: [], nodes: [...programs.map(path => ({ id: path, path, depth: 1 })), { id: "all.jcl", path: "all.jcl", depth: 2, to: programs }] });
+  assert.equal(crowded.edges.filter(edge => edge.from === "file:all.jcl" && edge.to === "more:d1").length, 1);
+  assert.deepEqual(jobs.layers[1].nodes.slice(0, 4).map(item => item.path), [programs[0], programs[1], programs[11], programs[2]]);
   assert.equal(view.impactMap({ target: "a.ts", nodes: [], tests: [] }), undefined);
 });

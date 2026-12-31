@@ -102,7 +102,7 @@ test("impact, broken, orphans, cycles and concept are shaped for the panel, conc
     impact: { target: "src/a.ts", since: "HEAD~1", revision: "abc", snapshotId: "s1",
       changes: { files: { added: [], removed: ["x.ts"], modified: ["src/a.ts"] }, symbols: { added: ["src/a.ts#f"], removed: [], modified: [] },
         edges: { added: [{ from: "src/b.ts", to: "src/a.ts", type: "imports" }], removed: [] }, truncated: false },
-      nodes: [{ id: "src/c.ts", depth: 2, edge: "imports" }, { id: "src/b.ts#run", depth: 1, edge: "calls", weak: true }, { id: 4 }],
+      nodes: [{ id: "src/c.ts", depth: 2, edge: "imports", to: ["src/b.ts", 7] }, { id: "src/b.ts#run", depth: 1, edge: "calls", weak: true }, { id: 4 }],
       tests: [{ path: "tests/a.test.ts", depth: 1 }], sure: 1, truncated: false, limits: { depth: 2, maxFiles: 50 } },
     broken: { root: "", nodes: [{ path: "docs/g.md", broken: ["docs/x.md"], excluded: [{ path: ".env", reason: "hidden" }, { path: "y", reason: "odd" }] }],
       excluded: [{ path: "docs/h.md", excluded: [{ path: "build/a.md", reason: "ignored" }] }], truncated: true },
@@ -121,6 +121,7 @@ test("impact, broken, orphans, cycles and concept are shaped for the panel, conc
   const impact = await runGraph(client, { operation: "impact", path: "src/a.ts", since: "HEAD~1" });
   assert.deepEqual(client.calls[1].args, { operation: "impact", snapshotId: "s1", path: "src/a.ts", depth: 2, maxFiles: 50, since: "HEAD~1" });
   assert.deepEqual(impact.nodes.map(item => [item.path, item.symbol ?? "", item.depth, item.weak]), [["src/b.ts", "run", 1, true], ["src/c.ts", "", 2, false]]);
+  assert.deepEqual(impact.nodes.map(item => item.to), [undefined, ["src/b.ts"]]);
   assert.deepEqual(impact.tests, [{ path: "tests/a.test.ts", depth: 1, weak: false }]);
   assert.deepEqual(impact.changes.edges.added, ["src/b.ts → src/a.ts (imports)"]);
   assert.equal(impact.revision, "abc");

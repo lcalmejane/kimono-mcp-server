@@ -71,7 +71,7 @@ describe('impact (B2)', () => {
     const impact = await graph({ operation: 'impact', path: 'src/b.ts#helper' });
     expect(impact.target).toBe('src/b.ts#helper');
     expect(impact.nodes).toEqual(expect.arrayContaining([
-      { id: 'src/a.ts#run', depth: 1, edge: 'calls' }, { id: 'tests/a.test.ts#t', depth: 2, edge: 'calls' }]));
+      { id: 'src/a.ts#run', depth: 1, edge: 'calls' }, { id: 'tests/a.test.ts#t', depth: 2, edge: 'calls', to: ['src/a.ts'] }]));
     expect(impact.tests).toEqual([{ path: 'tests/a.test.ts', depth: 2 }]);
     expect(impact.limits).toEqual({ depth: 2, maxFiles: 100 });
     expect((await graph({ operation: 'impact', path: 'src/b.ts#helper', depth: 1 })).tests).toEqual([]);

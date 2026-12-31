@@ -76,7 +76,7 @@
       impactTests: "Tests reached", impactTestsHint: "what to run after the change", impactNoTests: "No test file reached.",
       impactDependents: "Dependents", impactDependentsHint: "files and symbols that depend on the target",
       impactWeak: "weak (name match)", impactVia: "via {edge}", impactMapLabel: "Impact map of {path}",
-      impactMapLegend: "Columns: dependency level · dashed: weak dependency · accent border: test file.",
+      impactMapLegend: "Columns: dependency level · arrow: depends on · dashed: weak dependency · accent border: test file.",
       brokenTitle: "Broken links under {root}", brokenSummary: "Files with broken links: {count}", brokenMissing: "missing: {list}", brokenExcluded: "excluded: {list}",
       brokenExcludedOnly: "Files whose unresolved links all point to excluded targets ({count})", brokenNone: "No broken link.",
       orphansTitle: "Orphan files under {root} ({total})", orphansHint: "Documents that nothing references; entry points, tests and configuration files are not counted.", orphansNone: "No orphan file.",
@@ -157,7 +157,7 @@
       impactTests: "Tests atteints", impactTestsHint: "à lancer après la modification", impactNoTests: "Aucun fichier de test atteint.",
       impactDependents: "Dépendants", impactDependentsHint: "fichiers et symboles qui dépendent de la cible",
       impactWeak: "faible (correspondance de nom)", impactVia: "via {edge}", impactMapLabel: "Carte d'impact de {path}",
-      impactMapLegend: "Colonnes : niveau de dépendance · pointillé : dépendance faible · bordure accentuée : fichier de test.",
+      impactMapLegend: "Colonnes : niveau de dépendance · flèche : dépend de · pointillé : dépendance faible · bordure accentuée : fichier de test.",
       brokenTitle: "Liens cassés sous {root}", brokenSummary: "Fichiers avec des liens cassés : {count}", brokenMissing: "absents : {list}", brokenExcluded: "exclues : {list}",
       brokenExcludedOnly: "Fichiers dont les liens non résolus visent tous des cibles exclues ({count})", brokenNone: "Aucun lien cassé.",
       orphansTitle: "Fichiers orphelins sous {root} ({total})", orphansHint: "Documents que rien ne référence ; points d'entrée, tests et fichiers de configuration exceptés.", orphansNone: "Aucun fichier orphelin.",
@@ -1003,7 +1003,8 @@
         const list = node("ul", undefined, dependents);
         for (const item of value.nodes) {
           const row = graphFile(list, item.path, [item.symbol ? `#${item.symbol}` : "", t("graphLevel", { rank: item.depth }),
-            item.edge ? t("impactVia", { edge: item.edge }) : "", item.weak ? t("impactWeak") : ""].filter(Boolean).join(" · "));
+            item.edge ? t("impactVia", { edge: item.edge }) : "", item.to?.length ? `→ ${item.to.map(path => path.split("/").pop()).join(", ")}` : "",
+            item.weak ? t("impactWeak") : ""].filter(Boolean).join(" · "));
           if (item.weak) row.classList.add("kv-weak");
         }
       }
@@ -1160,7 +1161,10 @@
     return { layers: [{ heading: texts.heading("graphIncoming"), nodes: left }, { heading: "", nodes: [centre] },
       { heading: texts.heading("graphOutgoing"), nodes: right }], edges, legend: "graphMapLegend" };
   }
-  /** Impact result → files by dependency level (deepest first), then the target; edges from level 1 to the target. */
+  /**
+   * Impact result → files by dependency level (deepest first), then the target. Level 1 points at the target, a deeper
+   * file at those it depends on (`to`); a file folded in « more » is reached through that node.
+   */
   function impactMap(value, texts = defaultMapTexts) {
     if (!value?.target) return undefined;
     const target = value.target.split("#")[0];
@@ -1169,21 +1173,35 @@
     for (const item of [...(value.nodes ?? []), ...(value.tests ?? []).map(test => ({ path: test.path, depth: test.depth, weak: test.weak }))]) {
       if (!item.path || item.path === target) continue;
       const known = files.get(item.path);
-      if (!known) files.set(item.path, { path: item.path, depth: item.depth, weak: item.weak === true });
+      if (!known) files.set(item.path, { path: item.path, depth: item.depth, weak: item.weak === true, to: new Set(item.to ?? []) });
       else {
-        if (item.depth < known.depth) known.depth = item.depth;
+        if (item.depth < known.depth) { known.depth = item.depth; known.to = new Set(item.to ?? []); }
+        else if (item.depth === known.depth) for (const path of item.to ?? []) known.to.add(path);
         known.weak = known.weak && item.weak === true;
       }
     }
     if (!files.size) return undefined;
     const depths = [...new Set([...files.values()].map(item => item.depth))].sort((a, b) => b - a);
+    // Nearest level first: test files, then those a deeper file depends on (kept out of « more »), each level facing the one it points at.
+    const pointed = new Set([...files.values()].flatMap(item => [...item.to]));
+    const position = new Map();
+    const facing = item => Math.min(...[...item.to].map(path => position.get(path) ?? Infinity));
+    const sorted = new Map([...depths].reverse().map(depth => {
+      const level = [...files.values()].filter(item => item.depth === depth).sort((a, b) => Number(tests.has(b.path)) - Number(tests.has(a.path))
+        || Number(pointed.has(b.path)) - Number(pointed.has(a.path)) || facing(a) - facing(b) || a.path.localeCompare(b.path));
+      level.forEach((item, index) => position.set(item.path, index));
+      return [depth, level];
+    }));
     const layers = depths.map(depth => ({ heading: texts.heading(`level:${depth}`), depth,
-      nodes: capped([...files.values()].filter(item => item.depth === depth).sort((a, b) => Number(tests.has(b.path)) - Number(tests.has(a.path)) || a.path.localeCompare(b.path))
-        .map(item => ({ id: `file:${item.path}`, path: item.path, kind: "file", weak: item.weak, test: tests.has(item.path), clickable: true })), texts, `d${depth}`) }));
+      nodes: capped(sorted.get(depth).map(item => ({ id: `file:${item.path}`, path: item.path, kind: "file", weak: item.weak, test: tests.has(item.path), clickable: true })), texts, `d${depth}`) }));
     const centre = { id: `pivot:${target}`, path: target, kind: "pivot", clickable: false };
-    const nearest = layers.at(-1);
-    const edges = nearest.depth === Math.min(...depths) ? nearest.nodes.filter(item => item.kind !== "more")
-      .map(item => ({ from: item.id, to: centre.id, kind: item.weak ? "weak" : "link" })) : [];
+    const nearest = Math.min(...depths);
+    const drawn = new Map(layers.flatMap(layer => layer.nodes.filter(item => item.kind !== "more").map(item => [item.path, item.id])));
+    const placeOf = path => path === target ? centre.id : drawn.get(path) ?? (files.has(path) ? `more:d${files.get(path).depth}` : undefined);
+    const edges = layers.flatMap(layer => layer.nodes.filter(item => item.kind !== "more").flatMap(item => {
+      const ends = layer.depth === nearest ? [centre.id] : [...new Set([...files.get(item.path).to].map(placeOf))].filter(Boolean);
+      return ends.map(to => ({ from: item.id, to, kind: item.weak ? "weak" : "link" }));
+    }));
     return { layers: [...layers, { heading: "", nodes: [centre] }], edges, legend: "impactMapLegend" };
   }
   // Fits a path in `chars` characters, keeping its end (the file name).

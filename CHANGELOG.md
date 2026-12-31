@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.14.2 - 2026-12-31
+
+- File graph: `focus` and `tree` also show the files linked by a call alone. Centring on a COBOL program now shows the
+  job that runs it, as `impact` already did.
+- Impact: a copybook used by many programs no longer hides jobs behind the paragraphs of these programs. A file reached
+  as a whole is listed once, and a short `maxFiles` goes to new files first. The job that runs a program is also found
+  from a sub-program called in one of its paragraphs.
+- Impact: beyond level 1, each node names in `to` the files it depends on. The map draws these arrows, in the VS Code
+  extension and in Tatami: each job faces the program it runs, and these programs come first in
+  their column. The list below names them too.
+- Work sessions: `write` and `checkpoint` no longer need `snapshotId` in a bound session.
+
 ## 0.14.1 - 2026-12-31
 
 - Work sessions: `write` refuses to change or delete an existing file without `base`, instead of overwriting what

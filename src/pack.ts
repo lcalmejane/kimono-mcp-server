@@ -170,7 +170,7 @@ export async function pack(input: Record<string, unknown>, context: PackContext)
   const neighbors: Record<string, { links?: string[]; backlinks?: string[] }> = {};
   for (const file of new Set(items.map(item => item.path))) {
     if (!graph.has(file)) continue;
-    const node = graph.node(file);
+    const node = graph.linked(file);
     const links = node.links.filter(item => item !== file).slice(0, PACK_NEIGHBORS);
     const backlinks = node.backlinks.filter(item => item !== file).slice(0, PACK_NEIGHBORS);
     if (links.length || backlinks.length) neighbors[file] = { ...(links.length ? { links } : {}), ...(backlinks.length ? { backlinks } : {}) };

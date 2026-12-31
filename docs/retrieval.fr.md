@@ -74,7 +74,8 @@ Un orchestrateur (le Core Agent de Tatami) ouvre la session de travail d'une
 tâche côté serveur, avec `aikido_snapshot {"operation":"begin","session":"<taskId>","workRoot":"<worktree>"}`,
 puis donne à la connexion MCP de chaque agent l'en-tête
 `x-kimono-work-session: <taskId>`. Les agents n'appellent alors ni `begin` ni
-`end` et omettent `snapshotId`. L'en-tête accepte `^[\w.:-]{1,128}$` ; toute
+`end` et omettent `snapshotId`, y compris pour `write` et `checkpoint` (hors d'une
+session liée, ces deux-là l'exigent). L'en-tête accepte `^[\w.:-]{1,128}$` ; toute
 autre valeur donne HTTP 400. Un label non ouvert donne une erreur d'outil.
 
 En stdio, où un pont ne peut pas envoyer d'en-têtes HTTP, Kimono lit
@@ -391,11 +392,19 @@ liens ni des rétroliens.
 | `links` | `path` : fichier, `dossier/` ou `fichier#Symbole` | `{path, edges, truncated}` : arêtes sortantes typées |
 | `backlinks` | `path` | `{path, edges, truncated}` : arêtes entrantes typées (un fichier inclut ses symboles) |
 | `broken` | `path` (dossier) | `{root, nodes, excluded?, truncated}` : fichiers aux références cassées ; `excluded` liste les fichiers dont les seuls liens non résolus visent des cibles exclues |
-| `impact` | `path`, `depth`, `maxFiles` ; `since` | `{target, nodes:[{id,depth,edge,weak?}], tests:[{path,depth,weak?}], sure, truncated, limits}` : qui en dépend, et les fichiers de test atteints |
+| `impact` | `path`, `depth`, `maxFiles` ; `since` | `{target, nodes:[{id,depth,edge,weak?,to?}], tests:[{path,depth,weak?}], sure, truncated, limits}` : qui en dépend, et les fichiers de test atteints |
 | `orphans` | `path` (dossier), `type`, `maxFiles` | `{root, nodes, total, truncated, limits}` : documents que rien ne référence, points d'entrée exceptés |
 | `cycles` | `path` (dossier), `edge` (défaut `imports`), `maxFiles` | `{root, cycles:[{size,files,path}], total, truncated, limits}` : cycles de dépendances entre fichiers |
 | `concept` | `query` (terme du glossaire) | concepts, symboles et fichiers classés qui l'implémentent |
 | `vocabulary` | `query` (filtre sur le nom et les alias), `maxFiles` (100 par page), `offset` | `{concepts:[{id,term,aliases,definition,parents,seeAlso,path,line}], total, offset, next?, sources}` : le vocabulaire du projet, page par page, sans construire le graphe du code |
+
+Dans `tree` et `focus`, un appel sûr vers un autre fichier compte comme un lien : le
+job d'un programme COBOL apparaît à côté de lui, alors que rien n'est importé entre
+eux. Dans `impact`, `to` donne, au-delà du niveau 1, les fichiers du niveau précédent
+dont le nœud dépend. Un fichier atteint en entier est listé une fois, sans ses propres
+symboles ; ceux qui appellent un programme dépendent aussi de ses paragraphes ; et
+quand `maxFiles` est court, les nouveaux fichiers passent avant d'autres symboles du
+même fichier.
 
 Les limites sont plafonnées à une profondeur de 2 et 100 fichiers (`focus` : 50) ;
 une valeur plus grande est ramenée au plafond, pas refusée. `type` garde les nœuds

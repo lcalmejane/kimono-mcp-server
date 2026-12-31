@@ -289,7 +289,7 @@ export class GraphTools {
       neighbors: async (file, limit) => {
         const graph = await this.graphFor(snapshot);
         if (!graph.has(file)) return [];
-        const node = graph.node(file);
+        const node = graph.linked(file);
         return [...new Set([...node.links, ...node.backlinks])].filter(item => item !== file).slice(0, limit);
       },
     };
@@ -358,8 +358,8 @@ export class GraphTools {
 
     if (operation === 'tree' || operation === 'focus') {
       const result = operation === 'tree'
-        ? graph.tree(target ?? '', clampLimits({ depth, maxFiles }, defaultLimits))
-        : graph.focus(focusPivot(graph, target), clampLimits({ depth, maxFiles }, defaultFocusLimits));
+        ? graph.tree(target ?? '', clampLimits({ depth, maxFiles }, defaultLimits), true)
+        : graph.focus(focusPivot(graph, target), clampLimits({ depth, maxFiles }, defaultFocusLimits), true);
       // A pivot absent from the corpus: say so and offer files with a close name instead of an empty sub-graph.
       if (operation === 'focus' && !result.nodes.length) {
         const name = ('focus' in result ? result.focus : '').split('/').pop() ?? '';

@@ -107,7 +107,7 @@ export const RUNTIME_TOOLS: Tool[] = [
       type: 'object', additionalProperties: false, required: ['operation'],
       properties: {
         operation: { type: 'string', enum: ['begin', 'end', ...WORK_SESSION_OPERATIONS] },
-        snapshotId: { type: 'string', description: 'end: from begin.' },
+        snapshotId: { type: 'string', description: 'end: from begin; bound: omit.' },
         paths: { anyOf: [{ type: 'string', minLength: 1 }, { type: 'array', minItems: 1, maxItems: 256, items: { type: 'string', minLength: 1 } }],
           description: 'begin: ROOT subtrees, no globs.' },
         owner: { type: 'string', description: 'begin: merge this user overlay.' },
@@ -415,10 +415,10 @@ class RuntimeTools {
         if (input.paths !== undefined || input.workRoot !== undefined) throw new Error('end does not accept paths or workRoot');
         return JSON.stringify(await manager.end(text(input, 'snapshotId', true)!));
       }
-      if (operation === 'write') return JSON.stringify(await manager.write(text(input, 'snapshotId', true)!, input.changes as never));
+      if (operation === 'write') return JSON.stringify(await manager.write(manager.targetSession(text(input, 'snapshotId')), input.changes as never));
       if (operation === 'status') return JSON.stringify(manager.status());
       if (operation === 'close') return JSON.stringify(await manager.close(text(input, 'snapshotId'), text(input, 'session'), text(input, 'workRoot')));
-      if (operation === 'checkpoint') return JSON.stringify(await manager.checkpoint(text(input, 'snapshotId', true)!,
+      if (operation === 'checkpoint') return JSON.stringify(await manager.checkpoint(manager.targetSession(text(input, 'snapshotId')),
         currentPrincipal() ?? 'agent', text(input, 'message', true)!));
       throw new Error('operation must be begin, end, write or checkpoint');
     }
