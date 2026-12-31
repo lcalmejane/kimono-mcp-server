@@ -27,6 +27,12 @@ runs:
       with:
         path: native-bundles/${{ inputs.target }}
         key: native-${{ inputs.target }}-${{ steps.rust.outputs.cachekey }}-${{ hashFiles('semantic/Cargo.*', 'semantic/src/**', 'scripts/package-native-bundle.mjs', 'scripts/onnxruntime-package.mjs', 'semantic/model.json', 'semantic/versions.json', 'THIRD_PARTY_NOTICES.md', '.github/actions/package/action.yml') }}
+    # Its build script writes empty model files into the Cargo registry sources, which the Rust cache does not keep:
+    # with a restored cache, a changed dependency compiles it again without them.
+    - name: Run the embsearch-core build script again
+      if: steps.native.outputs.cache-hit != 'true'
+      run: cargo clean --release --package embsearch-core --manifest-path semantic/Cargo.toml
+      shell: bash
     - name: Build and test native engines
       if: steps.native.outputs.cache-hit != 'true'
       env:
