@@ -436,8 +436,13 @@ fn chunk_documents(documents: Vec<Document>, policy: PassagePolicy) -> BTreeMap<
             .and_then(|value| value.to_str())
             .is_some_and(|value| grammars::language_for(&value.to_ascii_lowercase()).is_some());
         // One syntax tree per file: definition lines, symbols and passage headers (A1).
-        let analysed = analysis::parse_document(&document.path, &document.content);
-        let syntax_lines = (code || json || parsed)
+        let line_rules = analysis::legacy_symbols(&document.path, &document.content);
+        let analysed = if line_rules.is_some() {
+            None
+        } else {
+            analysis::parse_document(&document.path, &document.content)
+        };
+        let syntax_lines = (line_rules.is_none() && (code || json || parsed))
             .then(|| match &analysed {
                 Some((_, tree)) if document.content.len() <= MAX_TREE_SITTER_BYTES => {
                     let extension = Path::new(&document.path)
@@ -450,9 +455,11 @@ fn chunk_documents(documents: Vec<Document>, policy: PassagePolicy) -> BTreeMap<
                 _ => syntax_definition_lines(&document.path, &document.content),
             })
             .flatten();
-        let symbols = analysed
-            .map(|(grammar, tree)| analysis::symbols_of(grammar, &tree, &document.content))
-            .unwrap_or_default();
+        let symbols = line_rules.unwrap_or_else(|| {
+            analysed
+                .map(|(grammar, tree)| analysis::symbols_of(grammar, &tree, &document.content))
+                .unwrap_or_default()
+        });
         let symbol_lines: BTreeSet<usize> = symbols
             .iter()
             .filter(|symbol| analysis::opens_passage(&symbol.kind))
@@ -2000,6 +2007,26 @@ mod tests {
         assert!(code
             .values()
             .any(|chunk| chunk.text.contains("pub fn second()")));
+    }
+
+    #[test]
+    fn cobol_passages_follow_its_paragraphs() {
+        let body = |name: &str| {
+            let lines = "           MOVE WS-SOURCE-FIELD TO WS-TARGET-FIELD.\n".repeat(7);
+            format!("       {name}.\n{lines}")
+        };
+        let result = chunks(vec![Document {
+            path: "src/PAYROLL.cbl".into(),
+            kind: "knowledge".into(),
+            content: format!(
+                "       IDENTIFICATION DIVISION.\n       PROGRAM-ID. PAYROLL.\n       PROCEDURE DIVISION.\n{}{}",
+                body("1000-READ"), body("2000-POST")
+            ),
+        }]);
+        let post = result.values().find(|chunk| chunk.text.contains("2000-POST.")).unwrap();
+        assert_eq!(post.line, 12, "{}", post.text);
+        assert!(post.text.trim_start().starts_with("2000-POST."));
+        assert!(post.context.contains("PAYROLL") && post.context.contains("2000-POST"), "{}", post.context);
     }
 
     #[test]

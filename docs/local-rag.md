@@ -44,14 +44,21 @@ An AI-KIDO index file in the repository does not switch modes automatically.
 Kimono indexes text content matching the mode's file allowlist. RAG supports
 common source, documentation, build and configuration formats across languages
 including TypeScript/JavaScript, Python, Java, Go, Rust, PHP, C/C++, C#, Swift,
-SQL, HTML/CSS and shell. AI-KIDO uses a narrower documentation-oriented
+SQL, HTML/CSS and shell, and the mainframe, midrange and 4GL languages: COBOL,
+JCL, PL/I, assembler, REXX, Natural, RPG, CL, SAS, Informix and Progress 4GL,
+ABAP, PL/SQL, PowerBuilder, Visual Basic 6 and FoxPro
+([`src/legacy-languages.ts`](../src/legacy-languages.ts)). Members exported
+without an extension are not recognized: name them `PAYROLL.cbl`,
+`PAYJOB.jcl`. AI-KIDO uses a narrower documentation-oriented
 allowlist. See [`src/corpus-config.ts`](../src/corpus-config.ts) for the exact
 defaults.
 
 In RAG mode, `.php`, `.md` and `.txt` contents are all indexed; model policy
 can partition code and documentation without dropping either. PHP definitions (including class methods and traits)
 use Tree-sitter, alongside C/C++, Go, Java, JavaScript, Python, Rust and
-TypeScript/TSX. Unknown grammars, invalid syntax and files over 1 MiB fall back
+TypeScript/TSX. Mainframe, midrange and 4GL sources are read line by line, so
+fixed columns, embedded SQL or CICS and vendor dialects do not stop the split.
+Unknown grammars, invalid syntax and files over 1 MiB fall back
 to bounded line chunks. The model's `model.json` can declare `chunk_chars`
 (128–2048 Unicode characters); when absent it defaults to 500, preserving the
 bundled E5 configuration. The limit belongs to the model profile, not to the

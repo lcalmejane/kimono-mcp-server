@@ -109,6 +109,9 @@ fn analyze_matches_the_code_graph_fixtures() {
 #[test]
 fn every_extension_grammar_loads_like_the_chunker() {
     for (extension, grammar) in &rules().extensions {
+        if legacy::is_legacy(grammar) {
+            continue; // line rules, no grammar to load
+        }
         let by_id =
             language_for_grammar(grammar).unwrap_or_else(|| panic!("no language for {grammar}"));
         let by_extension = crate::official_language(extension)

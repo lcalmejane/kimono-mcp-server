@@ -4,6 +4,7 @@ import { lstat, mkdir, open, readFile, rename, rm, writeFile } from 'node:fs/pro
 import { homedir, totalmem } from 'node:os';
 import path from 'node:path';
 import type { AikidoKnowledgeBase } from './knowledge.js';
+import { LEGACY_EXTENSIONS } from './legacy-languages.js';
 
 export const EMBEDDING_POLICIES = ['auto-balanced', 'auto-speed', 'code', 'multilingual-fast', 'e5', 'custom'] as const;
 export type EmbeddingPolicy = typeof EMBEDDING_POLICIES[number];
@@ -160,7 +161,8 @@ export function configuredCustomEmbedding(): CustomEmbedding {
 }
 
 export const isCodeSource = (file: string): boolean =>
-  /\.(?:agda|hs|lhs|ml|mli|v|vh|sv|svh|erb|ejs|htm|c|cc|cpp|cxx|c\+\+|hh|hxx|inl|ipp|cs|csx|h|hpp|mts|cts|pyi|pyw|phtml|sc|sbt|gemspec|ksh|fs|fsx|go|java|kt|kts|js|jsx|mjs|cjs|ts|tsx|vue|svelte|astro|css|scss|sass|less|html|php|py|rb|rake|rs|scala|swift|m|mm|sql|graphql|gql|proto|ex|exs|erl|hrl|clj|cljs|dart|lua|r|jl|pl|pm|sh|ps1|bat|cmd|bash|zsh|fish|dockerfile|gradle|tf|tfvars|hcl|cmake)$/i.test(file)
+  /\.(?:agda|hs|lhs|ml|mli|v|vh|sv|svh|erb|ejs|htm|c|cc|cpp|cxx|c\+\+|hh|hxx|inl|ipp|cs|csx|h|hpp|mts|cts|pyi|pyw|phtml|sc|sbt|gemspec|ksh|fs|fsx|go|java|kt|kts|js|jsx|mjs|cjs|ts|tsx|vue|svelte|astro|css|scss|sass|less|html|php|py|rb|rake|rs|scala|swift|m|mm|sql|graphql|gql|proto|ex|exs|erl|hrl|clj|cljs|dart|lua|r|jl|pl|pm|sh|ps1|bat|cmd|bash|zsh|fish|dockerfile|gradle|tf|tfvars|hcl|cmake|ada|adb|ads|asm|s|f|f90|f95|for|pas|pp|dpr|vb|groovy|tcl|glsl|vert|frag|hlsl|wgsl)$/i.test(file)
+  || LEGACY_EXTENSIONS.includes(path.posix.extname(file).slice(1).toLowerCase())
   || /^(?:Dockerfile|Containerfile|Makefile|GNUmakefile|Justfile|Jenkinsfile|Gemfile|Rakefile|Procfile|CMakeLists\.txt)$/i.test(path.posix.basename(file));
 /**
  * Policy used when a ROOT has no saved choice and the host sets no KIMONO_EMBEDDING_POLICY.

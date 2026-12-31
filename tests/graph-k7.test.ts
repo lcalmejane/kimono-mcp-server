@@ -43,7 +43,9 @@ afterEach(async () => {
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
   graphToolsFor(knowledge).close();
-  await Promise.all(scratch.splice(0).map(directory => rm(directory, { recursive: true, force: true })));
+  await Promise.all(scratch.splice(0).map(directory => rm(directory,
+    // The closed server may still be writing its last status there.
+    { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })));
 });
 
 async function write(file: string, content: string) {

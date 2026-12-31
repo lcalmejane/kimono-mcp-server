@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { DOCUMENT_EXTENSIONS } from './documents.js';
+import { LEGACY_EXTENSIONS } from './legacy-languages.js';
 import { parseRepositories, type DeclaredRepository } from './repositories.js';
 
 export interface CorpusConfig {
@@ -41,7 +42,7 @@ export const RAG_EXTENSIONS = [...new Set([...AIKIDO_EXTENSIONS,
   // Go
   '.go', '.mod', '.sum', '.work', '.tmpl', '.gotmpl',
   // Systems
-  '.rs', '.c', '.h', '.cc', '.cpp', '.cxx', '.hh', '.hpp', '.hxx', '.inl', '.ipp', '.cu', '.cuh', '.ino', '.zig',
+  '.rs', '.c', '.h', '.cc', '.cpp', '.c++', '.cxx', '.hh', '.hpp', '.hxx', '.inl', '.ipp', '.cu', '.cuh', '.ino', '.zig',
   '.nim', '.cr', '.odin', '.asm', '.s', '.ld', '.vala',
   // Apple and mobile
   '.swift', '.m', '.mm', '.dart', '.gd', '.pbxproj', '.plist', '.entitlements', '.storyboard',
@@ -50,8 +51,10 @@ export const RAG_EXTENSIONS = [...new Set([...AIKIDO_EXTENSIONS,
   '.jl', '.tcl', '.awk', '.sed', '.vim', '.ahk',
   // Functional and others
   '.ex', '.exs', '.heex', '.eex', '.erl', '.hrl', '.hs', '.lhs', '.cabal', '.ml', '.mli', '.elm', '.purs', '.lisp',
-  '.cl', '.el', '.scm', '.rkt', '.f', '.f90', '.f95', '.for', '.cob', '.cbl', '.pas', '.pp', '.dpr', '.adb', '.ads',
+  '.cl', '.el', '.scm', '.rkt', '.f', '.f90', '.f95', '.for', '.pas', '.pp', '.dpr', '.ada', '.adb', '.ads',
   '.sol', '.vy', '.sv', '.svh', '.vhd', '.vhdl',
+  // Mainframe, midrange and 4GL
+  ...LEGACY_EXTENSIONS.map(extension => `.${extension}`),
   // Shell and automation
   '.ps1', '.psm1', '.psd1', '.bat', '.cmd', '.bash', '.zsh', '.fish', '.ksh', '.nu', '.mk', '.make', '.just',
   // Data, API and infrastructure
@@ -63,7 +66,7 @@ export const RAG_EXTENSIONS = [...new Set([...AIKIDO_EXTENSIONS,
 ])];
 // Build and project files without a distinctive extension.
 export const RAG_FILENAMES = ['Dockerfile', 'Containerfile', 'Makefile', 'GNUmakefile', 'Justfile', 'Jenkinsfile', 'Gemfile', 'Rakefile',
-  'Procfile', 'CMakeLists.txt', 'README', 'LICENSE', 'NOTICE', 'CHANGELOG',
+  'Procfile', 'CMakeLists.txt', 'meson.build', 'SConstruct', 'README', 'LICENSE', 'LICENCE', 'COPYING', 'NOTICE', 'CHANGELOG',
   // Go
   'go.mod', 'go.sum', 'go.work', 'go.work.sum',
   // .NET
@@ -95,9 +98,9 @@ export function corpusConfig(value: unknown = {}): Readonly<CorpusConfig> {
   for (const key of ['extensions', 'filenames', 'include', 'exclude'] as const) {
     const list = input[key];
     if (list === undefined) continue;
-    if (!Array.isArray(list) || list.length > 256 || !list.every((item: unknown): item is string =>
+    if (!Array.isArray(list) || list.length > 1024 || !list.every((item: unknown): item is string =>
       typeof item === 'string' && item.length > 0 && item.length <= 512 && !/[\\\0\r\n]/.test(item))) {
-      throw new Error(`${key} must be an array of up to 256 nonempty strings`);
+      throw new Error(`${key} must be an array of up to 1024 nonempty strings`);
     }
     if (key === 'extensions' && list.some(item => !/^\.[a-z0-9]+$/i.test(item))) throw new Error('extensions must use leading dots, e.g. .tsx');
     if (key === 'filenames' && list.some(item => item.includes('/') || item === '.' || item === '..')) throw new Error('filenames must be basenames');

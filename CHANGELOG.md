@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- Mainframe, midrange and 4GL languages are indexed as code: COBOL and its copybooks, JCL, PL/I, mainframe assembler,
+  REXX, Easytrieve, CICS and IMS screens, IMS databases, Natural, RPG (fixed and free), IBM i CL and DDS, SAS,
+  Informix 4GL, Progress 4GL, ABAP, PL/SQL, PowerBuilder, Visual Basic 6, FoxPro and Clipper. Passages follow programs,
+  paragraphs, procedures and steps; the graph follows calls and included members across languages, for example from a
+  JCL step to its COBOL program, then to a Natural one.
+- Also indexed by default: `.ada`, `.c++`, `meson.build`, `SConstruct`, `LICENCE` and `COPYING`. Ada, assembler, Fortran,
+  Groovy, Pascal, Tcl, Visual Basic and shader files now use the code model instead of the documents one: the next index
+  update processes these files again, and only them.
+- `corpus.extensions` accepts up to 1024 entries.
+- With a single model for the whole corpus, an unchanged `.cob` or `.cbl` file keeps its former passages until it changes
+  or the semantic index is rebuilt.
+
 ## 0.13.0 - 2026-12-29
 
 - Docker: installed embedding models persist. The image prepares `/home/node/.cache/kimono-models` for its user, and

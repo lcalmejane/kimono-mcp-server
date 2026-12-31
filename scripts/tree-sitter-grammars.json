@@ -360,6 +360,7 @@
   },
   "tree-sitter-ada": {
     "LANGUAGE": [
+      "ada",
       "adb",
       "ads"
     ]

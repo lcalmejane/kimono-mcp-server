@@ -539,6 +539,7 @@
             "cc",
             "cpp",
             "cxx",
+            "c++",
             "hh",
             "hpp",
             "hxx",
@@ -930,7 +931,13 @@
           "priority": 100,
           "extensions": [
             "cob",
-            "cbl"
+            "cbl",
+            "cobol",
+            "cpy",
+            "cblle",
+            "sqlcblle",
+            "pco",
+            "sqb"
           ]
         }
       ]
@@ -960,8 +967,347 @@
         {
           "priority": 100,
           "extensions": [
+            "ada",
             "adb",
             "ads"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "jcl",
+      "label": "JCL",
+      "parent": "code",
+      "group": "code",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "jcl",
+            "jclinc",
+            "proc"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "pli",
+      "label": "PL/I",
+      "parent": "code",
+      "group": "code",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "pli",
+            "pl1"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "hlasm",
+      "label": "Mainframe assembler",
+      "parent": "code",
+      "group": "code",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "hlasm",
+            "mlc",
+            "bal"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rexx",
+      "label": "REXX",
+      "parent": "code",
+      "group": "code",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "rexx",
+            "rex",
+            "rx",
+            "exec"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "easytrieve",
+      "label": "Easytrieve",
+      "parent": "code",
+      "group": "code",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "ezt",
+            "ezy"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "bms",
+      "label": "CICS and IMS screens",
+      "parent": "code",
+      "group": "code",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "bms",
+            "mfs"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ims",
+      "label": "IMS databases",
+      "parent": "code",
+      "group": "code",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "dbd",
+            "psb"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "natural",
+      "label": "Natural",
+      "parent": "code",
+      "group": "code",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "nsp",
+            "nsn",
+            "nss",
+            "nsc",
+            "nsh",
+            "nsm",
+            "nsl",
+            "nsg",
+            "nsa",
+            "nsd",
+            "nst",
+            "ns3",
+            "ns4",
+            "ns7",
+            "ns8"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rpg",
+      "label": "RPG",
+      "parent": "code",
+      "group": "code",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "rpg",
+            "rpgle",
+            "sqlrpg",
+            "sqlrpgle",
+            "rpgleinc",
+            "rpg36",
+            "rpg38"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ibmi_cl",
+      "label": "IBM i CL",
+      "parent": "code",
+      "group": "code",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "clp",
+            "clle",
+            "clp38"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dds",
+      "label": "IBM i DDS",
+      "parent": "code",
+      "group": "code",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "pf",
+            "lf",
+            "dspf",
+            "prtf",
+            "icff"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sas",
+      "label": "SAS",
+      "parent": "code",
+      "group": "code",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "sas"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "informix_4gl",
+      "label": "Informix 4GL",
+      "parent": "code",
+      "group": "code",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "4gl",
+            "per"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "progress_abl",
+      "label": "Progress 4GL",
+      "parent": "code",
+      "group": "code",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "p",
+            "w",
+            "i"
+          ]
+        },
+        {
+          "priority": 100,
+          "extensions": [
+            "cls"
+          ],
+          "head": "^\\s*(?:(?:ABSTRACT|FINAL)\\s+)*(?:CLASS|INTERFACE)\\s+[\\w.]+(?:\\s[^:\\n]*)?:\\s*$",
+          "flags": "i"
+        }
+      ]
+    },
+    {
+      "id": "abap",
+      "label": "ABAP",
+      "parent": "code",
+      "group": "code",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "abap"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "plsql",
+      "label": "PL/SQL",
+      "parent": "code",
+      "group": "code",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "pks",
+            "pkb",
+            "pls",
+            "plsql",
+            "pck",
+            "prc",
+            "fnc",
+            "trg"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "powerbuilder",
+      "label": "PowerBuilder",
+      "parent": "code",
+      "group": "code",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "sra",
+            "srw",
+            "sru",
+            "srd",
+            "srm",
+            "srf",
+            "srs"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "vb6",
+      "label": "Visual Basic 6",
+      "parent": "code",
+      "group": "code",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "frm",
+            "vbs",
+            "bas"
+          ]
+        },
+        {
+          "priority": 100,
+          "extensions": [
+            "cls",
+            "ctl"
+          ],
+          "head": "^(?:VERSION \\d\\.\\d+|Attribute VB_)",
+          "flags": "i"
+        }
+      ]
+    },
+    {
+      "id": "xbase",
+      "label": "FoxPro and Clipper",
+      "parent": "code",
+      "group": "code",
+      "rules": [
+        {
+          "priority": 100,
+          "extensions": [
+            "prg"
           ]
         }
       ]
@@ -1117,7 +1463,9 @@
             "Guardfile",
             "Capfile",
             "Fastfile",
-            "Appfile"
+            "Appfile",
+            "meson.build",
+            "SConstruct"
           ]
         },
         {

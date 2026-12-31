@@ -2,6 +2,7 @@
 //! symbols, raw references and calls. See `rules/links.json` and `schemas/code-graph-1.schema.json`.
 
 mod calls;
+mod legacy;
 mod references;
 mod rules;
 mod symbols;
@@ -141,10 +142,23 @@ pub fn sort_symbols(symbols: &mut [Symbol]) {
     });
 }
 
+/// Grammar id of a document: its extension in `rules/links.json`, then its content when languages share the extension.
+fn grammar_of(path: &str, content: &str) -> Option<&'static str> {
+    Some(legacy::refine(rules().grammar_for(path)?, path, content))
+}
+
 /// Grammar id and syntax tree of a document, when `rules/links.json` gives it a grammar.
 pub fn parse_document(path: &str, content: &str) -> Option<(&'static str, Tree)> {
-    let grammar = rules().grammar_for(path)?;
+    let grammar = grammar_of(path, content)?;
     Some((grammar, parse(grammar, content)?))
+}
+
+/// Sorted symbols of a document read by line rules (COBOL, RPG, JCL…), `None` for the other languages.
+pub fn legacy_symbols(path: &str, content: &str) -> Option<Vec<Symbol>> {
+    let grammar = grammar_of(path, content).filter(|grammar| legacy::is_legacy(grammar))?;
+    let (mut symbols, _) = legacy::read(grammar, path, content)?;
+    sort_symbols(&mut symbols);
+    Some(symbols)
 }
 
 /// Sorted symbols of a parsed document.
@@ -204,6 +218,7 @@ pub fn analyze(
         content: &'d str,
         grammar: &'static str,
         tree: Option<Tree>,
+        reading: Option<legacy::Reading>,
         symbols: Vec<Symbol>,
     }
     let mut parsed: Vec<Parsed> = Vec::new();
@@ -211,20 +226,27 @@ pub fn analyze(
         if rules.is_hidden(document.path) {
             continue;
         }
-        let Some(grammar) = rules.grammar_for(document.path) else {
+        let Some(grammar) = grammar_of(document.path, document.content) else {
             continue;
         };
-        let tree = parse(grammar, document.content);
-        let mut symbols = tree
-            .as_ref()
-            .map(|tree| symbols::extract(grammar, tree, document.content))
-            .unwrap_or_default();
+        let (mut symbols, reading, tree) = match legacy::read(grammar, document.path, document.content) {
+            Some((symbols, reading)) => (symbols, Some(reading), None),
+            None => {
+                let tree = parse(grammar, document.content);
+                let symbols = tree
+                    .as_ref()
+                    .map(|tree| symbols::extract(grammar, tree, document.content))
+                    .unwrap_or_default();
+                (symbols, None, tree)
+            }
+        };
         sort_symbols(&mut symbols);
         parsed.push(Parsed {
             path: document.path,
             content: document.content,
             grammar,
             tree,
+            reading,
             symbols,
         });
     }
@@ -245,9 +267,23 @@ pub fn analyze(
         None => tables.keys().cloned().collect(),
     };
     let workspace = calls::Workspace::new(&files, &tables);
+    let catalogue = parsed
+        .iter()
+        .any(|file| file.reading.is_some())
+        .then(|| legacy::Catalogue::new(&files, &tables));
     parsed
         .into_iter()
         .map(|file| {
+            if let (Some(catalogue), Some(reading)) = (&catalogue, &file.reading) {
+                return FileAnalysis {
+                    path: file.path.into(),
+                    language: file.grammar.into(),
+                    references: legacy::references(
+                        catalogue, file.grammar, file.path, &file.symbols, reading, rules.limits.max_references,
+                    ),
+                    symbols: file.symbols,
+                };
+            }
             let mut references = references::Collector::new(file.path).extract(
                 file.grammar,
                 file.content,

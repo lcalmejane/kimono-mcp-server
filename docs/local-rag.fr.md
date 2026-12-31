@@ -48,7 +48,12 @@ mode.
 Kimono indexe les contenus texte correspondant à la liste d'extensions du mode.
 RAG prend en charge des formats courants de code, documentation, build et
 configuration, notamment TypeScript/JavaScript, Python, Java, Go, Rust, PHP,
-C/C++, C#, Swift, SQL, HTML/CSS et shell. La liste AI-KIDO est plus limitée et
+C/C++, C#, Swift, SQL, HTML/CSS et shell, ainsi que les langages mainframe,
+IBM i et 4GL : COBOL, JCL, PL/I, assembleur, REXX, Natural, RPG, CL, SAS,
+Informix et Progress 4GL, ABAP, PL/SQL, PowerBuilder, Visual Basic 6 et FoxPro
+([`src/legacy-languages.ts`](../src/legacy-languages.ts)). Un membre exporté
+sans extension n'est pas reconnu : nommez-le `PAYROLL.cbl`, `PAYJOB.jcl`.
+La liste AI-KIDO est plus limitée et
 orientée documentation. Les valeurs exactes se trouvent dans
 [`src/corpus-config.ts`](../src/corpus-config.ts).
 

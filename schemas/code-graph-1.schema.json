@@ -129,8 +129,8 @@
     },
     "symbolCandidate": {
       "type": "string",
-      "description": "Call target: `<path>#<qualifiedName>.<name>` (known file) or `#<name>` (resolve by name in the graph).",
-      "pattern": "^(?:[^#]+)?#[^#]+$"
+      "description": "Call target: `<path>#<qualifiedName>.<name>` (known file) or `#<name>` (resolve by name in the graph). The path ends at the first `#`; a name may hold others (Natural, RPG, PL/I).",
+      "pattern": "^[^#]*#.+$"
     },
     "reference": {
       "type": "object",

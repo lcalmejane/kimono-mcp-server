@@ -5,7 +5,7 @@
 /// Grammar for a lower-case file extension, when a third-party grammar owns it.
 pub fn language_for(extension: &str) -> Option<tree_sitter::Language> {
     Some(match extension {
-        "adb" | "ads" => tree_sitter_ada::LANGUAGE.into(),
+        "ada" | "adb" | "ads" => tree_sitter_ada::LANGUAGE.into(),
         "adl" => tree_sitter_adl::LANGUAGE.into(),
         "ino" => tree_sitter_arduino::LANGUAGE.into(),
         "ets" => tree_sitter_arkts::LANGUAGE.into(),
