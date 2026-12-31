@@ -85,6 +85,33 @@ it('concurrent writers on one worktree: per-file optimistic check, no overwrite,
   await manager.closeAll();
 });
 
+it('an existing file is never overwritten or deleted without its fingerprint; a new file needs none', async () => {
+  const { manager, worktree } = await project();
+  const tree = worktree('task-base');
+  const id = String((await manager.begin(undefined, undefined, false, tree, 'task-base')).snapshotId);
+  const shared = path.join(tree, 'src/shared.ts');
+  const before = await readFile(shared, 'utf8');
+  // One batch: the unchecked changes are refused, the others land.
+  const result = await manager.write(id, [
+    { path: 'src/shared.ts', content: 'export const shared = "lost";\n' },
+    { path: 'src/new.ts', content: 'export const fresh = 1;\n' },
+    { path: './src/new.ts', content: 'export const fresh = 2;\n' },
+  ]) as { written: { path: string }[]; conflicts: { path: string; error?: string; current?: string }[] };
+  expect(result.written.map(item => item.path)).toEqual(['src/new.ts']);
+  expect(result.conflicts.map(item => item.path)).toEqual(['src/shared.ts', 'src/new.ts']);
+  for (const conflict of result.conflicts) {
+    expect(conflict.error).toMatch(/base is required/);
+    expect(conflict).not.toHaveProperty('current');
+  }
+  expect(await manager.write(id, [{ path: 'src/shared.ts', content: null }])).toMatchObject({ written: [], conflicts: [{ path: 'src/shared.ts' }] });
+  expect(await readFile(shared, 'utf8')).toBe(before);
+  expect(await readFile(path.join(tree, 'src/new.ts'), 'utf8')).toContain('fresh = 1');
+  expect(await manager.write(id, [{ path: 'src/shared.ts', content: null, base: sha(before) }])).toMatchObject({ written: [{ path: 'src/shared.ts', sha256: null }], conflicts: [] });
+  // A path that cannot be read is an error, never taken for a new file.
+  await expect(manager.write(id, [{ path: 'src', content: 'x' }])).rejects.toThrow(/EISDIR/);
+  await manager.closeAll();
+});
+
 it('Kimono session writes are faster than the local Git route for the same concurrent work', async () => {
   const { root, manager, worktree } = await project();
   const agents = 4, edits = 10;
@@ -95,7 +122,9 @@ it('Kimono session writes are faster than the local Git route for the same concu
   const id = String((await manager.begin(undefined, undefined, false, tree, 'task-k')).snapshotId);
   let started = performance.now();
   await Promise.all(Array.from({ length: agents }, async (_, agent) => {
-    for (let edit = 0; edit < edits; edit++) await manager.write(id, [{ path: `src/k${agent}.ts`, content: content(agent, edit) }]);
+    for (let edit = 0; edit < edits; edit++) {
+      await manager.write(id, [{ path: `src/k${agent}.ts`, content: content(agent, edit), base: edit ? sha(content(agent, edit - 1)) : null }]);
+    }
     await manager.checkpoint(id, `agent${agent}`, `agent${agent}: done`);
   }));
   const kimono = performance.now() - started;
@@ -131,7 +160,7 @@ it('PIL-33 lease: renewed by use, idle sessions close with their uncommitted fil
     let status = manager.status() as any;
     expect(status.sessions.map((s: any) => s.sessionId)).toEqual([id]);
     await new Promise(r => setTimeout(r, 600));
-    await manager.write(id, [{ path: 'src/left.ts', content: 'export const left = 2;\n' }]); // renews the lease
+    await manager.write(id, [{ path: 'src/left.ts', content: 'export const left = 2;\n', base: sha('export const left = 1;\n') }]); // renews the lease
     await new Promise(r => setTimeout(r, 600));
     await manager.sweepSessions();
     expect((manager.status() as any).sessions).toHaveLength(1);

@@ -98,6 +98,14 @@ autres sans erreur (`closed: false`) : un nettoyage en fin de tâche, en échec 
 `otherSessions`, un compte sans libellé ni chemin. Le bail d'inactivité ferme
 toujours toutes les sessions inactives.
 
+Une lecture de session (`aikido_file` `read`, `metadata` et `ranges`) renvoie le
+`sha256` de chaque fichier. `write` le reprend comme `base` : si un autre agent a
+changé le fichier entre-temps, rien n'est écrit et le fichier revient dans
+`conflicts` avec son empreinte `current` ; le relire avant d'écrire. Modifier ou
+supprimer un fichier existant sans `base` est refusé de la même façon, avec un
+`error`. Un nouveau fichier se passe de `base` ; `null` exige qu'il n'existe pas
+encore. Les lectures hors session ne portent pas d'empreinte.
+
 `KIMONO_WORK_ROOT_TEMPLATE` (désactivé par défaut) lie `workRoot` à l'appelant,
 en défense en profondeur pour les clients qui joignent Kimono sans le relais de
 Tatami. On lui donne un chemin absolu contenant `{principal}` et, au besoin,
@@ -132,7 +140,8 @@ requête, de chemin lu ni de contenu.
 `aikido_root` liste ces fonctions dans `capabilities` : `work-session`,
 `bound-session`, `tool-profiles`, `call-journal`, puis `code-graph`
 (`aikido_graph`), `pack` (`aikido_search pack`) et `graph-impact` (`impact`
-avec `tests` et `since`, `orphans`, `cycles`).
+avec `tests` et `since`, `orphans`, `cycles`) et `checked-writes` (les lectures de
+session donnent `sha256`, l'écriture d'un fichier existant exige `base`).
 
 ## Rechercher
 

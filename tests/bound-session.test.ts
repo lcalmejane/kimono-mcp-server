@@ -124,6 +124,39 @@ it('falls back to the caller live snapshot (prompt scope) and reuses it', async 
   expect(second.snapshotId).toBe(first.snapshotId);
 });
 
+it('a session read gives the fingerprint that the next write needs, in one round trip', async () => {
+  const { knowledge, tree } = await project();
+  await writeFile(path.join(tree, 'src/latin.ts'), Buffer.from('export const caf\u00e9 = 1;\n', 'latin1'));
+  const { connect } = await http(knowledge);
+  const opener = await connect({});
+  const { sessionId } = json(await opener.callTool({ name: 'aikido_snapshot', arguments: { operation: 'begin', session: 'task-1', workRoot: tree } }));
+  const [first, second] = [await connect({ 'x-kimono-work-session': 'task-1' }), await connect({ 'x-kimono-work-session': 'task-1' })];
+  const call = async (client: Client, name: string, args: Record<string, unknown>) => json(await client.callTool({ name, arguments: args })) as any;
+  const write = (client: Client, change: Record<string, unknown>) => call(client, 'aikido_snapshot', { operation: 'write', snapshotId: sessionId, changes: [change] });
+
+  const ranges = await call(first, 'aikido_file', { operation: 'ranges', ranges: [
+    { path: 'src/shared.ts', startLine: 1 }, { path: 'src/task.ts', startLine: 1 }, { path: 'src/latin.ts', startLine: 1 }] });
+  expect(Object.keys(ranges.sha256)).toEqual(['src/shared.ts', 'src/task.ts', 'src/latin.ts']);
+  expect(ranges.passages[2].content).toContain('caf\u00e9');
+  const whole = await call(second, 'aikido_file', { operation: 'read', path: 'src/shared.ts', full: true });
+  const metadata = await call(second, 'aikido_file', { operation: 'metadata', path: 'src/shared.ts' });
+  expect([whole.document.sha256, metadata.sha256]).toEqual([ranges.sha256['src/shared.ts'], ranges.sha256['src/shared.ts']]);
+
+  // The first agent writes; the second, which read before, neither overwrites with nor without its fingerprint.
+  expect((await write(first, { path: 'src/shared.ts', content: 'export const shared = "first";\n', base: ranges.sha256['src/shared.ts'] })).conflicts).toEqual([]);
+  expect((await write(second, { path: 'src/shared.ts', content: 'lost', base: whole.document.sha256 })).conflicts).toHaveLength(1);
+  expect((await write(second, { path: 'src/shared.ts', content: 'lost' })).conflicts[0].error).toMatch(/base is required/);
+  const again = await call(second, 'aikido_file', { operation: 'ranges', ranges: [{ path: 'src/shared.ts', startLine: 1 }] });
+  expect(again.passages[0].content).toContain('first');
+  expect((await write(second, { path: 'src/shared.ts', content: 'export const shared = "second";\n', base: again.sha256['src/shared.ts'] })).conflicts).toEqual([]);
+  // The fingerprint is the one of the text read, whatever the encoding of the file.
+  expect((await write(first, { path: 'src/latin.ts', content: 'export const cafe = 1;\n', base: ranges.sha256['src/latin.ts'] })).conflicts).toEqual([]);
+
+  // Outside a session nothing can be written: reads keep their former shape.
+  const plain = await call(opener, 'aikido_file', { operation: 'ranges', ranges: [{ path: 'src/shared.ts', startLine: 1 }] });
+  expect(plain).not.toHaveProperty('sha256');
+});
+
 it('stdio reads the work session and tool profile from params._meta (a bridge cannot send headers)', async () => {
   const { knowledge, tree } = await project();
   const server = createAikidoMcpServer(knowledge, undefined, { requestMeta: true });
@@ -161,7 +194,7 @@ it('the agent profile lists retrieval tools only; hidden tools stay callable; a 
   const agent = await connect({ 'x-kimono-tools': 'agent' });
   expect((await agent.listTools()).tools.map(tool => tool.name)).toEqual(['aikido_snapshot', 'aikido_search', 'aikido_structure', 'aikido_file', 'aikido_graph']);
   const root = json(await agent.callTool({ name: 'aikido_root', arguments: { operation: 'status' } }));
-  expect(root.capabilities).toEqual(['work-session', 'bound-session', 'tool-profiles', 'call-journal', 'code-graph', 'pack', 'graph-impact']);
+  expect(root.capabilities).toEqual(['work-session', 'bound-session', 'tool-profiles', 'call-journal', 'code-graph', 'pack', 'graph-impact', 'checked-writes']);
 }, 60_000);
 
 it('journals one line per call without query, path or content', async () => {

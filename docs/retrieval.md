@@ -92,6 +92,14 @@ and never reveals another identity's label. `status` lists only the caller's
 sessions and closures, plus `otherSessions`, a count without label or path. The
 inactivity lease still closes every idle session.
 
+A session read (`aikido_file` `read`, `metadata` and `ranges`) returns the
+`sha256` of each file. `write` takes it back as `base`: if another agent changed
+the file in between, nothing is written and the file comes back in `conflicts`
+with its `current` fingerprint; read it again before writing. Changing or
+deleting an existing file without `base` is refused the same way, with an
+`error`. A new file needs no `base`; `null` requires that it does not exist yet.
+Reads outside a session carry no fingerprint.
+
 `KIMONO_WORK_ROOT_TEMPLATE` (off by default) binds `workRoot` to the caller, as
 a defense in depth for clients that reach Kimono without the Tatami relay. Set
 it to an absolute path holding `{principal}` and optionally `{project}`, for
@@ -125,7 +133,8 @@ path read or any content.
 `aikido_root` lists these features in `capabilities`: `work-session`,
 `bound-session`, `tool-profiles`, `call-journal`, then `code-graph`
 (`aikido_graph`), `pack` (`aikido_search pack`) and `graph-impact` (`impact`
-with `tests` and `since`, `orphans`, `cycles`).
+with `tests` and `since`, `orphans`, `cycles`) and `checked-writes` (session
+reads give `sha256`, writes of an existing file require `base`).
 
 ## Search
 

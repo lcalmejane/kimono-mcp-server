@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Work sessions: `write` refuses to change or delete an existing file without `base`, instead of overwriting what
+  another agent wrote; the file comes back in `conflicts` with an `error`. New files still need no `base`. Clients that
+  wrote existing files without it must now send it.
+- Work sessions: `aikido_file` `read`, `metadata` and `ranges` return the `sha256` to send as `base`, so an agent no
+  longer needs a refused write to learn it. `aikido_root` lists the `checked-writes` capability.
+- Work sessions: a changed worktree file that is not UTF-8 is decoded like any other one, instead of losing its accents.
+
 ## 0.14.0 - 2026-12-31
 
 - Mainframe, midrange and 4GL languages are indexed as code: COBOL and its copybooks, JCL, PL/I, mainframe assembler,

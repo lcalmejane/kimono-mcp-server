@@ -2,6 +2,8 @@ import path from 'node:path';
 import { inRepository, resolveRepository, type DeclaredRepository } from './repositories.js';
 import { AikidoKnowledgeBase, fileId, type KnowledgeEntry, type SearchMatch } from './knowledge.js';
 import { RETRIEVAL_TYPES, retrievalType, retrievalTypeFilter } from './ontology.js';
+import { isExtractedDocument } from './documents.js';
+import { contentFingerprint } from './work-view.js';
 import { expandConcurrency, Semaphore } from './concurrency.js';
 
 export const RETRIEVAL_PROPERTIES = {
@@ -211,6 +213,15 @@ export class Retrieval {
   constructor(private readonly knowledge: AikidoKnowledgeBase,
     private readonly responseMetadata: Record<string, unknown> = {}) {}
 
+  /**
+   * In a work session, the `sha256` to send back as `base` when writing the file; undefined elsewhere, and for a text
+   * that is not the file itself (extracted Office or PDF text, metadata-only files).
+   */
+  private writeBase(entry: KnowledgeEntry, content: string): string | undefined {
+    const provenance = this.responseMetadata.provenance as { work?: unknown } | undefined;
+    return provenance?.work && !entry.metadata && !isExtractedDocument(entry.path) ? contentFingerprint(content) : undefined;
+  }
+
   private json(value: object, maxBytes?: number, compact = false): string {
     const metadata = compact
       ? (this.responseMetadata.snapshotId ? { snapshotId: this.responseMetadata.snapshotId } : {})
@@ -239,7 +250,7 @@ export class Retrieval {
         : check ? 'present' : head.truncated ? 'unknown-truncated-header' : frontmatterEnd ? 'no-lastcheck' : 'no-header',
       header: head,
     };
-    return { metadata, outline, lines, content };
+    return { entry, metadata, outline, lines, content };
   }
 
   async list(input: Record<string, unknown>, kind?: KnowledgeEntry['kind']) {
@@ -280,7 +291,8 @@ export class Retrieval {
     const maxBytes = integer(input, 'maxBytes', full ? 16777216 : 16384, 2048, 16777216);
     await this.knowledge.refresh();
     const document = await this.document(id);
-    if (operation === 'metadata') return this.json(document.metadata, maxBytes);
+    const sha256 = operation === 'outline' ? undefined : this.writeBase(document.entry, document.content);
+    if (operation === 'metadata') return this.json({ ...document.metadata, ...(sha256 ? { sha256 } : {}) }, maxBytes);
     if (input.detail === 'signatures' && operation !== 'outline') throw new Error('detail=signatures requires operation=outline');
     if (operation === 'outline' && !/\.(md|mdx|mdc)$/i.test(document.metadata.path) && this.code) {
       return this.codeOutline(input, document, maxBytes);
@@ -310,7 +322,7 @@ export class Retrieval {
     const selected = document.lines.slice(start - 1, end);
     // KM5: the header is returned by operation=metadata; a read keeps only the snapshotId.
     const { header: _header, ...readMetadata } = document.metadata;
-    const result = { document: readMetadata, startLine: start, endLine: end, content: '',
+    const result = { document: { ...readMetadata, ...(sha256 ? { sha256 } : {}) }, startLine: start, endLine: end, content: '',
       truncated: false, hasMore: end < document.lines.length, nextLine: end < document.lines.length ? end + 1 : null };
     while (true) {
       result.content = full && selected.length === document.lines.length ? document.content : selected.join('\n');
@@ -483,6 +495,7 @@ export class Retrieval {
     const passages: Array<{ path: string; startLine: number; endLine: number; content: string; contentStatus?: 'metadata-only' }> = [];
     const errors: Array<{ path: string; error: string }> = [];
     const pending: Array<{ path: string; startLine: number; endLine: number }> = [];
+    const bases = new Map<string, string>();
     for (const [file, spans] of requested) {
       let lines: string[];
       let contentStatus: 'metadata-only' | undefined;
@@ -491,6 +504,8 @@ export class Retrieval {
         contentStatus = entry.metadata?.contentStatus;
         if (content.includes('\0')) throw new Error(`Binary content is not readable: ${entry.path}`);
         lines = documentLines(content);
+        const base = this.writeBase(entry, content);
+        if (base) bases.set(file, base);
       } catch (error) {
         errors.push({ path: file, error: error instanceof Error ? error.message : String(error) });
         continue;
@@ -507,8 +522,12 @@ export class Retrieval {
       for (const range of merged) passages.push({ path: file, startLine: range[0], endLine: range[1],
         content: lines.slice(range[0] - 1, range[1]).join('\n'), ...(contentStatus ? { contentStatus } : {}) });
     }
+    const fingerprints = (returned: typeof passages) => {
+      const files = [...new Set(returned.map(passage => passage.path))].filter(file => bases.has(file));
+      return files.length ? { sha256: Object.fromEntries(files.map(file => [file, bases.get(file)])) } : {};
+    };
     const output = (returned: typeof passages, remaining: typeof pending) => ({ count: returned.length, truncated: remaining.length > 0,
-      passages: returned, ...(errors.length ? { errors } : {}), ...(remaining.length ? { remaining } : {}) });
+      passages: returned, ...fingerprints(returned), ...(errors.length ? { errors } : {}), ...(remaining.length ? { remaining } : {}) });
     const returned: typeof passages = [];
     for (let index = 0; index < passages.length; index++) {
       const passage = passages[index];

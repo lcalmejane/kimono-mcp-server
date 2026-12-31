@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
+import { decodeText } from './knowledge.js';
 
 const run = promisify(execFile);
 
@@ -53,7 +54,15 @@ function isWithin(parent: string, child: string): boolean {
   return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative));
 }
 
-const read = (file: string) => readFile(file, 'utf8').then(text => text, () => null);
+/** Text of a file, decoded as every Kimono read is; null only when it does not exist. */
+async function existing(file: string): Promise<string | null> {
+  try { return decodeText(await readFile(file)); }
+  catch (error) {
+    if (['ENOENT', 'ENOTDIR'].includes((error as NodeJS.ErrnoException).code ?? '')) return null;
+    throw error;
+  }
+}
+const read = (file: string) => existing(file).catch(() => null);
 
 /**
  * Differences between ROOT and the worktree, limited to `candidate` files (indexable by ROOT rules).
@@ -90,10 +99,15 @@ export async function workDifferences(root: string, work: { root: string; worktr
   return { root: work.root, changes, basis: basis.digest('hex'), method };
 }
 
-/** One change written through a work session: UTF-8 content or null to delete; `base` = expected SHA-256 (null: absent). */
+/**
+ * One change written through a work session: UTF-8 content or null to delete. `base` = SHA-256 given by the read (null:
+ * the file must not exist); only a new file may omit it.
+ */
 export interface WorkChange { path: string; content: string | null; base?: string | null }
+export type WorkConflict = { path: string; current: string | null } | { path: string; error: string };
 
-const sha = (text: string) => createHash('sha256').update(text).digest('hex');
+/** Fingerprint of a text as Kimono reads it: the one a session read returns and a session write compares. */
+export const contentFingerprint = (text: string) => createHash('sha256').update(text).digest('hex');
 
 /** Refuses paths outside the worktree, Git internals and secrets; returns the normalized relative path. */
 export function workPath(file: unknown): string {
@@ -108,21 +122,26 @@ export function workPath(file: unknown): string {
 
 /**
  * Applies changes to the worktree, file by file, with optimistic concurrency: a change whose `base` differs from the
- * current content is not written and comes back as a conflict with the current fingerprint. Callers serialize.
+ * current content is not written and comes back as a conflict with the current fingerprint. A change of an existing
+ * file without `base` is refused the same way, without that fingerprint: reading the file gives it. Callers serialize.
  */
-export async function writeWork(root: string, changes: WorkChange[]): Promise<{ written: { path: string; sha256: string | null }[]; conflicts: { path: string; current: string | null }[] }> {
+export async function writeWork(root: string, changes: WorkChange[]): Promise<{ written: { path: string; sha256: string | null }[]; conflicts: WorkConflict[] }> {
   const written: { path: string; sha256: string | null }[] = [];
-  const conflicts: { path: string; current: string | null }[] = [];
+  const conflicts: WorkConflict[] = [];
   for (const change of changes) {
     const file = workPath(change.path);
     if (change.content !== null && typeof change.content !== 'string') throw new Error('change content must be a string or null');
     const target = path.join(root, file);
-    const before = await read(target);
-    const current = before === null ? null : sha(before);
+    const before = await existing(target);
+    const current = before === null ? null : contentFingerprint(before);
+    if (change.base === undefined && current !== null) {
+      conflicts.push({ path: file, error: 'base is required, the file exists: read it, then send the sha256 of that read' });
+      continue;
+    }
     if (change.base !== undefined && change.base !== current) { conflicts.push({ path: file, current }); continue; }
     if (change.content === null) await rm(target, { force: true });
     else { await mkdir(path.dirname(target), { recursive: true }); await writeFile(target, change.content); }
-    written.push({ path: file, sha256: change.content === null ? null : sha(change.content) });
+    written.push({ path: file, sha256: change.content === null ? null : contentFingerprint(change.content) });
   }
   return { written, conflicts };
 }
