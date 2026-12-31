@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.14.0 - 2026-12-31
 
 - Mainframe, midrange and 4GL languages are indexed as code: COBOL and its copybooks, JCL, PL/I, mainframe assembler,
   REXX, Easytrieve, CICS and IMS screens, IMS databases, Natural, RPG (fixed and free), IBM i CL and DDS, SAS,
