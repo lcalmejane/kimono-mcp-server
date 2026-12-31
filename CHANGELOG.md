@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.14.1 - 2026-12-31
 
 - Work sessions: `write` refuses to change or delete an existing file without `base`, instead of overwriting what
   another agent wrote; the file comes back in `conflicts` with an `error`. New files still need no `base`. Clients that
