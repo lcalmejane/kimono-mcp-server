@@ -1,4 +1,11 @@
 // No source breaks the analyser or keeps it busy: damaged, deeply nested and very large files.
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { readFileSync } from 'node:fs';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { analyzeFiles } from '../src/semantic.js';
 import { nativeAnalyzer } from './native-env.js';
@@ -71,5 +78,24 @@ describe.skipIf(!nativeAnalyzer)('the native analyser on unusual sources', () =>
       'a.rb': long(index => `def f${index}\n f${index - 1}()\nend\n`), 'a.sh': long(index => `f${index}() { f${index - 1}; }\n`),
       'a.cbl': `       PROGRAM-ID. A.\n       PROCEDURE DIVISION.\n${long(index => `       P${index}.\n           PERFORM P${index - 1}.\n`)}`,
     }, 25_000);
+  });
+
+  it.skipIf(process.platform === 'win32')('ends with the program that started it', async () => {
+    const directory = await mkdtemp(path.join(tmpdir(), 'kimono-orphan-'));
+    try {
+      // The HTML grammar takes minutes on this one.
+      const content = '<div>'.repeat(60_000);
+      const request = path.join(directory, 'request.json');
+      await writeFile(request, JSON.stringify({ operation: 'analyze', files: ['a.html'], documents: [{ path: 'a.html', content }] }));
+      const parent = spawn(process.execPath, ['-e', `console.log(require('node:child_process').spawn(${JSON.stringify(nativeAnalyzer)}, [${JSON.stringify(request)}]).pid); setInterval(() => {}, 1000)`]);
+      const analyser = Number(String((await once(parent.stdout, 'data'))[0]));
+      // In a container nobody may collect an ended process, which then stays listed as `Z`.
+      const ended = () => { try { return readFileSync(`/proc/${analyser}/stat`, 'utf8').includes(') Z '); } catch { return false; } };
+      const alive = () => { try { process.kill(analyser, 0); return !ended(); } catch { return false; } };
+      await sleep(1500);
+      expect(alive()).toBe(true);
+      parent.kill('SIGKILL');
+      await vi.waitFor(() => expect(alive()).toBe(false), { timeout: 10_000, interval: 200 });
+    } finally { await rm(directory, { recursive: true, force: true }); }
   });
 });

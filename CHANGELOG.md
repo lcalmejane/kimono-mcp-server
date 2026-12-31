@@ -29,6 +29,8 @@
 - File graph: a file on which the analyser crashes or runs out of time is left out alone, and the graph names it in
   `leftOut`. It used to make the whole graph fail. Definitions nested thousands of levels deep, which crashed the
   analyser, are read down to 2,000 levels.
+- The native program ends when the server that started it is killed, instead of using a processor until its work is done
+  (macOS and Linux).
 - File graph: long files are read much faster. A 1 MB style sheet, Rust or Kotlin file takes under 3 seconds instead of 8
   or more.
 - File graph: a function imported from outside the project, such as `open` of Node.js, is no longer shown as a sure call to

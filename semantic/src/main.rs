@@ -1822,7 +1822,23 @@ fn run_worker(model: PathBuf) -> Result<()> {
     Ok(())
 }
 
+/// Ends this program when the one that started it is gone: nobody would read its answer.
+#[cfg(unix)]
+fn follow_parent() {
+    let parent = std::os::unix::process::parent_id();
+    std::thread::spawn(move || loop {
+        std::thread::sleep(std::time::Duration::from_secs(1));
+        if std::os::unix::process::parent_id() != parent {
+            std::process::exit(1);
+        }
+    });
+}
+
+#[cfg(not(unix))]
+fn follow_parent() {}
+
 fn main() {
+    follow_parent();
     let result = (|| -> Result<()> {
         let mut args = std::env::args().skip(1);
         let first = args.next().ok_or("Expected a JSON request file")?;
