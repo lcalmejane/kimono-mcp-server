@@ -13,6 +13,15 @@ export function terminateChildren(): void {
   for (const child of children) child.kill('SIGKILL');
 }
 
+/** The child crashed, or was stopped by a limit (time, output): the same request cut in parts may go through. */
+export class ProcessDied extends Error {}
+
+/** Whether a failure of `runProcess` comes from a child that died, not from a refused request or a missing program. */
+export function processDied(error: unknown): boolean {
+  for (let cause = error; cause instanceof Error; cause = cause.cause) if (cause instanceof ProcessDied) return true;
+  return false;
+}
+
 export async function runProcess(
   executable: string,
   args: string[],
@@ -67,7 +76,7 @@ function streamingProcess(
       failure ??= error;
       child.kill('SIGKILL');
     };
-    const timer = setTimeout(() => stop(new Error(`Process timed out after ${timeout} ms`)), timeout);
+    const timer = setTimeout(() => stop(new ProcessDied(`Process timed out after ${timeout} ms`)), timeout);
     timer.unref();
     const aborted = () => stop(new Error('Process cancelled'));
     if (signal?.aborted) aborted(); else signal?.addEventListener('abort', aborted, { once: true });
@@ -75,7 +84,7 @@ function streamingProcess(
     child.stderr.setEncoding('utf8');
     child.stdout.on('data', (chunk: string) => {
       bytes += Buffer.byteLength(chunk);
-      if (bytes > maxBuffer) stop(new Error('Process stdout exceeded maxBuffer'));
+      if (bytes > maxBuffer) stop(new ProcessDied('Process stdout exceeded maxBuffer'));
       else stdout += chunk;
     });
     child.stderr.on('data', (chunk: string) => {
@@ -88,7 +97,10 @@ function streamingProcess(
       clearTimeout(timer);
       signal?.removeEventListener('abort', aborted);
       if (failure) reject(new Error(`${failure.message}\n${stderr}`, { cause: failure }));
-      else if (code === null || !allowedExitCodes.includes(code)) reject(new Error(`Process exited with ${code ?? exitSignal}\n${stderr}`));
+      else if (code === null || !allowedExitCodes.includes(code)) {
+        // Our programs report a refused request with 1; a signal or another code is a crash.
+        reject(new (code === 1 ? Error : ProcessDied)(`Process exited with ${code ?? exitSignal}\n${stderr}`));
+      }
       else resolve({ stdout, stderr, exitCode: code });
     });
   });

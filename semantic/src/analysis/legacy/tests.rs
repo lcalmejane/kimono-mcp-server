@@ -12,7 +12,7 @@ fn outline(path: &str, content: &str) -> Vec<String> {
 
 fn analysed(files: &[(&str, &str)]) -> Vec<FileAnalysis> {
     let documents: Vec<Document> = files.iter().map(|(path, content)| Document { path, content }).collect();
-    analyze(&documents, None, &[])
+    analyze(&documents, None, &[]).analyses
 }
 
 /// `line kind target [from]` of each reference of `path`; `?` marks a weak one.

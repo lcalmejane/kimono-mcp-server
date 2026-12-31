@@ -439,30 +439,35 @@ fn chunk_documents(documents: Vec<Document>, policy: PassagePolicy) -> BTreeMap<
             .and_then(|value| value.to_str())
             .is_some_and(|value| grammars::language_for(&value.to_ascii_lowercase()).is_some());
         // One syntax tree per file: definition lines, symbols and passage headers (A1).
-        let line_rules = analysis::legacy_symbols(&document.path, &document.content);
-        let analysed = if line_rules.is_some() {
-            None
-        } else {
-            analysis::parse_document(&document.path, &document.content)
-        };
-        let syntax_lines = (line_rules.is_none() && (code || json || parsed))
-            .then(|| match &analysed {
-                Some((_, tree)) if document.content.len() <= MAX_TREE_SITTER_BYTES => {
-                    let extension = Path::new(&document.path)
-                        .extension()
-                        .and_then(|value| value.to_str())
-                        .unwrap_or("")
-                        .to_ascii_lowercase();
-                    definition_lines(tree, &document.content, official_language(&extension).is_none())
-                }
-                _ => syntax_definition_lines(&document.path, &document.content),
-            })
-            .flatten();
-        let symbols = line_rules.unwrap_or_else(|| {
-            analysed
-                .map(|(grammar, tree)| analysis::symbols_of(grammar, &tree, &document.content))
-                .unwrap_or_default()
-        });
+        // A file whose syntax cannot be read is cut by size: the others keep their index.
+        let (syntax_lines, symbols) = analysis::on_own_stack(|| {
+            let line_rules = analysis::legacy_symbols(&document.path, &document.content);
+            let analysed = if line_rules.is_some() {
+                None
+            } else {
+                analysis::parse_document(&document.path, &document.content)
+            };
+            let syntax_lines = (line_rules.is_none() && (code || json || parsed))
+                .then(|| match &analysed {
+                    Some((_, tree)) if document.content.len() <= MAX_TREE_SITTER_BYTES => {
+                        let extension = Path::new(&document.path)
+                            .extension()
+                            .and_then(|value| value.to_str())
+                            .unwrap_or("")
+                            .to_ascii_lowercase();
+                        definition_lines(tree, &document.content, official_language(&extension).is_none())
+                    }
+                    _ => syntax_definition_lines(&document.path, &document.content),
+                })
+                .flatten();
+            let symbols = line_rules.unwrap_or_else(|| {
+                analysed
+                    .map(|(grammar, tree)| analysis::symbols_of(grammar, &tree, &document.content))
+                    .unwrap_or_default()
+            });
+            (syntax_lines, symbols)
+        })
+        .unwrap_or_default();
         let symbol_lines: BTreeSet<usize> = symbols
             .iter()
             .filter(|symbol| analysis::opens_passage(&symbol.kind))
@@ -1684,7 +1689,7 @@ fn execute_read(request: Request, engine: &Engine, runtime_info: serde_json::Val
 }
 
 /// `analyze`: one `code-graph/1` `fileAnalysis` per document (no model needed), except for a path that holds the `#` of
-/// the symbol ids: it is left out alone.
+/// the symbol ids: it is left out alone. `failed`: the files whose analysis broke, left out as well.
 fn analyze_documents(request: &Request) -> Result<serde_json::Value> {
     let valid = |path: &str| {
         !path.is_empty()
@@ -1710,12 +1715,16 @@ fn analyze_documents(request: &Request) -> Result<serde_json::Value> {
         .collect();
     let files: Option<Vec<String>> =
         request.files.as_ref().map(|files| files.iter().filter(|path| !path.contains('#')).cloned().collect());
-    let analyses = if request.symbols_only {
+    let outcome = if request.symbols_only {
         analysis::define(&documents)
     } else {
         analysis::analyze(&documents, files.as_deref(), &request.context)
     };
-    Ok(serde_json::json!({ "analyses": analyses }))
+    let mut answer = serde_json::json!({ "analyses": outcome.analyses });
+    if !outcome.failed.is_empty() {
+        answer["failed"] = outcome.failed.into();
+    }
+    Ok(answer)
 }
 
 fn valid_generation(value: &str) -> bool {

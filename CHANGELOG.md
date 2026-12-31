@@ -26,6 +26,15 @@
   and `DEFINE PROGRAM` are no longer taken for calls.
 - File graph: one file with a `#` in its name made the whole graph fail. It is now left out alone, `tree` lists it in
   `leftOut`, and search still reads it.
+- File graph: a file on which the analyser crashes or runs out of time is left out alone, and the graph names it in
+  `leftOut`. It used to make the whole graph fail. Definitions nested thousands of levels deep, which crashed the
+  analyser, are read down to 2,000 levels.
+- File graph: long files are read much faster. A 1 MB style sheet, Rust or Kotlin file takes under 3 seconds instead of 8
+  or more.
+- File graph: a function imported from outside the project, such as `open` of Node.js, is no longer shown as a sure call to
+  a function of the project with the same name, whatever its language. Functions imported from another package of the same
+  repository by its package name are now uncertain (`weak`). A Java import always gives the same file when several modules
+  hold the class.
 - File graph: `type` also keeps the symbols of files of that type, and `tree` and `focus` list uncertain links in
   `weakLinks` and `weakBacklinks`.
 - `cycles` over calls no longer counts a file that only calls its own procedures.

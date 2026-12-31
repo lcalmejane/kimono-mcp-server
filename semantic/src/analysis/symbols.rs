@@ -3,6 +3,8 @@
 //! Function and method bodies are not entered: local bindings and nested helpers are not symbols.
 
 use super::references::node_text;
+use super::text::Lines;
+use super::tree::{Parents, MAX_DEPTH};
 use super::{Range, Symbol};
 use tree_sitter::{Node, Tree};
 
@@ -46,16 +48,23 @@ struct Def<'t> {
 struct Extractor<'s> {
     grammar: &'s str,
     text: &'s str,
+    lines: Lines,
+    parents: Parents<'s>,
+    /// Open calls of `visit`.
+    depth: usize,
     out: Vec<Symbol>,
 }
 
 pub fn extract(grammar: &str, tree: &Tree, text: &str) -> Vec<Symbol> {
+    let root = tree.root_node();
     let mut extractor = Extractor {
         grammar,
         text,
+        lines: Lines::new(text),
+        parents: Parents::new(root),
+        depth: 0,
         out: Vec::new(),
     };
-    let root = tree.root_node();
     match grammar {
         "html" | "css" | "gomod-orchard" | "embedded-template" => {}
         "md" => extractor.headings(root),
@@ -104,6 +113,10 @@ impl<'s> Extractor<'s> {
         container_kind: Option<&str>,
         outer: Option<Node<'t>>,
     ) {
+        if self.depth == MAX_DEPTH {
+            return;
+        }
+        self.depth += 1;
         let defs = self.classify(node, container_kind, outer);
         match defs {
             Classified::Defs(defs) => {
@@ -130,12 +143,13 @@ impl<'s> Extractor<'s> {
             Classified::Descend => self.children(node, scope, container_kind),
             Classified::Skip => {}
         }
+        self.depth -= 1;
     }
 
     fn push(&mut self, def: &Def, chain: &[String]) {
         let start_node = def.outer.unwrap_or(def.node);
         let start_byte = first_start(start_node);
-        let start = self.row_of(start_byte) + 1;
+        let start = self.lines.at(start_byte) + 1;
         let end = last_line(def.node).max(start);
         let signature = def
             .signature
@@ -149,13 +163,6 @@ impl<'s> Extractor<'s> {
             signature,
             span: (start_byte, def.node.end_byte()),
         });
-    }
-
-    fn row_of(&self, byte: usize) -> usize {
-        self.text.as_bytes()[..byte]
-            .iter()
-            .filter(|&&value| value == b'\n')
-            .count()
     }
 
     fn signature(&self, node: Node, start: usize) -> Option<String> {
@@ -289,7 +296,7 @@ impl<'s> Extractor<'s> {
             }
             "lexical_declaration" | "variable_declaration" => {
                 if !matches!(
-                    node.parent().map(|parent| parent.kind()),
+                    self.parents.of(node).map(|parent| parent.kind()),
                     Some("program" | "export_statement" | "statement_block")
                 ) {
                     return Classified::Skip;
@@ -442,26 +449,25 @@ impl<'s> Extractor<'s> {
     }
 
     /// Base name of a type (`Foo<T>` → `Foo`, `a::Foo` → `Foo`, `*Foo` → `Foo`).
-    fn type_name(&self, node: Node) -> String {
-        match node.kind() {
+    fn type_name(&self, mut node: Node) -> String {
+        while matches!(
+            node.kind(),
             "generic_type"
-            | "pointer_type"
-            | "reference_type"
-            | "scoped_type_identifier"
-            | "qualified_type" => {
-                let inner = node
-                    .child_by_field_name("type")
-                    .or_else(|| node.child_by_field_name("name"))
-                    .or_else(|| {
-                        node.named_child(node.named_child_count().saturating_sub(1) as u32)
-                    });
-                match inner {
-                    Some(inner) if inner.id() != node.id() => self.type_name(inner),
-                    _ => self.text_of(node).to_owned(),
-                }
+                | "pointer_type"
+                | "reference_type"
+                | "scoped_type_identifier"
+                | "qualified_type"
+        ) {
+            let inner = node
+                .child_by_field_name("type")
+                .or_else(|| node.child_by_field_name("name"))
+                .or_else(|| node.named_child(node.named_child_count().saturating_sub(1) as u32));
+            match inner {
+                Some(inner) if inner.id() != node.id() => node = inner,
+                _ => return self.text_of(node).to_owned(),
             }
-            _ => self.text_of(node).trim_start_matches(['*', '&']).to_owned(),
         }
+        self.text_of(node).trim_start_matches(['*', '&']).to_owned()
     }
 
     // Go.
@@ -524,8 +530,9 @@ impl<'s> Extractor<'s> {
             }
             "method_elem" | "method_spec" => self.one(node, "method"),
             "const_declaration" | "var_declaration" => {
-                if node
-                    .parent()
+                if self
+                    .parents
+                    .of(node)
                     .is_none_or(|parent| parent.kind() != "source_file")
                 {
                     return Classified::Skip;
@@ -579,7 +586,7 @@ impl<'s> Extractor<'s> {
             }
             "declaration" | "field_declaration" => {
                 let file_scope = matches!(
-                    node.parent().map(|parent| parent.kind()),
+                    self.parents.of(node).map(|parent| parent.kind()),
                     Some(
                         "translation_unit"
                             | "declaration_list"
@@ -738,12 +745,12 @@ impl<'s> Extractor<'s> {
     }
 
     fn enclosing_class_name(&self, node: Node) -> Option<String> {
-        let mut current = node.parent();
+        let mut current = self.parents.of(node);
         while let Some(ancestor) = current {
             if matches!(ancestor.kind(), "class_specifier" | "struct_specifier") {
                 return self.field_text(ancestor, "name");
             }
-            current = ancestor.parent();
+            current = self.parents.of(ancestor);
         }
         None
     }
@@ -776,16 +783,14 @@ impl<'s> Extractor<'s> {
         }
     }
 
-    fn variable_name(&self, declarator: Node) -> Option<String> {
-        match declarator.kind() {
-            "identifier" | "field_identifier" | "type_identifier" | "primitive_type" => {
-                Some(self.text_of(declarator).to_owned())
-            }
-            _ => {
-                let inner = declarator.child_by_field_name("declarator")?;
-                self.variable_name(inner)
-            }
+    fn variable_name(&self, mut declarator: Node) -> Option<String> {
+        while !matches!(
+            declarator.kind(),
+            "identifier" | "field_identifier" | "type_identifier" | "primitive_type"
+        ) {
+            declarator = declarator.child_by_field_name("declarator")?;
         }
+        Some(self.text_of(declarator).to_owned())
     }
 
     // C#.
@@ -899,7 +904,7 @@ impl<'s> Extractor<'s> {
                     name: name.clone(),
                     kind: "namespace".into(),
                     range: Range {
-                        start: self.row_of(start_byte) + 1,
+                        start: self.lines.at(start_byte) + 1,
                         end: last_line(last),
                     },
                     parent: (!scope.is_empty()).then(|| scope.join(".")),
@@ -1463,11 +1468,15 @@ fn last_line(node: Node) -> usize {
 
 fn collect_kind<'t>(node: Node<'t>, kinds: &[&str], out: &mut Vec<Node<'t>>) {
     let mut cursor = node.walk();
-    for child in node.named_children(&mut cursor) {
+    let mut stack: Vec<Node> = node.named_children(&mut cursor).collect();
+    stack.reverse();
+    while let Some(child) = stack.pop() {
         if kinds.contains(&child.kind()) {
             out.push(child);
         } else {
-            collect_kind(child, kinds, out);
+            let first = stack.len();
+            stack.extend(child.named_children(&mut cursor));
+            stack[first..].reverse();
         }
     }
 }

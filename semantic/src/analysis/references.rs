@@ -9,6 +9,7 @@
 
 use super::rules::{rules, Rules};
 use super::text::*;
+use super::tree::Parents;
 use super::{language_for_grammar, Reference};
 use std::collections::HashMap;
 use tree_sitter::{Node, Parser, Tree};
@@ -98,11 +99,12 @@ impl<'a> Collector<'a> {
 
     /// Patterns used when no syntax tree is available (Markdown and HTML links).
     fn fallback(&mut self, content: &str) {
+        let lines = Lines::new(content);
         for (index, raw) in markdown_links(content) {
-            self.explicit(&raw, None, "link", line_at(content, index) + 1);
+            self.explicit(&raw, None, "link", lines.at(index) + 1);
         }
         for (index, raw) in href_attributes(content) {
-            self.explicit(&raw, None, "link", line_at(content, index) + 1);
+            self.explicit(&raw, None, "link", lines.at(index) + 1);
         }
     }
 
@@ -125,8 +127,9 @@ impl<'a> Collector<'a> {
         let mut nested = Vec::new();
         self.walk(grammar, tree.root_node(), text, offset, &mut nested);
         if matches!(grammar, "css" | "scss" | "less") {
+            let lines = Lines::new(text);
             for (index, raw) in css_urls(text) {
-                self.explicit(&raw, None, "link", offset + line_at(text, index) + 1);
+                self.explicit(&raw, None, "link", offset + lines.at(index) + 1);
             }
         }
         if depth < self.rules.limits.max_injection_depth {
@@ -144,12 +147,14 @@ impl<'a> Collector<'a> {
         offset: usize,
         nested: &mut Vec<Nested>,
     ) {
+        let parents = Parents::new(root);
+        let mut cursor = root.walk();
         let mut stack = vec![root];
         while let Some(node) = stack.pop() {
             if self.refs.len() >= self.rules.limits.max_references {
                 break;
             }
-            if let Some(inner) = injection(grammar, node) {
+            if let Some(inner) = injection(grammar, node, &parents) {
                 nested.push(Nested {
                     grammar: inner,
                     text: node_text(node, text).into(),
@@ -159,19 +164,17 @@ impl<'a> Collector<'a> {
                     continue;
                 }
             }
-            if self.visit(grammar, node, text, offset + node.start_position().row + 1) {
+            if self.visit(grammar, node, &parents, text, offset + node.start_position().row + 1) {
                 continue;
             }
-            for index in (0..node.named_child_count()).rev() {
-                if let Some(child) = node.named_child(index as u32) {
-                    stack.push(child);
-                }
-            }
+            let first = stack.len();
+            stack.extend(node.named_children(&mut cursor));
+            stack[first..].reverse();
         }
     }
 
     /// One node; true when its children have nothing more to give.
-    fn visit(&mut self, grammar: &str, node: Node, text: &str, line: usize) -> bool {
+    fn visit(&mut self, grammar: &str, node: Node, parents: &Parents, text: &str, line: usize) -> bool {
         let kind = node.kind();
         if kind == "link_destination" {
             self.explicit(&unwrap_angle(node_text(node, text)), None, "link", line);
@@ -218,7 +221,7 @@ impl<'a> Collector<'a> {
             let Some(value) = self.string_value(node, text) else {
                 return false;
             };
-            let string_kind = self.string_kind(node, text);
+            let string_kind = self.string_kind(node, parents, text);
             if string_kind == "mention" {
                 self.weak(&value, "mention", line);
             } else {
@@ -244,11 +247,11 @@ impl<'a> Collector<'a> {
     }
 
     /// Nearest explicit-context ancestor, else loader call, else a plain string (`mention`).
-    fn string_kind(&self, node: Node, text: &str) -> &'static str {
-        let mut current = node.parent();
+    fn string_kind(&self, node: Node, parents: &Parents, text: &str) -> &'static str {
+        let mut current = parents.of(node);
         for _ in 0..self.rules.limits.explicit_context_levels {
             let Some(ancestor) = current else { break };
-            current = ancestor.parent();
+            current = parents.of(ancestor);
             // The root (`module` in Python, `source_file` in Go and Rust) says nothing of a string: a constant is no import.
             if current.is_none() {
                 break;
@@ -257,10 +260,10 @@ impl<'a> Collector<'a> {
                 return self.rules.token_kind(token);
             }
         }
-        let mut current = node.parent();
+        let mut current = parents.of(node);
         for _ in 0..self.rules.limits.loader_call_levels {
             let Some(ancestor) = current else { break };
-            current = ancestor.parent();
+            current = parents.of(ancestor);
             if !self.rules.call_types.contains(ancestor.kind()) {
                 continue;
             }
@@ -364,8 +367,9 @@ impl<'a> Collector<'a> {
 
     /// Paths quoted in free text (comment, code span).
     fn mentions(&mut self, text: &str, line: usize) {
+        let lines = Lines::new(text);
         for (index, raw) in mention_matches(text) {
-            self.weak(&raw, "mention", line + line_at(text, index));
+            self.weak(&raw, "mention", line + lines.at(index));
         }
     }
 
@@ -725,7 +729,7 @@ pub fn root_variants(raw: &str, grammar: Option<&str>) -> Vec<String> {
 }
 
 /// Grammar injected by a host node.
-fn injection(grammar: &str, node: Node) -> Option<&'static str> {
+fn injection(grammar: &str, node: Node, parents: &Parents) -> Option<&'static str> {
     let kind = node.kind();
     if grammar == "md" && kind == "inline" {
         return Some("md.inline");
@@ -734,7 +738,7 @@ fn injection(grammar: &str, node: Node) -> Option<&'static str> {
         return Some("html");
     }
     if kind == "raw_text" {
-        match node.parent().map(|parent| parent.kind()) {
+        match parents.of(node).map(|parent| parent.kind()) {
             Some("script_element") => return Some("javascript"),
             Some("style_element") => return Some("css"),
             _ => {}

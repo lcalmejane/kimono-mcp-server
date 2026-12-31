@@ -26,8 +26,12 @@ const fs = require('node:fs');
 const request = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
 fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify(request) + '\\n');
 if (${JSON.stringify(answer)} === 'invalid') { process.stdout.write(JSON.stringify({ analyses: [{ path: 'a' }] })); process.exit(0); }
+const contents = request.documents.map(document => document.content).join('');
+if (contents.includes('REFUSED')) process.exit(1);
+if (contents.includes('DEADLY') || ${JSON.stringify(answer)} === 'weak' && contents.length > 100_000) process.kill(process.pid, 'SIGKILL');
 const signature = ${JSON.stringify(answer)} === 'large' ? 'x'.repeat(5 * 1024 * 1024) : undefined;
-process.stdout.write(JSON.stringify({ analyses: request.documents.map(document => ({
+const broken = ${JSON.stringify(answer)} === 'broken' ? request.documents.splice(0, 1).map(document => document.path) : undefined;
+process.stdout.write(JSON.stringify({ failed: broken, analyses: request.documents.map(document => ({
   path: document.path, language: 'typescript.typescript',
   symbols: [{ name: document.path.replace(/\\W/g, '_'), kind: 'function', range: { start: 1, end: 1 }, signature }],
   references: (request.context ?? []).map(file => ({ to: [file.path], kind: 'call', confidence: 'name', line: 1 })),
@@ -65,6 +69,40 @@ describe('analyzeFiles', () => {
       .toEqual(['lib/outside.ts', 'src/b.ts', 'src/c.ts']);
     expect(requests[3].context.find((file: { path: string }) => file.path === 'src/b.ts').symbols)
       .toEqual([{ name: 'src_b_ts', kind: 'function', range: { start: 1, end: 1 } }]);
+  });
+
+  it('leaves out alone a file that kills the analyser, in one request or several', async () => {
+    const documents = Array.from({ length: 40 }, (_, index) => ({ path: `src/f${index}.ts`, content: index === 7 || index === 31 ? 'DEADLY' : 'x'.repeat(10) }));
+    for (const batchBytes of [undefined, 150]) {
+      const fake = await fakeBinary();
+      const analyses = await analyzeFiles(documents, { cwd: fake.root, batchBytes });
+      expect(analyses.filter(analysis => analysis.failed)).toEqual(['src/f7.ts', 'src/f31.ts'].map(path =>
+        ({ path, language: 'unknown', symbols: [], references: [], failed: true })));
+      expect(analyses.map(analysis => analysis.path).sort()).toEqual(documents.map(document => document.path).sort());
+      // The others are read together, as without the two files.
+      const last = (await fake.requests()).filter(request => !request.symbolsOnly && !JSON.stringify(request.documents).includes('DEADLY'));
+      expect(last.some(request => request.files.length === 40)).toBe(true);
+    }
+  });
+
+  it('cuts a request too heavy for the machine, and still gives each batch the symbols of the others', async () => {
+    const fake = await fakeBinary('weak');
+    const documents = Array.from({ length: 6 }, (_, index) => ({ path: `src/f${index}.ts`, content: 'x'.repeat(60_000) }));
+    const analyses = await analyzeFiles(documents, { cwd: fake.root });
+    expect(analyses.map(analysis => analysis.path)).toEqual(documents.map(document => document.path));
+    expect(analyses[0].references).toHaveLength(5);
+  });
+
+  it('does not search a culprit for a request the analyser refuses', async () => {
+    const fake = await fakeBinary();
+    await expect(analyzeFiles([{ path: 'a.ts', content: 'REFUSED' }, { path: 'b.ts', content: 'x' }], { cwd: fake.root })).rejects.toThrow('exited with 1');
+    expect(await fake.requests()).toHaveLength(1);
+  });
+
+  it('keeps the other files when the analyser itself reports a broken one', async () => {
+    const fake = await fakeBinary('broken');
+    const analyses = await analyzeFiles(['a', 'b'].map(name => ({ path: `${name}.ts`, content: 'x' })), { cwd: fake.root });
+    expect(analyses.map(({ path, failed }) => [path, failed])).toEqual([['b.ts', undefined], ['a.ts', true]]);
   });
 
   it('reads an answer several times larger than its sources', async () => {

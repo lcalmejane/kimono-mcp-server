@@ -39,6 +39,8 @@ export interface FileAnalysis {
   references: Reference[];
   /** Names the file calls or includes that no file of the workspace defines: a later definition concerns it. */
   unknown?: string[];
+  /** The analyser broke on this file: nothing is known of its content. */
+  failed?: true;
 }
 
 export interface GraphLimits { depth: number; maxFiles: number }

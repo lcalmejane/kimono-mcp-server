@@ -540,7 +540,7 @@
         },
         "leftOut": {
           "type": "array",
-          "description": "Kimono only, when any: files out of the graph because their name holds the `#` of symbol ids.",
+          "description": "Kimono only, when any: files without links or symbols, because their name holds the `#` of symbol ids or because the analyser broke on them.",
           "uniqueItems": true,
           "items": {
             "type": "string"
@@ -577,6 +577,14 @@
         "missing": {
           "type": "boolean",
           "description": "Kimono: the pivot is not in the corpus; nodes is empty."
+        },
+        "leftOut": {
+          "type": "array",
+          "description": "Kimono only: the focus file, when the analyser broke on it.",
+          "uniqueItems": true,
+          "items": {
+            "type": "string"
+          }
         },
         "suggestions": {
           "description": "Kimono: files with a close name when the pivot is missing (at most 10).",

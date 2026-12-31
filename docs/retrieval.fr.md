@@ -441,7 +441,14 @@ Quand plusieurs fichiers répondent, chacun reçoit un lien `weak` ; au-delà de
 fichiers du même nom, l'appel reste non résolu, comme dans les autres langages. Un
 fichier dont le nom contient un `#` est hors du graphe, car les identifiants de
 symboles utilisent ce signe : `tree` le liste dans `leftOut`, et la recherche le
-lit toujours.
+lit toujours. Un fichier sur lequel l'analyseur plante ou dépasse son délai y figure
+aussi : il reste dans le graphe sans ses symboles ni ses liens, et il est relu quand
+il change ou quand le graphe est reconstruit. `focus`, `links`, `backlinks` et
+`impact` donnent `leftOut` quand leur cible est un tel fichier.
+
+Un nom importé d'un module absent du projet ne donne pas d'appel sûr. Quand un seul
+symbole du projet porte ce nom, l'appel est `weak` : c'est le cas des fonctions
+importées d'un autre paquet du dépôt par son nom de paquet.
 
 Cibles cassées et cibles exclues : `broken` ne garde que les cibles réellement
 absentes. Un lien explicite non résolu dont la cible existe sur le disque mais

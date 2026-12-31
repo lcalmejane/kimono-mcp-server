@@ -10,7 +10,9 @@
 //! else the method name alone when a plain variable receives it.
 
 use super::references::{explicit_candidates, node_text, rust_module_candidates};
+use super::rules::rules;
 use super::text::{dirname, join, unquote};
+use super::tree::{Parents, MAX_DEPTH};
 use super::{Reference, Symbol};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use tree_sitter::{Node, Tree};
@@ -30,6 +32,8 @@ pub struct Workspace<'a> {
     files: &'a HashSet<String>,
     tables: &'a HashMap<String, Vec<Symbol>>,
     paths: Vec<&'a String>,
+    /// Group of languages of each path ([`group`]).
+    groups: Vec<&'a str>,
     /// Name -> its symbols, as (path, symbol) positions: in the order of the paths, then of each file.
     by_name: HashMap<&'a str, Vec<(usize, usize)>>,
     /// Qualified name -> the types that bear it, in the same order.
@@ -37,6 +41,8 @@ pub struct Workspace<'a> {
     known_any: HashSet<&'a str>,
     known_member: HashSet<&'a str>,
     directories: BTreeMap<String, Vec<String>>,
+    /// File name -> its paths, in order.
+    by_file_name: HashMap<&'a str, Vec<&'a str>>,
 }
 
 impl<'a> Workspace<'a> {
@@ -68,7 +74,12 @@ impl<'a> Workspace<'a> {
             }
         }
         let mut directories: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        let mut by_file_name: HashMap<&str, Vec<&str>> = HashMap::new();
         for file in files {
+            by_file_name
+                .entry(file.rsplit('/').next().unwrap_or(file))
+                .or_default()
+                .push(file);
             directories
                 .entry(dirname(file))
                 .or_default()
@@ -77,15 +88,24 @@ impl<'a> Workspace<'a> {
         for list in directories.values_mut() {
             list.sort();
         }
+        for list in by_file_name.values_mut() {
+            list.sort_unstable();
+        }
+        let groups = paths
+            .iter()
+            .map(|path| rules().grammar_for(path).map_or("", group))
+            .collect();
         Self {
             files,
             tables,
             paths,
+            groups,
             by_name,
             types,
             known_any,
             known_member,
             directories,
+            by_file_name,
         }
     }
 
@@ -104,10 +124,30 @@ impl<'a> Workspace<'a> {
         self.tables.get(path).map_or(&[], Vec::as_slice)
     }
 
-    fn at(&self, positions: Option<&Vec<(usize, usize)>>) -> impl Iterator<Item = (&'a str, &'a Symbol)> {
+    /// Files at a path of the repository or of one of its source folders.
+    fn ending_with(&self, suffix: &str) -> Vec<String> {
+        let name = suffix.rsplit('/').next().unwrap_or(suffix);
+        self.by_file_name
+            .get(name)
+            .into_iter()
+            .flatten()
+            .filter(|path| {
+                path.strip_suffix(suffix)
+                    .is_some_and(|before| before.is_empty() || before.ends_with('/'))
+            })
+            .map(|path| (*path).to_owned())
+            .collect()
+    }
+
+    fn at(
+        &self,
+        positions: Option<&Vec<(usize, usize)>>,
+        group: &str,
+    ) -> impl Iterator<Item = (&'a str, &'a Symbol)> {
         let found: Vec<(&'a str, &'a Symbol)> = positions
             .into_iter()
             .flatten()
+            .filter(|(file, _)| self.groups[*file] == group)
             .map(|&(file, position)| {
                 let path = self.paths[file];
                 (path.as_str(), &self.tables[path][position])
@@ -116,14 +156,18 @@ impl<'a> Workspace<'a> {
         found.into_iter()
     }
 
-    /// Every symbol of this name, file by file.
-    fn named(&self, name: &str) -> impl Iterator<Item = (&'a str, &'a Symbol)> {
-        self.at(self.by_name.get(name))
+    /// Every symbol of this name in a group of languages, file by file.
+    fn named(&self, name: &str, group: &str) -> impl Iterator<Item = (&'a str, &'a Symbol)> {
+        self.at(self.by_name.get(name), group)
     }
 
-    /// Every type of this qualified name, file by file.
-    fn types_named(&self, qualified: &str) -> impl Iterator<Item = (&'a str, &'a Symbol)> {
-        self.at(self.types.get(qualified))
+    /// Every type of this qualified name in a group of languages, file by file.
+    fn types_named(
+        &self,
+        qualified: &str,
+        group: &str,
+    ) -> impl Iterator<Item = (&'a str, &'a Symbol)> {
+        self.at(self.types.get(qualified), group)
     }
 }
 
@@ -131,9 +175,10 @@ impl<'a> Workspace<'a> {
 enum Binding {
     /// A module, package or file namespace: its files (empty when outside the repository).
     Module(Vec<String>),
-    /// A named symbol: in `files`, or anywhere with this parent when `files` is empty.
-    Symbol {
-        files: Vec<String>,
+    /// A named symbol of these files (empty when outside the repository).
+    Symbol { files: Vec<String>, name: String },
+    /// A symbol known by its namespace, whatever its file (`use App\Models\User;`).
+    Qualified {
         parent: Option<String>,
         name: String,
     },
@@ -179,10 +224,26 @@ struct FileContext<'w, 'a, 's> {
     path: &'s str,
     dir: String,
     text: &'s str,
+    parents: Parents<'s>,
     symbols: &'s [Symbol],
+    /// The symbols of each name, in their order.
+    named: HashMap<&'s str, Vec<&'s Symbol>>,
+    /// Innermost code symbol from each byte on ([`innermost`]).
+    innermost: Vec<(usize, Option<usize>)>,
     bindings: HashMap<String, Binding>,
     visible: Vec<String>,
     namespaces: Vec<String>,
+}
+
+/// Languages whose files can name what another defines.
+fn group(grammar: &str) -> &str {
+    match family(grammar) {
+        "vue-next" | "svelte-ng" | "astro-next" | "arkts" => "js",
+        "objc" => "c",
+        "kotlin-ng" | "scala" | "groovy" => "java",
+        "vb-dotnet" | "fsharp.fsharp" | "razor" => "c-sharp",
+        other => other,
+    }
 }
 
 fn family(grammar: &str) -> &str {
@@ -208,13 +269,20 @@ pub fn extract(
     ) {
         return Default::default();
     }
+    let mut named: HashMap<&str, Vec<&Symbol>> = HashMap::new();
+    for symbol in symbols {
+        named.entry(symbol.name.as_str()).or_default().push(symbol);
+    }
     let mut context = FileContext {
         workspace,
         grammar,
         path,
         dir: dirname(path),
         text,
+        parents: Parents::new(tree.root_node()),
         symbols,
+        named,
+        innermost: innermost(symbols),
         bindings: HashMap::new(),
         visible: Vec::new(),
         namespaces: Vec::new(),
@@ -275,7 +343,39 @@ pub fn extract(
     (calls, unknown.into_iter().collect())
 }
 
+/// The shortest code symbol open from each byte where a symbol starts or ends, until the next such byte.
+fn innermost(symbols: &[Symbol]) -> Vec<(usize, Option<usize>)> {
+    let mut edges = Vec::new();
+    for (index, symbol) in symbols.iter().enumerate() {
+        let (start, end) = symbol.span;
+        if start < end && !matches!(symbol.kind.as_str(), "heading" | "key" | "section") {
+            edges.extend([(start, true, (end - start, index)), (end, false, (end - start, index))]);
+        }
+    }
+    edges.sort_unstable();
+    let mut open = BTreeSet::new();
+    let mut result: Vec<(usize, Option<usize>)> = Vec::new();
+    for (byte, opens, symbol) in edges {
+        if opens {
+            open.insert(symbol);
+        } else {
+            open.remove(&symbol);
+        }
+        let inner = open.first().map(|(_, index)| *index);
+        match result.last_mut() {
+            Some(last) if last.0 == byte => last.1 = inner,
+            _ => result.push((byte, inner)),
+        }
+    }
+    result
+}
+
 impl<'w, 'a, 's> FileContext<'w, 'a, 's> {
+    /// The symbols of this file that bear a name.
+    fn own(&self, name: &str) -> impl Iterator<Item = &'s Symbol> + '_ {
+        self.named.get(name).into_iter().flatten().copied()
+    }
+
     fn text_of(&self, node: Node) -> &'s str {
         node_text(node, self.text)
     }
@@ -286,13 +386,9 @@ impl<'w, 'a, 's> FileContext<'w, 'a, 's> {
 
     /// Qualified name of the innermost code symbol around a node.
     fn enclosing(&self, node: Node) -> Option<String> {
-        let start = node.start_byte();
-        self.symbols
-            .iter()
-            .filter(|symbol| !matches!(symbol.kind.as_str(), "heading" | "key" | "section"))
-            .filter(|symbol| symbol.span.0 <= start && start < symbol.span.1)
-            .min_by_key(|symbol| symbol.span.1 - symbol.span.0)
-            .map(Symbol::qualified)
+        let after = self.innermost.partition_point(|(byte, _)| *byte <= node.start_byte());
+        let (_, symbol) = self.innermost.get(after.checked_sub(1)?)?;
+        symbol.map(|symbol| self.symbols[symbol].qualified())
     }
 
     fn module_files(&self, raw: &str) -> Vec<String> {
@@ -373,7 +469,6 @@ impl<'w, 'a, 's> FileContext<'w, 'a, 's> {
                                     self.text_of(local).into(),
                                     Binding::Symbol {
                                         files: files.clone(),
-                                        parent: None,
                                         name: self.text_of(name).into(),
                                     },
                                 );
@@ -426,7 +521,6 @@ impl<'w, 'a, 's> FileContext<'w, 'a, 's> {
                                 self.text_of(local).into(),
                                 Binding::Symbol {
                                     files: files.clone(),
-                                    parent: None,
                                     name: self.text_of(imported).into(),
                                 },
                             );
@@ -499,7 +593,6 @@ impl<'w, 'a, 's> FileContext<'w, 'a, 's> {
                     } else {
                         Binding::Symbol {
                             files: files.clone(),
-                            parent: None,
                             name: imported,
                         }
                     };
@@ -520,7 +613,7 @@ impl<'w, 'a, 's> FileContext<'w, 'a, 's> {
             }
             ("rust", "use_declaration") => {
                 if let Some(argument) = self.field(node, "argument") {
-                    self.rust_use(argument, Vec::new());
+                    self.rust_use(argument);
                 }
             }
             ("go", "import_spec") => {
@@ -586,20 +679,16 @@ impl<'w, 'a, 's> FileContext<'w, 'a, 's> {
                         .collect();
                     self.see(files);
                 } else {
-                    let file = format!("{suffix}.java");
-                    let files: Vec<String> = self
-                        .workspace
-                        .files
+                    let files = ["java", "kt", "scala", "groovy"]
                         .iter()
-                        .filter(|path| **path == file || path.ends_with(&format!("/{file}")))
-                        .cloned()
-                        .collect();
+                        .map(|extension| self.workspace.ending_with(&format!("{suffix}.{extension}")))
+                        .find(|files| !files.is_empty())
+                        .unwrap_or_default();
                     let simple = dotted.rsplit('.').next().unwrap_or(&dotted).to_owned();
                     self.bindings.insert(
                         simple.clone(),
                         Binding::Symbol {
                             files,
-                            parent: None,
                             name: simple,
                         },
                     );
@@ -655,8 +744,7 @@ impl<'w, 'a, 's> FileContext<'w, 'a, 's> {
                     .unwrap_or_else(|| simple.clone());
                 self.bindings.insert(
                     local,
-                    Binding::Symbol {
-                        files: Vec::new(),
+                    Binding::Qualified {
                         parent,
                         name: simple,
                     },
@@ -758,7 +846,7 @@ impl<'w, 'a, 's> FileContext<'w, 'a, 's> {
         Vec::new()
     }
 
-    fn rust_use(&mut self, node: Node, prefix: Vec<String>) {
+    fn rust_use(&mut self, argument: Node) {
         let path_of = |context: &Self, node: Node| -> Vec<String> {
             context
                 .text_of(node)
@@ -767,40 +855,44 @@ impl<'w, 'a, 's> FileContext<'w, 'a, 's> {
                 .filter(|segment| !segment.is_empty() && segment != "crate" && segment != "self")
                 .collect()
         };
-        match node.kind() {
-            "scoped_identifier" | "identifier" => {
-                let mut path = prefix;
-                path.extend(path_of(self, node));
-                if path.len() > 1 {
-                    let name = path.last().cloned().unwrap_or_default();
-                    self.bindings.insert(name, Binding::Path(path));
-                }
+        let mut stack = vec![(argument, Vec::new())];
+        while let Some((node, prefix)) = stack.pop() {
+            if prefix.len() > MAX_DEPTH {
+                continue;
             }
-            "use_as_clause" => {
-                let (Some(path), Some(alias)) =
-                    (self.field(node, "path"), self.field(node, "alias"))
-                else {
-                    return;
-                };
-                let mut full = prefix;
-                full.extend(path_of(self, path));
-                self.bindings
-                    .insert(self.text_of(alias).into(), Binding::Path(full));
-            }
-            "scoped_use_list" => {
-                let mut base = prefix;
-                if let Some(path) = self.field(node, "path") {
-                    base.extend(path_of(self, path));
-                }
-                if let Some(list) = self.field(node, "list") {
-                    let mut cursor = list.walk();
-                    let items: Vec<Node> = list.named_children(&mut cursor).collect();
-                    for item in items {
-                        self.rust_use(item, base.clone());
+            match node.kind() {
+                "scoped_identifier" | "identifier" => {
+                    let mut path: Vec<String> = prefix;
+                    path.extend(path_of(self, node));
+                    if path.len() > 1 {
+                        let name = path.last().cloned().unwrap_or_default();
+                        self.bindings.insert(name, Binding::Path(path));
                     }
                 }
+                "use_as_clause" => {
+                    let (Some(path), Some(alias)) =
+                        (self.field(node, "path"), self.field(node, "alias"))
+                    else {
+                        continue;
+                    };
+                    let mut full = prefix;
+                    full.extend(path_of(self, path));
+                    self.bindings
+                        .insert(self.text_of(alias).into(), Binding::Path(full));
+                }
+                "scoped_use_list" => {
+                    let mut base = prefix;
+                    if let Some(path) = self.field(node, "path") {
+                        base.extend(path_of(self, path));
+                    }
+                    if let Some(list) = self.field(node, "list") {
+                        let mut cursor = list.walk();
+                        let items: Vec<Node> = list.named_children(&mut cursor).collect();
+                        stack.extend(items.into_iter().rev().map(|item| (item, base.clone())));
+                    }
+                }
+                _ => {}
             }
-            _ => {}
         }
     }
 
@@ -924,7 +1016,7 @@ impl<'w, 'a, 's> FileContext<'w, 'a, 's> {
         call_kind: &str,
         call_field: &str,
     ) -> bool {
-        let Some(parent) = node.parent() else {
+        let Some(parent) = self.parents.of(node) else {
             return false;
         };
         if parent.kind() != member_kind
@@ -937,7 +1029,7 @@ impl<'w, 'a, 's> FileContext<'w, 'a, 's> {
         if call_kind.is_empty() {
             return true;
         }
-        let Some(grandparent) = parent.parent() else {
+        let Some(grandparent) = self.parents.of(parent) else {
             return false;
         };
         grandparent.kind() == call_kind
@@ -1129,7 +1221,7 @@ impl<'w, 'a, 's> FileContext<'w, 'a, 's> {
                 }
             }
             ("java", "object_creation_expression") => {
-                let parent = node.parent();
+                let parent = self.parents.of(node);
                 if parent.is_some_and(|parent| {
                     parent.kind() == "method_invocation"
                         && self
@@ -1186,7 +1278,7 @@ impl<'w, 'a, 's> FileContext<'w, 'a, 's> {
             ("ruby", "call") => {
                 let method = self.field(node, "method")?;
                 if let Some(kind) = self.ruby_new(node) {
-                    let parent_uses = node.parent().is_some_and(|parent| {
+                    let parent_uses = self.parents.of(node).is_some_and(|parent| {
                         parent.kind() == "call"
                             && self
                                 .field(parent, "receiver")
@@ -1269,9 +1361,7 @@ impl<'w, 'a, 's> FileContext<'w, 'a, 's> {
             Receiver::This => {
                 let chain = from?;
                 let owner = chain.rsplit_once('.').map(|(owner, _)| owner)?;
-                let symbol = self.symbols.iter().find(|symbol| {
-                    symbol.parent.as_deref() == Some(owner) && symbol.name == name
-                })?;
+                let symbol = self.own(name).find(|symbol| symbol.parent.as_deref() == Some(owner))?;
                 Some(self.target(self.path, symbol))
             }
             Receiver::New(kind) => match self.resolve_type(kind, from) {
@@ -1329,7 +1419,7 @@ impl<'w, 'a, 's> FileContext<'w, 'a, 's> {
         }
         let (path, symbol) = self
             .workspace
-            .named(name)
+            .named(name, group(self.grammar))
             .find(|(_, symbol)| matches(symbol))?;
         Some(self.target(path, symbol))
     }
@@ -1348,10 +1438,8 @@ impl<'w, 'a, 's> FileContext<'w, 'a, 's> {
             }
         }
         let first = path.first()?;
-        let local = self.symbols.iter().any(|symbol| {
-            symbol.parent.is_none()
-                && &symbol.name == first
-                && matches!(symbol.kind.as_str(), "module" | "namespace")
+        let local = self.own(first).any(|symbol| {
+            symbol.parent.is_none() && matches!(symbol.kind.as_str(), "module" | "namespace")
         });
         local.then(|| (vec![self.path.to_owned()], path.to_vec(), false))
     }
@@ -1383,7 +1471,10 @@ impl<'w, 'a, 's> FileContext<'w, 'a, 's> {
                 }
             }
         }
-        let types: Vec<(&str, &Symbol)> = self.workspace.types_named(&qualified).collect();
+        let types: Vec<(&str, &Symbol)> = self
+            .workspace
+            .types_named(&qualified, group(self.grammar))
+            .collect();
         let near = std::iter::once(self.path)
             .chain(self.visible.iter().map(String::as_str))
             .find_map(|file| types.iter().find(|(path, _)| *path == file));
@@ -1403,8 +1494,7 @@ impl<'w, 'a, 's> FileContext<'w, 'a, 's> {
         // 1. Same file: file scope, or a scope enclosing the call site.
         let chain = from.unwrap_or("");
         let local = self
-            .symbols
-            .iter()
+            .own(name)
             .filter(|symbol| accepts(symbol))
             .filter(|symbol| match &symbol.parent {
                 None => true,
@@ -1416,18 +1506,20 @@ impl<'w, 'a, 's> FileContext<'w, 'a, 's> {
         }
         // 2. Imports.
         match self.bindings.get(name) {
-            Some(Binding::Symbol {
-                files,
+            Some(Binding::Qualified {
                 parent,
                 name: imported,
             }) => {
-                if files.is_empty() {
-                    let (path, symbol) = self
-                        .workspace
-                        .named(imported)
-                        .find(|(_, symbol)| symbol.parent == *parent)?;
-                    return Some(self.target(path, symbol));
-                }
+                let (path, symbol) = self
+                    .workspace
+                    .named(imported, group(self.grammar))
+                    .find(|(_, symbol)| symbol.parent == *parent)?;
+                return Some(self.target(path, symbol));
+            }
+            Some(Binding::Symbol {
+                files,
+                name: imported,
+            }) => {
                 for file in files {
                     let symbols = self.workspace.symbols(file);
                     let found = symbols
@@ -1504,7 +1596,7 @@ impl<'w, 'a, 's> FileContext<'w, 'a, 's> {
         }
         let found: Vec<(&str, &Symbol)> = self
             .workspace
-            .named(name)
+            .named(name, group(self.grammar))
             .filter(|(_, symbol)| {
                 accepts(symbol)
                     && symbol
@@ -1522,17 +1614,17 @@ impl<'w, 'a, 's> FileContext<'w, 'a, 's> {
 
     /// Explicit type of a variable or parameter declared in the function around a call.
     fn declared_type(&self, name: &str, node: Node) -> Option<Vec<String>> {
-        let mut scope = node.parent();
+        let mut scope = self.parents.of(node);
         while let Some(current) = scope {
             let kind = current.kind();
             if kind.contains("function")
                 || kind.contains("method")
                 || kind.contains("constructor")
-                || current.parent().is_none()
+                || self.parents.of(current).is_none()
             {
                 break;
             }
-            scope = current.parent();
+            scope = self.parents.of(current);
         }
         let scope = scope?;
         let mut stack = vec![scope];

@@ -76,6 +76,8 @@ const GRAPH_KEYS = new Set(Object.keys(GRAPH_TOOL.inputSchema.properties!));
 const ANALYSIS_CACHE_SIZE = 50_000;
 const analysisCache = new Map<string, FileAnalysis | null>();
 const remember = (key: string, value: FileAnalysis | null) => {
+  // A failure may come from a busy machine: the next graph tries again.
+  if (value?.failed) return;
   analysisCache.delete(key);
   analysisCache.set(key, value);
   if (analysisCache.size > ANALYSIS_CACHE_SIZE) analysisCache.delete(analysisCache.keys().next().value!);
@@ -162,7 +164,7 @@ export async function fileSymbols(file: string, content: string, cwd: string): P
   if (cached !== undefined) return cached?.symbols;
   const [analysis] = (await analyzeFiles([{ path: file, content }], { cwd })).filter(item => item.path === file);
   remember(`s\0${file}\0${hash}`, (analysis as FileAnalysis | undefined) ?? null);
-  return (analysis as FileAnalysis | undefined)?.symbols;
+  return analysis?.failed ? undefined : (analysis as FileAnalysis | undefined)?.symbols;
 }
 
 // ---- snapshot graphs ----
@@ -370,6 +372,10 @@ export class GraphTools {
     // Files whose name holds the `#` of the symbol ids: out of the graph, and said so.
     const unnamed = (folder = '') => snapshotListing(snapshot).files
       .filter(file => file.includes('#') && !unwatchedPath(file) && (!folder || file === folder || file.startsWith(`${folder}/`))).sort();
+    // Files on which the analyser broke: they are in the graph, without what they define and use.
+    const broken = (folder = '') => graph.files().filter(file => graph.links.entry(file)?.failed
+      && (!folder || file === folder || file.startsWith(`${folder}/`)));
+    const unread = (id: string) => graph.links.entry(fileOf(id))?.failed ? { leftOut: [fileOf(id)] } : {};
     const absent = (id: string) => new Error(unnamed(trimSlashes(id)).includes(trimSlashes(id))
       ? `Not in the graph: ${id} (its name holds the # of symbol ids); aikido_search and aikido_file read it`
       : `Not in the snapshot graph: ${id}`);
@@ -380,9 +386,10 @@ export class GraphTools {
         : graph.focus(focusPivot(graph, target), clampLimits({ depth, maxFiles }, defaultFocusLimits), true);
       // A pivot absent from the corpus: say so and offer files with a close name instead of an empty sub-graph.
       if (operation === 'tree') {
-        const leftOut = unnamed(trimSlashes(target ?? ''));
+        const leftOut = [...unnamed(trimSlashes(target ?? '')), ...broken(trimSlashes(target ?? ''))].sort();
         if (leftOut.length) Object.assign(result, { leftOut: leftOut.slice(0, result.limits.maxFiles), ...(leftOut.length > result.limits.maxFiles ? { truncated: true } : {}) });
       }
+      if ('focus' in result) Object.assign(result, unread(result.focus));
       if (operation === 'focus' && !result.nodes.length) {
         if (target && unnamed(trimSlashes(target)).includes(trimSlashes(target))) throw absent(target);
         const name = ('focus' in result ? result.focus : '').split('/').pop() ?? '';
@@ -472,9 +479,9 @@ export class GraphTools {
         accepts: file => snapshot.knowledge.acceptsFile(file),
         analyze: async documents => {
           const read = new Set(documents.map(document => document.path));
-          return await analyzeFiles(documents, { cwd: snapshot.knowledge.root, files: [...new Set([...snapshot.structure.map(file => file.path), ...read])],
+          return (await analyzeFiles(documents, { cwd: snapshot.knowledge.root, files: [...new Set([...snapshot.structure.map(file => file.path), ...read])],
             context: graph.files().filter(file => !read.has(file)).map(file => ({ path: file, symbols: graph.links.entry(file)!.symbols })),
-          }) as FileAnalysis[];
+          })).filter(analysis => !analysis.failed) as FileAnalysis[];
         },
       });
       const impact = impactOf(graph, changes.seeds, { depth: maxDepth, maxFiles: limit, edges, users: changes.users });
@@ -497,14 +504,14 @@ export class GraphTools {
           ? graph.outgoing(fileOf(id)).filter(edge => edge.from === id) : graph.outgoing(id);
       } else list = members(graph, id).flatMap(node => reverse.get(node) ?? []);
       const selected = list.filter(edgeKept).filter(edge => typed(operation === 'links' ? edge.to : edge.from)).map(shown);
-      return JSON.stringify({ path: id, edges: selected.slice(0, limit), truncated: selected.length > limit });
+      return JSON.stringify({ path: id, edges: selected.slice(0, limit), truncated: selected.length > limit, ...unread(id) });
     }
 
     // impact (B2): bounded reverse closure (who depends on this file or symbol) and the test files reached.
     const impact = impactOf(graph, [{ id }], { depth: maxDepth, maxFiles: limit, edges });
     const nodes = impact.nodes.filter(node => typed(node.id));
     return JSON.stringify({ target: id, nodes, tests: impact.tests, sure: nodes.filter(node => !node.weak).length,
-      truncated: impact.truncated, limits: { depth: maxDepth, maxFiles: limit } });
+      truncated: impact.truncated, limits: { depth: maxDepth, maxFiles: limit }, ...unread(id) });
   }
 }
 

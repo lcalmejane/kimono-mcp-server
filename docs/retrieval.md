@@ -409,7 +409,14 @@ Mainframe, IBM i and 4GL languages name programs and members without a path. Whe
 several files answer, each gets a `weak` link; beyond 8 files of the same name the
 call stays unresolved, as in the other languages. A file whose name holds a `#` is
 out of the graph, because symbol ids use that mark: `tree` lists it in `leftOut`,
-and search still reads it.
+and search still reads it. A file on which the analyser crashes or runs out of time
+is listed there too: it stays in the graph without its symbols and links, and is read
+again when it changes or when the graph is built anew. `focus`, `links`, `backlinks`
+and `impact` give `leftOut` when their target is such a file.
+
+A name imported from a module that is not in the project gives no sure call. When a
+single symbol of the project bears that name, the call is `weak`: this is the case of
+functions imported from another package of the repository by its package name.
 
 Broken and excluded targets: `broken` keeps only targets that are really absent.
 An unresolved explicit link whose target exists on disk but stays out of the

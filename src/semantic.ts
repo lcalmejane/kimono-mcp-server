@@ -4,7 +4,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { hostname, tmpdir } from 'node:os';
 import type { AikidoKnowledgeBase, KnowledgeKind, SearchMatch } from './knowledge.js';
-import { runProcess } from './process.js';
+import { processDied, runProcess } from './process.js';
 import { within, type ChangeReport } from './synchronization.js';
 import { basisPhase, IndexLockedError, indexInfos, processAlive, trackIndex } from './index-basis.js';
 import { nativeDiagnostics } from './diagnostics.js';
@@ -1146,6 +1146,8 @@ export interface FileAnalysis {
   references: CodeReference[];
   /** Names the file calls or includes that no file of the workspace defines: a later definition concerns it. */
   unknown?: string[];
+  /** The analyser broke on this file: nothing is known of its content. */
+  failed?: true;
 }
 
 export interface AnalyzeOptions {
@@ -1167,7 +1169,7 @@ export interface AnalyzeOptions {
  * Analyses repository files with the native worker (`operation: analyze`). Paths are repository-relative.
  * Files without a grammar or under a hidden path get no analysis. When the documents need several native requests,
  * a first pass reads their symbols alone and each batch then gets those of the others, so calls resolve as in a
- * single request.
+ * single request. A file that breaks the analyser is answered as `failed`, without a word on the others.
  */
 export async function analyzeFiles(
   documents: ReadonlyArray<{ path: string; content: string }>, options: AnalyzeOptions = {},
@@ -1182,19 +1184,66 @@ export async function analyzeFiles(
     size += bytes;
   }
   const files = options.files ?? documents.map(document => document.path);
-  const request = async (batch: Array<{ path: string; content: string }>, given: Record<string, unknown>) =>
+  const failed = new Set<string>();
+  const send = async (batch: Batch, given: Record<string, unknown>) =>
     readAnalyses(await invokeSemantic({ operation: 'analyze', ...(options.model ? { model: options.model } : {}),
       ...given, documents: batch }, options.cwd ?? process.cwd(), undefined, undefined, options.timeout, undefined, options.signal));
+  const request = async (all: Batch, given: Record<string, unknown>) => {
+    const batch = all.filter(document => !failed.has(document.path));
+    if (!batch.length) return [];
+    try { return await send(batch, given); }
+    catch (error) {
+      if (!processDied(error)) throw error;
+      // An analyser that dies on an empty file is broken itself: no file is guilty.
+      await send([{ path: batch[0]!.path, content: '' }], given);
+      const culprits = await deadly(batch, part => send(part, given));
+      // No file alone: the batch as a whole asks too much of this machine.
+      if (!culprits.length) throw error;
+      for (const document of culprits) failed.add(document.path);
+      const rest = batch.filter(document => !failed.has(document.path));
+      return rest.length ? send(rest, given) : [];
+    }
+  };
   // Sequential: one native process (or one worker queue slot) at a time.
-  const context = (options.context ?? []).map(symbolTable);
-  if (batches.length < 2) return batches.length ? request(batches[0]!, { files, context }) : [];
-  for (const batch of batches) context.push(...(await request(batch, { symbolsOnly: true })).map(symbolTable));
   const analyses: FileAnalysis[] = [];
-  for (const batch of batches) {
-    const inside = new Set(batch.map(document => document.path));
-    analyses.push(...await request(batch, { files, context: context.filter(file => !inside.has(file.path)) }));
+  try {
+    const context = (options.context ?? []).map(symbolTable);
+    if (batches.length === 1) analyses.push(...await request(batches[0]!, { files, context }));
+    else {
+      for (const batch of batches) context.push(...(await request(batch, { symbolsOnly: true })).filter(file => !file.failed).map(symbolTable));
+      for (const batch of batches) {
+        const inside = new Set(batch.map(document => document.path));
+        analyses.push(...await request(batch, { files, context: context.filter(file => !inside.has(file.path)) }));
+      }
+    }
+  } catch (error) {
+    if (!processDied(error) || budget <= SMALLEST_BATCH) throw error;
+    const smaller = await analyzeFiles(documents.filter(document => !failed.has(document.path)), { ...options, files, batchBytes: Math.ceil(budget / 8) });
+    return [...smaller, ...[...failed].map(brokenAnalysis)];
   }
-  return analyses;
+  return [...analyses, ...[...failed].map(brokenAnalysis)];
+}
+
+type Batch = ReadonlyArray<{ path: string; content: string }>;
+/** Under this, cutting the batches again would not help a request that dies. */
+const SMALLEST_BATCH = 64 * 1024;
+
+const brokenAnalysis = (file: string): FileAnalysis => ({ path: file, language: 'unknown', symbols: [], references: [], failed: true });
+
+/** The documents of a batch that make the native process die even alone, found by cutting it in eight again and again. */
+async function deadly(batch: Batch, send: (part: Batch) => Promise<unknown>): Promise<Batch> {
+  if (batch.length === 1) return batch;
+  const found: Array<Batch[number]> = [];
+  const size = Math.ceil(batch.length / 8);
+  for (let start = 0; start < batch.length; start += size) {
+    const part = batch.slice(start, start + size);
+    try { await send(part); }
+    catch (error) {
+      if (!processDied(error)) throw error;
+      found.push(...await deadly(part, send));
+    }
+  }
+  return found;
 }
 
 /** What call resolution reads of another file: its symbols, with the signatures that count. */
@@ -1205,7 +1254,11 @@ const symbolTable = (file: { path: string; symbols: readonly CodeSymbol[] }) => 
   }) });
 
 function readAnalyses(raw: unknown): FileAnalysis[] {
-  if (!record(raw) || !Array.isArray(raw.analyses)) throw new Error('Invalid semantic analyze response');
+  if (!record(raw) || !Array.isArray(raw.analyses)
+    || raw.failed !== undefined && !(Array.isArray(raw.failed) && raw.failed.every(file => typeof file === 'string'))) {
+    throw new Error('Invalid semantic analyze response');
+  }
+  const broken = ((raw.failed ?? []) as string[]).map(brokenAnalysis);
   return raw.analyses.map((value: unknown) => {
     if (!record(value) || typeof value.path !== 'string' || typeof value.language !== 'string'
       || !Array.isArray(value.symbols) || !Array.isArray(value.references)
@@ -1219,7 +1272,7 @@ function readAnalyses(raw: unknown): FileAnalysis[] {
       throw new Error('Invalid semantic file analysis');
     }
     return value as unknown as FileAnalysis;
-  });
+  }).concat(broken);
 }
 
 async function invokeSemantic(

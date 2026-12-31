@@ -7,6 +7,7 @@ mod references;
 mod rules;
 mod symbols;
 pub mod text;
+pub mod tree;
 
 pub use rules::rules;
 use serde::{Deserialize, Serialize};
@@ -208,8 +209,8 @@ pub struct Document<'a> {
     pub content: &'a str,
 }
 
-/// Results in the order of the items, computed on half of the processors Kimono may use.
-fn parallel<T: Sync, R: Send>(items: &[T], task: impl Fn(&T) -> R + Sync) -> Vec<R> {
+/// Results in the order of the items, computed on half of the processors Kimono may use. `None`: that item failed.
+fn parallel<T: Sync, R: Send>(items: &[T], task: impl Fn(&T) -> R + Sync) -> Vec<Option<R>> {
     let processors = std::thread::available_parallelism().map_or(1, usize::from);
     let percent = std::env::var("KIMONO_SEMANTIC_CPU_PERCENT")
         .ok()
@@ -217,32 +218,51 @@ fn parallel<T: Sync, R: Send>(items: &[T], task: impl Fn(&T) -> R + Sync) -> Vec
         .filter(|value| (1..=100).contains(value))
         .unwrap_or(80);
     let width = (processors * percent / 200).clamp(1, items.len().max(1));
-    if width == 1 {
-        return items.iter().map(task).collect();
-    }
     let next = AtomicUsize::new(0);
-    let mut results: Vec<(usize, R)> = std::thread::scope(|scope| {
+    let work = || {
+        let mut done = Vec::new();
+        loop {
+            let position = next.fetch_add(1, Ordering::Relaxed);
+            let Some(item) = items.get(position) else {
+                return done;
+            };
+            done.push((position, guarded(|| task(item))));
+        }
+    };
+    let mut results: Vec<(usize, Option<R>)> = std::thread::scope(|scope| {
         let workers: Vec<_> = (0..width)
-            .map(|_| {
-                scope.spawn(|| {
-                    let mut done = Vec::new();
-                    loop {
-                        let position = next.fetch_add(1, Ordering::Relaxed);
-                        let Some(item) = items.get(position) else {
-                            return done;
-                        };
-                        done.push((position, task(item)));
-                    }
-                })
+            .map_while(|_| {
+                std::thread::Builder::new().stack_size(tree::STACK).spawn_scoped(scope, work).ok()
             })
             .collect();
-        workers
-            .into_iter()
-            .flat_map(|worker| worker.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic)))
-            .collect()
+        // No thread left for this process: this one does the work.
+        let mut results = if workers.is_empty() { work() } else { Vec::new() };
+        for worker in workers {
+            results.extend(worker.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic)));
+        }
+        results
     });
     results.sort_by_key(|(position, _)| *position);
     results.into_iter().map(|(_, result)| result).collect()
+}
+
+/// The result of a task on one file, or `None` when it panics: a file never costs the others.
+fn guarded<R>(task: impl FnOnce() -> R) -> Option<R> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(task)).ok()
+}
+
+/// [`guarded`], on a thread whose stack holds the walk of a deep syntax tree.
+pub fn on_own_stack<R: Send>(task: impl FnOnce() -> R + Send) -> Option<R> {
+    std::thread::scope(|scope| {
+        std::thread::Builder::new().stack_size(tree::STACK).spawn_scoped(scope, task).ok()?.join().ok()
+    })
+}
+
+/// Analyses of a request, and the paths of the files whose analysis failed.
+#[derive(Default)]
+pub struct Outcome {
+    pub analyses: Vec<FileAnalysis>,
+    pub failed: Vec<String>,
 }
 
 struct Parsed<'d> {
@@ -283,19 +303,30 @@ fn read<'d>(document: &Document<'d>) -> Option<Parsed<'d>> {
 }
 
 /// `analyze` with `symbolsOnly`: what the files define, without their references.
-pub fn define(documents: &[Document]) -> Vec<FileAnalysis> {
-    parallel(documents, |document| {
-        read(document).map(|file| FileAnalysis {
+pub fn define(documents: &[Document]) -> Outcome {
+    let (parsed, failed) = read_all(documents);
+    let analyses = parsed
+        .into_iter()
+        .map(|file| FileAnalysis {
             path: file.path.into(),
             language: file.grammar.into(),
             symbols: file.symbols,
             references: Vec::new(),
             unknown: Vec::new(),
         })
-    })
-    .into_iter()
-    .flatten()
-    .collect()
+        .collect();
+    Outcome { analyses, failed }
+}
+
+fn read_all<'d>(documents: &[Document<'d>]) -> (Vec<Parsed<'d>>, Vec<String>) {
+    let (mut parsed, mut failed) = (Vec::new(), Vec::new());
+    for (document, file) in documents.iter().zip(parallel(documents, read)) {
+        match file {
+            Some(file) => parsed.extend(file),
+            None => failed.push(document.path.to_owned()),
+        }
+    }
+    (parsed, failed)
 }
 
 /// `analyze` over a batch. `files` lists the repository paths (existence checks of call targets; defaults to the
@@ -304,9 +335,9 @@ pub fn analyze(
     documents: &[Document],
     files: Option<&[String]>,
     context: &[ContextFile],
-) -> Vec<FileAnalysis> {
+) -> Outcome {
     let rules = rules();
-    let parsed: Vec<Parsed> = parallel(documents, read).into_iter().flatten().collect();
+    let (parsed, mut failed) = read_all(documents);
     let mut tables: HashMap<String, Vec<Symbol>> = context
         .iter()
         .filter(|file| !rules.is_hidden(&file.path))
@@ -328,7 +359,7 @@ pub fn analyze(
         .iter()
         .any(|file| file.reading.is_some())
         .then(|| legacy::Catalogue::new(&files, &tables));
-    parallel(&parsed, |file| {
+    let results = parallel(&parsed, |file| {
         let (mut references, mut unknown) = (Vec::new(), Vec::new());
         if let (Some(catalogue), Some(reading)) = (&catalogue, &file.reading) {
             (references, unknown) = legacy::references(
@@ -355,7 +386,15 @@ pub fn analyze(
             references,
             unknown,
         }
-    })
+    });
+    let mut analyses = Vec::with_capacity(results.len());
+    for (file, analysis) in parsed.iter().zip(results) {
+        match analysis {
+            Some(analysis) => analyses.push(analysis),
+            None => failed.push(file.path.to_owned()),
+        }
+    }
+    Outcome { analyses, failed }
 }
 
 #[cfg(test)]

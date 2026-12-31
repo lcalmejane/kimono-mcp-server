@@ -299,12 +299,18 @@ pub fn unwrap_angle(text: &str) -> String {
     trimmed.strip_suffix('>').unwrap_or(trimmed).into()
 }
 
-/// Line index (0-based) of a byte offset: `text.slice(0, index).split("\n").length - 1`.
-pub fn line_at(text: &str, index: usize) -> usize {
-    text.as_bytes()[..index]
-        .iter()
-        .filter(|&&byte| byte == b'\n')
-        .count()
+/// Line breaks of a text, read once.
+pub struct Lines(Vec<usize>);
+
+impl Lines {
+    pub fn new(text: &str) -> Self {
+        Self(text.bytes().enumerate().filter(|(_, byte)| *byte == b'\n').map(|(at, _)| at).collect())
+    }
+
+    /// Line index (0-based) of a byte offset: `text.slice(0, index).split("\n").length - 1`.
+    pub fn at(&self, index: usize) -> usize {
+        self.0.partition_point(|&at| at < index)
+    }
 }
 
 /// Collation key of one character, close to the ICU root collation used by `localeCompare`:

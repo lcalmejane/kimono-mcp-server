@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { runProcess } from '../src/process.js';
+import { processDied, runProcess } from '../src/process.js';
 
 describe('streaming native diagnostics', () => {
   it('consumes more than maxBuffer of progress without retaining the whole stderr', async () => {
@@ -28,5 +28,16 @@ describe('streaming native diagnostics', () => {
       process.cwd(), [0], 10_000, undefined, process.env, 1024, true)).rejects.toThrow('stdout exceeded maxBuffer');
     await expect(runProcess(process.execPath, ['-e', 'setInterval(() => {}, 1000)'],
       process.cwd(), [0], 100, undefined, process.env, 1024, true)).rejects.toThrow('timed out');
+  });
+
+  it('tells a child that died from a request it refused', async () => {
+    const died = (script: string, executable = process.execPath, timeout = 10_000) => runProcess(executable, ['-e', script], process.cwd(), [0], timeout,
+      undefined, process.env, 1024, true).then(() => 'done', processDied);
+    expect(await died('process.kill(process.pid, "SIGKILL")')).toBe(true);
+    expect(await died('process.exitCode = 101')).toBe(true);
+    expect(await died('process.stdout.write("a".repeat(10000))')).toBe(true);
+    expect(await died('setInterval(() => {}, 1000)', process.execPath, 100)).toBe(true);
+    expect(await died('process.exitCode = 1')).toBe(false);
+    expect(await died('', '/nowhere/kimono-semantic')).toBe(false);
   });
 });
