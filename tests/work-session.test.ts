@@ -108,7 +108,7 @@ it('an existing file is never overwritten or deleted without its fingerprint; a 
   expect(await readFile(path.join(tree, 'src/new.ts'), 'utf8')).toContain('fresh = 1');
   expect(await manager.write(id, [{ path: 'src/shared.ts', content: null, base: sha(before) }])).toMatchObject({ written: [{ path: 'src/shared.ts', sha256: null }], conflicts: [] });
   // A path that cannot be read is an error, never taken for a new file.
-  await expect(manager.write(id, [{ path: 'src', content: 'x' }])).rejects.toThrow(/EISDIR/);
+  expect(await manager.write(id, [{ path: 'src', content: 'x' }])).toMatchObject({ written: [], conflicts: [{ path: 'src', error: expect.stringMatching(/EISDIR/) }] });
   await manager.closeAll();
 });
 

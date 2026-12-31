@@ -73,7 +73,9 @@ then gives each agent's MCP connection the `x-kimono-work-session: <taskId>`
 header. Agents then call neither `begin` nor `end` and omit `snapshotId`, also to
 `write` and `checkpoint` (outside a bound session, these two require it). The
 header accepts `^[\w.:-]{1,128}$`; any other value gives HTTP 400. A label that is
-not open gives a tool error.
+not open gives a tool error, and so does a label open on several worktrees: give
+the `snapshotId` of yours. When ROOT is a subfolder of its repository, `workRoot`
+is the same subfolder of the worktree.
 
 Over stdio, where a bridge cannot send HTTP headers, Kimono reads
 `x-kimono-work-session` and `x-kimono-tools` from the `params._meta` of each
@@ -94,12 +96,24 @@ sessions and closures, plus `otherSessions`, a count without label or path. The
 inactivity lease still closes every idle session.
 
 A session read (`aikido_file` `read`, `metadata` and `ranges`) returns the
-`sha256` of each file. `write` takes it back as `base`: if another agent changed
-the file in between, nothing is written and the file comes back in `conflicts`
-with its `current` fingerprint; read it again before writing. Changing or
-deleting an existing file without `base` is refused the same way, with an
-`error`. A new file needs no `base`; `null` requires that it does not exist yet.
-Reads outside a session carry no fingerprint.
+`sha256` of each file. `write` takes it back as `base`: if the file changed in
+between, it is not written and comes back in `conflicts` with an `error`
+(`current: null` when it was deleted); read it again before writing. Changing or
+deleting an existing file without `base` is refused the same way. A new file
+needs no `base`; `null` requires that it does not exist yet. Reads outside a
+session carry no fingerprint.
+
+- **What is read**: these reads compare the named files with the disk and take a
+  new capture when an editor or Git changed one. Searches, the tree and the graph
+  keep the capture until the next such read, write, conflict or `begin`.
+- **Batches**: every path and content is checked before the first write; an
+  invalid one refuses the whole batch. A file that cannot be written then comes
+  back in `conflicts`, and the others are written.
+- **Several writers**: one write at a time per worktree, across sessions and
+  Kimono servers. A change replaces the file in one step and keeps its mode.
+- **Symbolic links** inside the worktree are neither read nor written.
+- **Encoding**: a Windows-1252, UTF-16 or UTF-8 with BOM file keeps its encoding.
+  A text with a character that this encoding lacks is refused for that file.
 
 `KIMONO_WORK_ROOT_TEMPLATE` (off by default) binds `workRoot` to the caller, as
 a defense in depth for clients that reach Kimono without the Tatami relay. Set

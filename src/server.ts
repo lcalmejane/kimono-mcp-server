@@ -229,7 +229,7 @@ async function callAikidoTool(
       const text = result.content[0]?.type === 'text' ? result.content[0].text : '';
       // KM5: a read is tied to its snapshotId, as with aikido_file.
       return toolResult(withSnapshotId(decorateSnapshotResult(text, snapshot, operation === 'read'), used, source));
-    });
+    }, operation === 'list' ? undefined : [stringArg(raw.id, 'id', true)!]);
   }
   if (operation === 'list') {
     return toolResult(await new Retrieval(knowledge, captured ? snapshotMetadata(captured) : undefined).list(raw, kind));

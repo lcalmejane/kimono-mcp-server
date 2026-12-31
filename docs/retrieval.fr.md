@@ -76,7 +76,10 @@ puis donne à la connexion MCP de chaque agent l'en-tête
 `x-kimono-work-session: <taskId>`. Les agents n'appellent alors ni `begin` ni
 `end` et omettent `snapshotId`, y compris pour `write` et `checkpoint` (hors d'une
 session liée, ces deux-là l'exigent). L'en-tête accepte `^[\w.:-]{1,128}$` ; toute
-autre valeur donne HTTP 400. Un label non ouvert donne une erreur d'outil.
+autre valeur donne HTTP 400. Un label non ouvert donne une erreur d'outil, tout
+comme un label ouvert sur plusieurs worktrees : donner alors le `snapshotId` de la
+sienne. Quand ROOT est un sous-dossier de son dépôt, `workRoot` est le même
+sous-dossier du worktree.
 
 En stdio, où un pont ne peut pas envoyer d'en-têtes HTTP, Kimono lit
 `x-kimono-work-session` et `x-kimono-tools` dans `params._meta` de chaque
@@ -100,12 +103,27 @@ autres sans erreur (`closed: false`) : un nettoyage en fin de tâche, en échec 
 toujours toutes les sessions inactives.
 
 Une lecture de session (`aikido_file` `read`, `metadata` et `ranges`) renvoie le
-`sha256` de chaque fichier. `write` le reprend comme `base` : si un autre agent a
-changé le fichier entre-temps, rien n'est écrit et le fichier revient dans
-`conflicts` avec son empreinte `current` ; le relire avant d'écrire. Modifier ou
-supprimer un fichier existant sans `base` est refusé de la même façon, avec un
-`error`. Un nouveau fichier se passe de `base` ; `null` exige qu'il n'existe pas
-encore. Les lectures hors session ne portent pas d'empreinte.
+`sha256` de chaque fichier. `write` le reprend comme `base` : si le fichier a
+changé entre-temps, il n'est pas écrit et revient dans `conflicts` avec un `error`
+(`current: null` s'il a été supprimé) ; le relire avant d'écrire. Modifier ou
+supprimer un fichier existant sans `base` est refusé de la même façon. Un nouveau
+fichier se passe de `base` ; `null` exige qu'il n'existe pas encore. Les lectures
+hors session ne portent pas d'empreinte.
+
+- **Ce qui est lu** : ces lectures comparent les fichiers nommés avec le disque et
+  refont la capture quand un éditeur ou Git en a changé un. Les recherches,
+  l'arborescence et le graphe gardent la capture jusqu'à la prochaine lecture de
+  ce type, écriture, conflit ou `begin`.
+- **Lots** : tous les chemins et contenus sont vérifiés avant la première
+  écriture ; un seul invalide refuse le lot entier. Un fichier impossible à écrire
+  revient ensuite dans `conflicts`, et les autres sont écrits.
+- **Plusieurs rédacteurs** : une écriture à la fois par worktree, entre sessions
+  et entre serveurs Kimono. Une modification remplace le fichier en une étape et
+  garde son mode.
+- **Les liens symboliques** du worktree ne sont ni lus ni écrits.
+- **Encodage** : un fichier Windows-1252, UTF-16 ou UTF-8 avec BOM garde son
+  encodage. Un texte dont un caractère manque à cet encodage est refusé pour ce
+  fichier.
 
 `KIMONO_WORK_ROOT_TEMPLATE` (désactivé par défaut) lie `workRoot` à l'appelant,
 en défense en profondeur pour les clients qui joignent Kimono sans le relais de

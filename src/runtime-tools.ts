@@ -368,7 +368,7 @@ class RuntimeTools {
         // KM5: reads and ranges are tied to the snapshotId; version and provenance come with begin and metadata.
         const compactFile = name === 'aikido_file' && input.operation !== 'metadata' && input.operation !== 'outline';
         return compact || compactFile ? result : decorateSnapshotResult(result, snapshot);
-      })(), used, source));
+      })(), used, source), name === 'aikido_file' ? requestedFiles(input) : undefined);
     }
     if (name === 'aikido_index' && (input.operation === 'status' || input.operation === 'cancel' || input.operation === 'reset')) {
       const operation = input.operation;
@@ -768,6 +768,12 @@ class RuntimeTools {
 
 /** Bound of the file lists returned by `aikido_git infos` without `detail` (KM1, KM2). */
 export const INFOS_LIST_LIMIT = 20;
+
+/** Paths named by an aikido_file call; its own validation reports the malformed ones. */
+function requestedFiles(input: Record<string, unknown>): string[] {
+  const named = Array.isArray(input.ranges) ? input.ranges.map((range: { path?: unknown } | null) => range?.path) : [input.path];
+  return named.filter(file => typeof file === 'string');
+}
 
 function boundedList<T>(items: T[] | undefined, limit = INFOS_LIST_LIMIT) {
   const list = items ?? [];

@@ -3,6 +3,7 @@ import { lstat, mkdir, readFile, readdir, realpath, rm, stat, writeFile } from '
 import path from 'node:path';
 import type { AikidoKnowledgeBase, FileMetadata, VisibleFile } from './knowledge.js';
 import { AikidoKnowledgeBase as KnowledgeBase, classify } from './knowledge.js';
+import { isExtractedDocument } from './documents.js';
 import { UserOverlay, validateOwner } from './overlay.js';
 import { sourceSnapshot, basisFingerprint } from './index-basis.js';
 import { currentPrincipal } from './principal.js';
@@ -11,7 +12,8 @@ import { readRemoteSourceMetadata } from './project-policy.js';
 import { synchronizationPaths, within } from './synchronization.js';
 import { clearSearchCache } from './search-cache.js';
 import { releaseSnapshotGraph } from './graph-tools.js';
-import { authorizeWorkRoot, checkpointWork, uncommittedWork, workDifferences, writeWork, type WorkChange, type WorkView } from './work-view.js';
+import { nestedRepositories, repositoryOf } from './repositories.js';
+import { authorizeWorkRoot, checkpointWork, exclusiveWork, uncommittedWork, workDifferences, workIdle, workText, writeWork, type WorkChange, type WorkTarget, type WorkView } from './work-view.js';
 
 interface SnapshotManifest {
   snapshotId: string;
@@ -86,15 +88,15 @@ function durationEnv(name: string, fallback: number): number {
   if (!Number.isSafeInteger(value) || value < 1000 || value > 24 * 60 * 60 * 1000) throw new Error(`${name} must be 1000..86400000 ms`);
   return value;
 }
-type WorkTarget = { root: string; worktree: boolean };
 interface SnapshotLease { snapshotId: string; holders: number; lastUsed: number }
 /**
  * Work session (Pilotage PIL-43): one stable id for a task and all its sub-agents over one worktree. Reads resolve to
- * the current capture; writes go through Kimono (serialized, optimistic per file) and the next read sees them; local
- * edits made without Kimono are picked up at the next begin. Closed when the last holder ends.
+ * the current capture; writes go through Kimono (serialized per worktree, optimistic per file) and the next read of any
+ * session of that worktree sees them (these sessions share one `work`). Edits made without Kimono are picked up by the
+ * read of a changed file, a write conflict or the next begin. Closed when the last holder ends.
  */
 interface WorkSession { id: string; key: string; label: string; owner?: string; work: WorkTarget; paths?: string[]; snapshotId: string; holders: number; stale: boolean;
-  queue: Promise<unknown>; openedAt: number; lastUsed: number }
+  openedAt: number; lastUsed: number }
 /** Closed session journal entry (lease expiry, explicit close, worktree gone): uncommitted files are listed, never committed. */
 export interface ClosedSession { sessionId: string; label: string; reason: 'idle' | 'closed' | 'ended' | 'worktree-gone'; uncommitted: string[]; closedAt: string }
 /** Inactivity lease of work sessions (PIL-33): renewed by every operation; 30 min by default. */
@@ -123,7 +125,7 @@ export class SnapshotManager {
     const user = owner === undefined ? undefined : validateOwner(owner);
     if (workRoot !== undefined && user !== undefined) throw new Error('workRoot and owner cannot be combined');
     if (session !== undefined && (workRoot === undefined || !/^[\w.:-]{1,128}$/.test(session))) throw new Error('session needs workRoot and a label of 1-128 [A-Za-z0-9_.:-]');
-    const work = workRoot === undefined ? undefined : await authorizeWorkRoot(this.source.root, workRoot);
+    const work = workRoot === undefined ? undefined : await authorizeWorkRoot(this.source.root, workRoot, this.cacheRoot);
     if (work) await authorizeCallerWorkRoot(this.source.root, work.root);
     if (session !== undefined) return this.serial(() => this.joinSession(session, work!, scopes, fresh));
     const action = this.pending.then(() => this.lease(scopes, user, fresh, work));
@@ -156,13 +158,15 @@ export class SnapshotManager {
       existing.holders++;
       existing.lastUsed = Date.now();
       const current = this.snapshots.get(existing.snapshotId);
-      if (fresh || existing.stale || !current || !await this.sourceUnchanged(current, paths, undefined, work)) await this.recapture(existing);
+      if (fresh || existing.stale || !current || !await this.sourceUnchanged(current, paths, undefined, existing.work)) await this.recapture(existing);
       return { ...this.describeSession(existing), joined: true };
     }
+    work = [...this.sessions.values()].find(item => item.work.root === work.root)?.work ?? work;
+    const { changes } = work;
     const created = await this.captureWithRoom(paths, work);
     const now = Date.now();
-    const item: WorkSession = { id: randomUUID(), key, label, owner, work, paths, snapshotId: String(created.snapshotId), holders: 1, stale: false,
-      queue: Promise.resolve(), openedAt: now, lastUsed: now };
+    const item: WorkSession = { id: randomUUID(), key, label, owner, work, paths, snapshotId: String(created.snapshotId), holders: 1,
+      stale: work.changes !== changes, openedAt: now, lastUsed: now };
     this.sessions.set(item.id, item);
     this.scheduleSessions();
     return { ...this.describeSession(item), joined: false };
@@ -172,8 +176,26 @@ export class SnapshotManager {
   private async recapture(session: WorkSession): Promise<void> {
     const previous = this.snapshots.get(session.snapshotId);
     if (previous) { previous.closing = true; if (previous.uses === 0) await this.dispose(previous); }
-    session.snapshotId = String((await this.captureWithRoom(session.paths, session.work)).snapshotId);
+    this.requireOpen(session);
+    // Before the capture: a write that lands meanwhile marks it again.
     session.stale = false;
+    let created: string;
+    try { created = String((await this.captureWithRoom(session.paths, session.work)).snapshotId); }
+    catch (error) { session.stale = true; throw error; }
+    if (!this.sessions.has(session.id)) await this.dispose(this.snapshots.get(created)!);
+    this.requireOpen(session);
+    session.snapshotId = created;
+  }
+
+  private requireOpen(session: WorkSession): void {
+    if (!this.sessions.has(session.id)) throw new Error(`Work session ${session.label} is closed`);
+  }
+
+  /** Every session of a worktree takes a new capture at its next read; `changed` paths are compared with the disk from now on. */
+  private outdate(work: WorkTarget, changed: string[]): void {
+    work.changes++;
+    for (const file of changed) work.compared.add(file);
+    for (const session of this.sessions.values()) if (session.work === work) session.stale = true;
   }
 
   private describeSession(session: WorkSession) {
@@ -189,18 +211,16 @@ export class SnapshotManager {
     return session;
   }
 
-  private onSession<T>(session: WorkSession, task: () => Promise<T>): Promise<T> {
-    const action = session.queue.then(task);
-    session.queue = action.then(() => undefined, () => undefined);
-    return action;
-  }
-
   /** Writes through the session: serialized per worktree, optimistic per file; the next read sees the result. */
   async write(id: string, changes: WorkChange[]): Promise<Record<string, unknown>> {
     const session = this.requireSession(id);
     if (!Array.isArray(changes) || !changes.length || changes.length > 2000) throw new Error('changes must hold 1-2000 entries');
-    const result = await this.onSession(session, () => writeWork(session.work.root, changes));
-    if (result.written.length) session.stale = true;
+    let result: Awaited<ReturnType<typeof writeWork>> | undefined;
+    try { result = await exclusiveWork(session.work, () => writeWork(session.work.root, changes)); }
+    finally {
+      // Git does not list the new files of a plain copy.
+      this.outdate(session.work, [...result?.conflicts ?? [], ...session.work.worktree ? [] : result?.written ?? []].map(item => item.path));
+    }
     return { operation: 'write', sessionId: id, ...result };
   }
 
@@ -208,7 +228,7 @@ export class SnapshotManager {
   async checkpoint(id: string, agent: string, message: string): Promise<Record<string, unknown>> {
     const session = this.requireSession(id);
     if (!session.work.worktree) throw new Error('checkpoint needs a Git worktree');
-    return { operation: 'checkpoint', sessionId: id, ...await this.onSession(session, () => checkpointWork(session.work.root, agent, message)) };
+    return { operation: 'checkpoint', sessionId: id, ...await exclusiveWork(session.work, () => checkpointWork(session.work.root, agent, message)) };
   }
 
   /**
@@ -353,7 +373,8 @@ export class SnapshotManager {
   /** Differences of a task worktree with ROOT, limited to the begin paths and to files ROOT rules would index. */
   private async workView(work: WorkTarget, paths?: string[]): Promise<WorkView> {
     const entries = this.source.list().map(entry => entry.path).filter(file => within(file, paths));
-    return workDifferences(this.source.root, work, entries, file => within(file, paths) && this.source.acceptsFile(file));
+    return workDifferences(this.source.root, work, entries, file => within(file, paths) && this.source.acceptsFile(file),
+      nestedRepositories(this.source.config.repositories).map(repository => repository.path));
   }
 
   private async capture(paths?: string[], owner?: string, work?: WorkTarget): Promise<Record<string, unknown>> {
@@ -509,6 +530,7 @@ export class SnapshotManager {
       const entry = await this.closeSession(session, 'ended');
       return { operation: 'end', snapshotId, ended: true, closed: true, uncommitted: entry.uncommitted };
     }
+    this.ownCapture(snapshotId);
     const snapshot = this.require(snapshotId);
     const leased = this.leaseOf(snapshotId);
     if (leased) {
@@ -582,7 +604,7 @@ export class SnapshotManager {
       const { owner: _owner, ...entry } = this.closed.find(item => item.sessionId === session.id)!;
       return entry;
     }
-    await session.queue;
+    await workIdle(session.work);
     const current = this.snapshots.get(session.snapshotId);
     if (current) { current.closing = true; if (current.uses === 0) await this.dispose(current); }
     // Never committed automatically: the journal keeps what was left for the person or the host to decide.
@@ -596,13 +618,14 @@ export class SnapshotManager {
 
   /**
    * Bound sessions (K0b): the work session named by `x-kimono-work-session`, owned by the caller (D-13). Several
-   * captures of one label (other paths or worktree) resolve to the most recently used.
+   * captures of one label and worktree (other paths) resolve to the most recently used; several worktrees are refused.
    */
   boundSession(label: string): string {
     const matches = [...this.sessions.values()].filter(item => item.label === label);
     if (!matches.length) throw new Error(`Work session ${label} is not open; the host opens it with aikido_snapshot begin (session, workRoot)`);
     const owned = matches.filter(item => item.owner === currentIdentity());
     if (!owned.length) throw foreignSession(label);
+    if (owned.some(item => item.work !== owned[0]!.work)) throw new Error(`Work session ${label} is open on several worktrees; give the snapshotId of yours (aikido_snapshot status lists them)`);
     return owned.reduce((latest, item) => item.lastUsed > latest.lastUsed ? item : latest).id;
   }
 
@@ -623,14 +646,15 @@ export class SnapshotManager {
   /**
    * K0b snapshot resolution: explicit snapshotId, else the bound work session (request header), else the caller's
    * live snapshot (prompt scope, opened implicitly and released after the call). The action gets the id used.
+   * `files`: see {@link withSnapshot}.
    */
   async withResolvedSnapshot<T>(explicit: string | undefined,
-    action: (snapshot: KnowledgeSnapshot, snapshotId: string, source: 'explicit' | 'session' | 'implicit') => Promise<T>): Promise<T> {
-    if (explicit !== undefined) return this.withSnapshot(explicit, snapshot => action(snapshot, explicit, 'explicit'));
+    action: (snapshot: KnowledgeSnapshot, snapshotId: string, source: 'explicit' | 'session' | 'implicit') => Promise<T>, files?: string[]): Promise<T> {
+    if (explicit !== undefined) return this.withSnapshot(explicit, snapshot => action(snapshot, explicit, 'explicit'), files);
     const label = currentRequestContext().workSession;
     if (label !== undefined) {
       const id = this.boundSession(label);
-      return this.withSnapshot(id, snapshot => action(snapshot, id, 'session'));
+      return this.withSnapshot(id, snapshot => action(snapshot, id, 'session'), files);
     }
     const id = String((await this.serial(() => this.lease(undefined, undefined, false, undefined, 'prompt'))).snapshotId);
     try {
@@ -641,13 +665,21 @@ export class SnapshotManager {
     }
   }
 
-  async withSnapshot<T>(snapshotId: string, action: (snapshot: KnowledgeSnapshot) => Promise<T>): Promise<T> {
+  /** `files`: paths the action reads; a work session first takes a new capture when one of them changed on disk. */
+  async withSnapshot<T>(snapshotId: string, action: (snapshot: KnowledgeSnapshot) => Promise<T>, files: string[] = []): Promise<T> {
     const session = this.sessions.get(snapshotId);
     if (session) { ownSession(session); session.lastUsed = Date.now(); }
+    else this.ownCapture(snapshotId);
     // A long session outlives one capture: an expired or written-to capture is replaced, the id stays.
     const due = (item: WorkSession) => item.stale || !this.snapshots.has(item.snapshotId)
       || Date.now() >= Date.parse(this.snapshots.get(item.snapshotId)!.expiresAt);
-    if (session && due(session)) await this.serial(async () => { if (due(session)) await this.recapture(session); });
+    const renew = async (item: WorkSession) => { if (due(item)) await this.serial(async () => { if (due(item)) await this.recapture(item); }); };
+    if (session) {
+      await renew(session);
+      const changed = await this.changedOnDisk(session, files);
+      if (changed.length) { this.outdate(session.work, changed); await renew(session); }
+      this.requireOpen(session);
+    }
     const snapshot = this.require(session ? session.snapshotId : snapshotId);
     if (snapshot.closing) throw new Error(`Snapshot ${snapshotId} has ended`);
     if (Date.now() >= Date.parse(snapshot.expiresAt)) {
@@ -664,6 +696,36 @@ export class SnapshotManager {
       snapshot.uses--;
       if (snapshot.closing && snapshot.uses === 0) await this.dispose(snapshot);
     }
+  }
+
+  /** Which of these files of a session differ from its capture, among those its worktree shows. */
+  private async changedOnDisk(session: WorkSession, files: string[]): Promise<string[]> {
+    const snapshot = this.snapshots.get(session.snapshotId);
+    if (!snapshot || !files.length) return [];
+    const { root } = session.work;
+    const shown = this.source.exclusionProbe(root);
+    const compared = await Promise.all([...new Set(files)].map(async name => {
+      const captured = await snapshot.knowledge.read(name).catch(() => undefined);
+      // Neither carries the text of the file.
+      if (captured && (captured.entry.metadata || isExtractedDocument(captured.entry.path))) return undefined;
+      const file = captured?.entry.path ?? name.replaceAll('\\', '/').replace(/^\/+/, '');
+      if (!captured && (!within(file, session.paths) || !this.source.acceptsFile(file))) return undefined;
+      if (!captured) {
+        const { exists, reason } = await shown(file);
+        return exists && !reason && await workText(root, file) !== null ? file : undefined;
+      }
+      const text = await workText(root, file);
+      if (text !== null) return text === captured.content ? undefined : file;
+      // A nested repository without its own worktree is read from ROOT.
+      const repository = repositoryOf(file, this.source.config.repositories);
+      return repository && !await stat(path.join(root, repository, '.git')).then(() => true, () => false) ? undefined : file;
+    }));
+    return compared.filter(file => file !== undefined);
+  }
+
+  /** The capture of a session is as private as the session. */
+  private ownCapture(snapshotId: string): void {
+    for (const session of this.sessions.values()) if (session.snapshotId === snapshotId) ownSession(session);
   }
 
   private require(snapshotId: string): KnowledgeSnapshot {
